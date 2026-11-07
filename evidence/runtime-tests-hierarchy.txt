@@ -1,0 +1,28 @@
+test_direct_worker_reports_only_to_selected_manager_and_reassigns (test_hierarchy.HierarchyTest) ... ok
+test_failed_worker_report_is_delivered_without_model_fallback (test_hierarchy.HierarchyTest) ... ok
+test_owner_identity_hierarchy_and_persistence (test_hierarchy.HierarchyTest) ... ok
+test_parallel_delegation_verification_and_repair (test_hierarchy.HierarchyTest) ... ok
+test_stopping_orchestrator_stops_parallel_workers (test_hierarchy.HierarchyTest) ... ok
+test_wrong_orchestrator_cannot_receive_exclusive_report (test_hierarchy.HierarchyTest) ... ok
+test_login_result_never_returns_password_and_disable_preserves_secret (test_logins.LoginTest) ... ok
+test_owner_must_enable_and_password_stays_out_of_metadata (test_logins.LoginTest) ... ok
+test_password_error_is_redacted (test_logins.LoginTest) ... ok
+test_site_must_match_before_keychain_is_read (test_logins.LoginTest) ... ok
+test_discovery_gets_all_pages_without_changing_choices (test_model_library.LibraryTest) ... ok
+test_failed_model_is_not_replaced (test_model_library.LibraryTest) ... ok
+test_independent_bots_use_exact_provider_model_and_key (test_model_library.LibraryTest) ... ok
+test_library_persists_without_picking_a_default (test_model_library.LibraryTest) ... ok
+test_missing_owner_selection_never_chooses_first_model (test_model_library.LibraryTest) ... ok
+test_user_default_does_not_override_assigned_bot (test_model_library.LibraryTest) ... ok
+test_coding_process_receives_prompt_literally (test_runtime.RuntimeTest) ... ok
+test_custom_coding_cancel_stops_process (test_runtime.RuntimeTest) ... ok
+test_preferences_persist_without_a_coding_default (test_runtime.RuntimeTest) ... ok
+test_provider_wire_formats_and_keys (test_runtime.RuntimeTest) ... ok
+test_real_local_tool_loop_and_persistence (test_runtime.RuntimeTest) ... ok
+test_scheduler_runs_and_finishes_one_shot (test_runtime.RuntimeTest) ... ok
+test_tool_write_preserves_previous_file (test_runtime.RuntimeTest) ... ok
+
+----------------------------------------------------------------------
+Ran 23 tests in 6.095s
+
+OK

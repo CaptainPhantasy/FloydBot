@@ -92,7 +92,8 @@ function messageContent(text) {
 function renderMessage(m) {
   if(m.role==='tool')return `<article class="message"><details><summary>✓ ${esc(m.name)}</summary><pre>${esc(m.content)}</pre></details></article>`;
   if(!m.content && m.tool_calls)return '';
-  return `<article class="message ${esc(m.role)}"><div class="message-label">${m.role==='user'?'YOU':'◈ FLOYDBOT'}${m.partial?' · partial response':''}</div><div class="message-content">${messageContent(m.content)}</div>${(m.attachments||[]).map(a=>`<small class="subtle">▤ ${esc(a.name)}</small>`).join('')}</article>`;
+  const b=state.bots.find(x=>x.id===(m.bot_id||state.chats.find(c=>c.id===currentChat)?.bot_id));
+  return `<article class="message ${esc(m.role)}"><div class="message-label">${m.role==='user'?'YOU':botAvatar(b,'avatar-small')+' '+esc(b?.name||'FLOYDBOT')}${m.partial?' · partial response':''}</div><div class="message-content">${messageContent(m.content)}</div>${(m.attachments||[]).map(a=>`<small class="subtle">▤ ${esc(a.name)}</small>`).join('')}</article>`;
 }
 async function openChat(id, follow=true) {
   currentChat=id;view('chat');
@@ -100,7 +101,9 @@ async function openChat(id, follow=true) {
   $('#bot-select').value=d.chat.bot_id;
   $('#chat-workspace').textContent=d.chat.workspace||state.settings.workspace;
   $('#export-chat').hidden=false;$('#archive-chat').hidden=false;$('#archive-chat').textContent=d.chat.archived?'Restore':'Archive';
-  $('#conversation').innerHTML=d.messages.map(renderMessage).join('');
+  const bot=state.bots.find(x=>x.id===d.chat.bot_id), parent=state.bots.find(x=>x.id===bot?.orchestrator_id);
+  const report=d.runs.find(r=>r.report_id);
+  $('#conversation').innerHTML=(parent?`<div class="team-chat-note">${botAvatar(bot,'avatar-small')} ${esc(bot.name)} · ${bot.report_only_to_orchestrator?'Reports only to':'Assigned to'} ${esc(parent.name)}. You can work with this bot directly.${report?' Latest report delivered.':''}</div>`:'')+d.messages.map(renderMessage).join('');
   const run=d.runs[0];
   if(run?.error)$('#conversation').insertAdjacentHTML('beforeend',`<div class="run-error">${esc(run.error)}</div>`);
   if(run && run.status!=='running')$('#conversation').insertAdjacentHTML('beforeend',`<div class="run-status">${esc(run.status)} · ${Math.max(0,(run.finished-run.started)).toFixed(1)}s${run.usage?.output_tokens?' · '+run.usage.output_tokens+' output tokens':''}</div>`);
@@ -133,6 +136,7 @@ async function pollRun(id) {
         if(e.type==='delta')rendered+=e.data.text;
         if(e.type==='tool_start')pending.querySelector('.live-tools').textContent='↳ '+e.data.name+' · working';
         if(e.type==='tool_result')pending.querySelector('.live-tools').textContent='✓ '+e.data.name;
+        if(e.type==='delegated')pending.querySelector('.live-tools').textContent='↳ '+e.data.name+' is working on an assigned task';
       }
       pending.querySelector('.message-content').innerHTML=messageContent(rendered);
       scrollBottom();
@@ -204,8 +208,14 @@ function renderModelLibrary() {
   };
   $('#model-search').oninput=draw;draw();
 }
+function botAvatar(b, extra='') {
+  return b?.avatar?`<img class="bot-avatar ${extra}" src="${esc(b.avatar)}" alt="${esc(b.name)} avatar">`:`<span class="bot-avatar avatar-initial ${extra}" aria-hidden="true">${esc((b?.name||'F').trim().slice(0,1).toUpperCase())}</span>`;
+}
 function editBot(b={}) {
-  dialog(`<h2>${b.id?'Edit':'Create'} a bot</h2>${field('Name','name',b.name||'')}<label class="field">Provider for this bot<select name="provider_id"><option value="">Use my default</option>${state.providers.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label><div id="bot-model-field"><label class="field">Model for this bot<select name="model"></select></label></div><p id="bot-choice-note"></p>${textarea('Instructions','instructions',b.instructions||'')}${textarea('Knowledge & reference material','knowledge',b.knowledge||'','Included in this bot’s conversations. You can also attach text files to individual messages.')}`,d=>api('bots',{...b,...d}));
+  let selectedAvatar=b.avatar||'', avatarRead=0;
+  const managers=state.bots.filter(x=>x.is_orchestrator&&x.id!==b.id);
+  const children=state.bots.filter(x=>x.orchestrator_id===b.id);
+  dialog(`<h2>${b.id?'Edit':'Create'} a bot</h2><div class="avatar-editor"><div id="avatar-preview">${botAvatar(b)}</div><div><label class="field">Avatar · PNG or JPEG<input type="file" id="bot-avatar-file" accept="image/png,image/jpeg,.png,.jpg,.jpeg"></label><button type="button" id="remove-bot-avatar">Remove avatar</button><small id="avatar-status" role="status"></small></div></div>${field('Name','name',b.name||'')}<label class="field">Provider for this bot<select name="provider_id"><option value="">Use my default</option>${state.providers.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label><div id="bot-model-field"><label class="field">Model for this bot<select name="model"></select></label></div><p id="bot-choice-note"></p><fieldset class="bot-team-settings"><legend>Role & reporting</legend><label class="login-choice"><input type="checkbox" name="is_orchestrator" ${b.is_orchestrator?'checked':''}> Make this bot an orchestrator</label><p>Orchestrators assign specialists in parallel, check their work, and own the complete deliverable.</p>${children.length?`<p id="demote-note" hidden>Removing this role makes its ${children.length} assigned bot${children.length===1?'':'s'} independent. Their model choices and instructions stay saved.</p>`:''}<label class="field">Reports to<select name="orchestrator_id"><option value="">Independent · no orchestrator</option>${managers.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label><label class="login-choice"><input type="checkbox" name="report_only_to_orchestrator" ${b.report_only_to_orchestrator?'checked':''}> Report only to the selected orchestrator</label><p id="report-choice-note"></p></fieldset>${textarea('Instructions · this bot’s specialty','instructions',b.instructions||'')}${textarea('Knowledge & reference material','knowledge',b.knowledge||'','Included in this bot’s conversations. You can also attach text files to individual messages.')}`,d=>api('bots',{...b,...d,avatar:selectedAvatar,is_orchestrator:$('#editor [name=is_orchestrator]').checked,report_only_to_orchestrator:$('#editor [name=report_only_to_orchestrator]').checked}));
   const providerSelect=$('#editor [name=provider_id]'),modelSelect=$('#editor [name=model]');
   providerSelect.value=b.provider_id||'';
   const fillModels=(initial=false)=>{
@@ -218,12 +228,44 @@ function editBot(b={}) {
     $('#bot-choice-note').textContent=providerSelect.value?'You choose this bot’s model. It will not switch providers or models automatically.':('Uses your saved default: '+(c.provider&&c.model?c.provider.name+' · '+c.model:'none selected')+'. You can change this assignment at any time.');
   };
   providerSelect.onchange=()=>fillModels(false);fillModels(true);
+  const parent=$('#editor [name=orchestrator_id]'),exclusive=$('#editor [name=report_only_to_orchestrator]');
+  parent.value=b.orchestrator_id||'';
+  const reporting=()=>{
+    exclusive.disabled=!parent.value;if(!parent.value)exclusive.checked=false;
+    $('#report-choice-note').textContent=parent.value?(exclusive.checked?'All work reports go to this orchestrator, including tasks you give this bot directly. You can still see its activity and talk to it.':'This orchestrator can delegate work to this bot. Direct conversations remain independent.'):('This bot works independently. Designate an orchestrator to add it to a team.');
+  };
+  parent.onchange=reporting;exclusive.onchange=reporting;reporting();
+  $('#editor [name=is_orchestrator]').onchange=e=>{if($('#demote-note'))$('#demote-note').hidden=e.target.checked;};
+  $('#bot-avatar-file').onchange=safe(async e=>{
+    const file=e.target.files[0];if(!file)return;
+    if(!['image/png','image/jpeg'].includes(file.type)){throw new Error('Choose a PNG or JPEG image.');}
+    const reading=++avatarRead,save=$('#editor-form button[type=submit]');save.disabled=true;
+    $('#avatar-status').textContent='Reading '+file.name+'…';
+    try {
+      const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('Could not read this image.'));reader.readAsDataURL(file);});
+      const img=new Image();img.src=data;await img.decode();if(reading!==avatarRead)return;selectedAvatar=data;
+      $('#avatar-preview').innerHTML=botAvatar({...b,name:$('#editor [name=name]').value,avatar:data});
+      $('#avatar-status').textContent=file.name+' · ready to save';
+    } finally {if(reading===avatarRead)save.disabled=false;}
+  });
+  $('#remove-bot-avatar').onclick=()=>{avatarRead++;selectedAvatar='';$('#editor-form button[type=submit]').disabled=false;$('#bot-avatar-file').value='';$('#avatar-preview').innerHTML=botAvatar({...b,avatar:''});$('#avatar-status').textContent='Avatar removed. Save to apply.';};
 }
 function renderBots() {
-  $('#bots-view').innerHTML=`<div class="page-intro"><div><h1>A bot for the way you work.</h1><p>Choose each bot’s provider, model, instructions, and reference material.</p></div><button class="primary" id="add-bot">＋ New bot</button></div>${state.bots.map(b=>{const c=chosenModel(b.id);return `<div class="card" data-bot-card="${esc(b.id)}"><div class="row end"><h2>◈ ${esc(b.name)}</h2><button data-edit-bot="${b.id}">Edit bot</button></div><p class="bot-model-label">${c.default?'Your default · ':''}${c.provider&&c.model?esc(c.provider.name+' · '+c.model):'No model selected'}</p><p>${esc(b.instructions)}</p><div class="actions"><span class="badge">${b.knowledge?'HAS KNOWLEDGE':'PERSONAL BOT'}</span><button data-talk-bot="${b.id}">Start a conversation ↗</button></div></div>`;}).join('')}`;
+  const seen=new Set();
+  const card=b=>{
+    if(seen.has(b.id))return '';seen.add(b.id);
+    const c=chosenModel(b.id), parent=state.bots.find(x=>x.id===b.orchestrator_id);
+    const children=state.bots.filter(x=>x.orchestrator_id===b.id);
+    const inbox=(state.reports||[]).filter(r=>r.orchestrator_id===b.id);
+    return `<li class="bot-branch"><div class="card" data-bot-card="${esc(b.id)}"><div class="row end"><div class="bot-identity">${botAvatar(b)}<div><h2>${esc(b.name)}</h2><span class="badge">${b.is_orchestrator?'ORCHESTRATOR':parent?'SPECIALIST':'INDEPENDENT'}</span></div></div><button data-edit-bot="${b.id}">Edit bot</button></div><p class="bot-model-label">${c.default?'Your default · ':''}${c.provider&&c.model?esc(c.provider.name+' · '+c.model):'No model selected'}</p>${parent?`<p class="bot-reporting">↳ Reports ${b.report_only_to_orchestrator?'only ':''}to <strong>${esc(parent.name)}</strong></p>`:''}<p class="bot-instructions">${esc(b.instructions||'No specialty instructions yet.')}</p>${b.is_orchestrator?`<p>${children.length} assigned specialist${children.length===1?'':'s'} · ${inbox.length} work report${inbox.length===1?'':'s'}</p>`:''}<div class="actions">${b.knowledge?'<span class="badge">HAS KNOWLEDGE</span>':''}<button data-talk-bot="${b.id}">${b.is_orchestrator?'Talk to orchestrator':'Start a conversation'} ↗</button></div>${inbox.length?`<details class="team-inbox"><summary>Work reports (${inbox.length})</summary>${inbox.map(r=>`<div class="team-report"><strong>${esc(state.bots.find(x=>x.id===r.worker_bot_id)?.name||'Specialist')}</strong> · ${esc(r.status)}<p>${esc(r.content||r.error||'No text result.')}</p><button data-report-chat="${esc(r.chat_id)}">Inspect work ↗</button></div>`).join('')}</details>`:''}</div>${children.length?`<ul class="bot-tree">${children.map(card).join('')}</ul>`:''}</li>`;
+  };
+  const roots=state.bots.filter(b=>!b.orchestrator_id||!state.bots.some(x=>x.id===b.orchestrator_id)).sort((a,b)=>Number(!!b.is_orchestrator)-Number(!!a.is_orchestrator));
+  const tree=roots.map(card).join('')+state.bots.filter(b=>!seen.has(b.id)).map(card).join('');
+  $('#bots-view').innerHTML=`<div class="page-intro"><div><h1>Your bots. Your team.</h1><p>Give each bot its specialty, model, and avatar. Talk to it directly or assign it to an orchestrator.</p></div><button class="primary" id="add-bot">＋ New bot</button></div><ul class="bot-tree root-tree">${tree}</ul>`;
   $('#add-bot').onclick=()=>editBot();
   document.querySelectorAll('[data-edit-bot]').forEach(b=>b.onclick=()=>editBot(state.bots.find(x=>x.id===b.dataset.editBot)));
   document.querySelectorAll('[data-talk-bot]').forEach(b=>b.onclick=safe(async()=>{const c=await api('chats',{bot_id:b.dataset.talkBot});await refresh();await openChat(c.id);$('#prompt').focus();}));
+  document.querySelectorAll('[data-report-chat]').forEach(b=>b.onclick=safe(()=>openChat(b.dataset.reportChat)));
 }
 function renderSchedules() {
   $('#schedules-view').innerHTML=`<div class="page-intro"><div><h1>Give the next step a time.</h1><p>Tasks run while the FLOYDBOT service is running on your Mac. You can close the browser; results appear as conversations.</p></div><button class="primary" id="add-schedule">＋ Schedule task</button></div>${state.schedules.map(s=>`<div class="card"><div class="row end"><h2>${esc(s.name)}</h2><span class="badge">${s.enabled?'SCHEDULED':'PAUSED / FINISHED'}</span></div><p>${esc(s.prompt)}</p><p>${new Date(s.next_run*1000).toLocaleString()} · ${s.interval_minutes?'Every '+s.interval_minutes+' minutes':'Once'}</p>${s.last_error?`<p class="danger">${esc(s.last_error)}</p>`:''}<div class="actions"><button data-edit-schedule="${s.id}">Edit</button><button data-toggle-schedule="${s.id}">${s.enabled?'Pause':'Enable'}</button></div></div>`).join('')||'<div class="empty">No scheduled tasks yet.</div>'}`;

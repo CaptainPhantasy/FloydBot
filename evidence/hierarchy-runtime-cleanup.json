@@ -1,0 +1,11 @@
+{
+  "status": "PASS",
+  "checked_at": 1794068028.8222668,
+  "task_automation_apps_remaining": [],
+  "driver_pids": [
+    41356
+  ],
+  "preexisting_driver_preserved": 41356,
+  "preexisting_normal_safari_preserved": 79978,
+  "scope": "UI sessions ran sequentially and closed through graceful Safari client shutdown; no task-created driver remains."
+}

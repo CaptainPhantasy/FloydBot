@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from .store import Store, uid
 from .agent import Engine, execute
-from . import providers, coding, safari, logins
+from . import providers, coding, safari, logins, bots
 
 WEB = Path(__file__).resolve().parent.parent / 'web'
 
@@ -55,7 +55,7 @@ def make_server(port, directory):
             if path == '/api/state':
                 return self.send_json({'settings': store.get('settings', 'main'), 'providers': [{**p, 'models': providers.saved_models(p)} for p in store.all('providers')],
                                       'bots': store.all('bots'), 'browser_logins': store.all('browser_logins'), 'chats': store.all('chats'), 'schedules': store.all('schedules'),
-                                      'runs': store.all('runs')[:100], 'coding_platforms': coding.inventory()})
+                                      'runs': store.all('runs')[:100], 'reports': store.all('reports'), 'coding_platforms': coding.inventory()})
             if path == '/api/health':
                 return self.send_json({'app': 'FLOYDBOT', 'version': '1.0.0', 'status': 'running'})
             if path == '/api/browser-status':
@@ -154,14 +154,7 @@ def make_server(port, directory):
                 if not p: raise ValueError('Save your provider first.')
                 return self.send_json({'models': providers.models(p)})
             if path == '/api/bots':
-                old = store.get('bots', d.get('id')) or {}
-                bot = {k: d.get(k, old.get(k, '')) for k in ('name', 'instructions', 'knowledge', 'color', 'provider_id', 'model')}
-                bot['id'] = d.get('id') or uid()
-                if not bot['name'].strip(): raise ValueError('Give your bot a name.')
-                if bot['provider_id'] and (not store.get('providers', bot['provider_id']) or not bot['model'].strip()):
-                    raise ValueError('Choose the provider and model you want this bot to use.')
-                if not bot['provider_id']: bot['model'] = ''
-                return self.send_json(store.put('bots', bot))
+                return self.send_json(bots.save(store, d))
             if path == '/api/chats':
                 chat = {'id': uid(), 'title': d.get('title') or 'New chat', 'bot_id': d.get('bot_id', 'floyd'),
                         'workspace': d.get('workspace', ''), 'provider_id': d.get('provider_id', ''), 'model': d.get('model', ''),

@@ -1,0 +1,268 @@
+{
+  "status": "PASS",
+  "checked_at": 1794067920.380382,
+  "scope": "One isolated app, local OpenAI/Anthropic protocol fixtures, native Safari UI; no live account or owner configuration changed. Parallel orchestration engine verification is separate.",
+  "checks": [
+    "image/png file input produces decoded preview",
+    "image/jpeg file input produces decoded preview",
+    "Owner creates two orchestrators and independently modeled specialists",
+    "Reporting-only option persists",
+    "Rendered tree nests both specialists under Alpha",
+    "Reports-to choices contain only designated orchestrators",
+    "Rename and specialty instructions persist without changing model/avatar",
+    "PNG and JPEG avatars render after reload",
+    "An orchestrator cannot select itself from its own reporting menu",
+    "Owner can reassign a specialist while preserving its model",
+    "Independent selection clears reporting-only setting",
+    "Direct conversation uses planner-b",
+    "Independent work produces no orchestrator report",
+    "Direct conversation uses writer-b",
+    "Direct specialist work reports to its assigned orchestrator",
+    "Orchestrator inbox displays the specialist result",
+    "Inspect work opens the actual specialist conversation",
+    "Role removal explains the child assignment change",
+    "Removing orchestrator role makes its child independent",
+    "Demotion preserves child identity, instructions, model and avatar",
+    "Desktop bot tree fits without horizontal overflow",
+    "Mobile bot tree fits measured 390 CSS pixels",
+    "Bot editor fits mobile width and height",
+    "Owned Safari automation app exits after test"
+  ],
+  "snapshots": {
+    "initial": {
+      "f9ac777d792d4b3c9c18963d595cd8a3": {
+        "name": "Planner specialist",
+        "instructions": "Plan work in clear steps.",
+        "knowledge": "",
+        "provider_id": "planner-api",
+        "model": "planner-b",
+        "avatar": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCABAAEADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwC1RRRX0h44UUUUAFFFFABRRRQAUUUUAVpb6CK5+zt5plChiEhd8AkgEkAgdD+VWaoG0nbWZbgTSRRGGJRs2kOQ0hIOQT/EOmOtX6mLb3G7BRRRVCCiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAP/2Q==",
+        "is_orchestrator": false,
+        "orchestrator_id": "eed24e5833fa4956b603bf65088133d7",
+        "report_only_to_orchestrator": false,
+        "id": "f9ac777d792d4b3c9c18963d595cd8a3"
+      },
+      "38259eac478e4f738f55e7ded48044dd": {
+        "name": "Writer specialist",
+        "instructions": "Write concrete documentation.",
+        "knowledge": "",
+        "provider_id": "writer-api",
+        "model": "writer-b",
+        "avatar": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAzUlEQVR4nO3YIU4DARBG4bePdYgmiIo6ksrKplwBgasj1T1Hg+YcHKIC3ztBQPQGC8nmJf3Ub/5kRoyZ4e1zT5nESZzESZzESZzESZzESZzESZzESZzESZzESZzESZzEjZOb74fzar245vV2uXt5pLXA3Ti8np6Ym8RJ3Di5+f3183G6XPPzcfOwumcO4+Tm7Qb+h8QNt+/0zCRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iTOuQf4q19FwQ7XBbo1KQAAAABJRU5ErkJggg==",
+        "is_orchestrator": false,
+        "orchestrator_id": "eed24e5833fa4956b603bf65088133d7",
+        "report_only_to_orchestrator": true,
+        "id": "38259eac478e4f738f55e7ded48044dd"
+      },
+      "c176e533dae145428424fefe592838e4": {
+        "name": "Beta orchestrator",
+        "instructions": "Own the complete planning deliverable.",
+        "knowledge": "",
+        "provider_id": "planner-api",
+        "model": "planner-a",
+        "avatar": "",
+        "is_orchestrator": true,
+        "orchestrator_id": "",
+        "report_only_to_orchestrator": false,
+        "id": "c176e533dae145428424fefe592838e4"
+      },
+      "eed24e5833fa4956b603bf65088133d7": {
+        "name": "Alpha orchestrator",
+        "instructions": "Own the complete writing deliverable.",
+        "knowledge": "",
+        "provider_id": "writer-api",
+        "model": "writer-a",
+        "avatar": "",
+        "is_orchestrator": true,
+        "orchestrator_id": "",
+        "report_only_to_orchestrator": false,
+        "id": "eed24e5833fa4956b603bf65088133d7"
+      },
+      "floyd": {
+        "id": "floyd",
+        "name": "Floyd",
+        "instructions": "Be direct, useful, and complete the user's request. Use tools when needed. Never claim an action happened without its result.",
+        "knowledge": "",
+        "color": "#c4eb86"
+      }
+    },
+    "final": {
+      "38259eac478e4f738f55e7ded48044dd": {
+        "name": "Documentation specialist",
+        "instructions": "Write and verify the requested documentation.",
+        "knowledge": "",
+        "provider_id": "writer-api",
+        "model": "writer-b",
+        "avatar": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAzUlEQVR4nO3YIU4DARBG4bePdYgmiIo6ksrKplwBgasj1T1Hg+YcHKIC3ztBQPQGC8nmJf3Ub/5kRoyZ4e1zT5nESZzESZzESZzESZzESZzESZzESZzESZzESZzESZzEjZOb74fzar245vV2uXt5pLXA3Ti8np6Ym8RJ3Di5+f3183G6XPPzcfOwumcO4+Tm7Qb+h8QNt+/0zCRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iTOuQf4q19FwQ7XBbo1KQAAAABJRU5ErkJggg==",
+        "is_orchestrator": false,
+        "orchestrator_id": "",
+        "report_only_to_orchestrator": false,
+        "id": "38259eac478e4f738f55e7ded48044dd"
+      },
+      "c176e533dae145428424fefe592838e4": {
+        "name": "Beta orchestrator",
+        "instructions": "Own the complete planning deliverable.",
+        "knowledge": "",
+        "provider_id": "planner-api",
+        "model": "planner-a",
+        "avatar": "",
+        "is_orchestrator": false,
+        "orchestrator_id": "",
+        "report_only_to_orchestrator": false,
+        "id": "c176e533dae145428424fefe592838e4"
+      },
+      "f9ac777d792d4b3c9c18963d595cd8a3": {
+        "name": "Planner specialist",
+        "instructions": "Plan work in clear steps.",
+        "knowledge": "",
+        "provider_id": "planner-api",
+        "model": "planner-b",
+        "avatar": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCABAAEADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwC1RRRX0h44UUUUAFFFFABRRRQAUUUUAVpb6CK5+zt5plChiEhd8AkgEkAgdD+VWaoG0nbWZbgTSRRGGJRs2kOQ0hIOQT/EOmOtX6mLb3G7BRRRVCCiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAP/2Q==",
+        "is_orchestrator": false,
+        "orchestrator_id": "",
+        "report_only_to_orchestrator": false,
+        "id": "f9ac777d792d4b3c9c18963d595cd8a3"
+      },
+      "eed24e5833fa4956b603bf65088133d7": {
+        "name": "Alpha orchestrator",
+        "instructions": "Own the complete writing deliverable.",
+        "knowledge": "",
+        "provider_id": "writer-api",
+        "model": "writer-a",
+        "avatar": "",
+        "is_orchestrator": true,
+        "orchestrator_id": "",
+        "report_only_to_orchestrator": false,
+        "id": "eed24e5833fa4956b603bf65088133d7"
+      },
+      "floyd": {
+        "id": "floyd",
+        "name": "Floyd",
+        "instructions": "Be direct, useful, and complete the user's request. Use tools when needed. Never claim an action happened without its result.",
+        "knowledge": "",
+        "color": "#c4eb86"
+      }
+    }
+  },
+  "model_requests": [
+    {
+      "path": "/anthropic/v1/messages",
+      "model": "planner-b"
+    },
+    {
+      "path": "/openai/v1/chat/completions",
+      "model": "writer-b"
+    }
+  ],
+  "reports": [
+    {
+      "id": "2552f076314c4158a9b9e02c6288816c",
+      "run_id": "2552f076314c4158a9b9e02c6288816c",
+      "chat_id": "aac1924b287a43eab2d89648ea668563",
+      "worker_bot_id": "38259eac478e4f738f55e7ded48044dd",
+      "orchestrator_id": "c176e533dae145428424fefe592838e4",
+      "parent_run_id": "",
+      "status": "complete",
+      "content": "Served writer-b",
+      "error": "",
+      "created": 1794067910.453912
+    }
+  ],
+  "desktop": {
+    "width": 1152,
+    "height": 593,
+    "scrollWidth": 1152,
+    "layoutWidth": 1152,
+    "outerWidth": 1440,
+    "outerHeight": 900,
+    "devicePixelRatio": 1.25,
+    "sidebarRight": 264
+  },
+  "mobile": {
+    "width": 390,
+    "height": 695,
+    "scrollWidth": 391,
+    "layoutWidth": 390.3999938964844,
+    "outerWidth": 488,
+    "outerHeight": 1049,
+    "devicePixelRatio": 1.25,
+    "sidebarRight": -26.399993896484375
+  },
+  "mobile_dialog": {
+    "left": 15,
+    "right": 375.3999938964844,
+    "top": 34.76250076293945,
+    "bottom": 660.4374885559082,
+    "width": 390,
+    "height": 695,
+    "scrollWidth": 346,
+    "clientWidth": 346
+  },
+  "console": [],
+  "screenshots": [
+    "screenshots/hierarchy-avatar-png-preview.png",
+    "screenshots/hierarchy-avatar-jpeg-preview.png",
+    "screenshots/hierarchy-desktop.png",
+    "screenshots/hierarchy-report-inbox.png",
+    "screenshots/hierarchy-demoted.png",
+    "screenshots/hierarchy-mobile.png",
+    "screenshots/hierarchy-edit-mobile.png"
+  ],
+  "actions": "hierarchy-ui-actions.json",
+  "avatar_upload_method": "Real file input change with DataTransfer/File, followed by application FileReader and Image.decode; picker UI not used.",
+  "lifecycle": {
+    "owned_automation_pids": [
+      9688
+    ],
+    "owned_processes_exited": true
+  },
+  "verification_command": "python3 tests/safari_hierarchy.py",
+  "successful_run_receipt": "R-0929e8f1-ded9-45ec-8ad6-d59a0a840c8f",
+  "test_sha256": "910662873feaca964aa1ac2eefb61fa2aa873ecb991bce865df6fb02e360eab7",
+  "screenshot_review": "All seven screenshots inspected: decoded PNG/JPEG previews, desktop cards, work-report inbox, demoted child, mobile tree and mobile editor render correctly.",
+  "limits": [
+    "Native file picker was not opened; DataTransfer selected real generated PNG/JPEG Files and exercised the application FileReader/change pipeline.",
+    "Desktop viewport was 1152x593 CSS pixels; mobile was 390x695 CSS pixels. Physical iPhone was not operated.",
+    "Remove avatar and Save/Remove during a pending image read were not exercised by these 24 checks.",
+    "Parallel delegation and real cloud model verification are recorded separately by the root task."
+  ],
+  "integration": {
+    "checked_at": 1794068028.772244,
+    "live_proof": "hierarchy-live.json",
+    "live_run_id": "b73ae67e34064726822c3895e17f54ce",
+    "live_parallel_overlap_seconds": 3.3416693210601807,
+    "source_sha256": {
+      "floydbot/store.py": "692629b8b87c372e3cb2bb2e31b94c8f5ed96a4b6718eae6e6b03ccdad516016",
+      "floydbot/server.py": "c9f3845a4bb5a4f558f41b5234abcf5fcaf592193e0b34d204b63026e7951814",
+      "floydbot/coding.py": "e4ad9b56a8e8b075dc88ef7a120ad373b657ec50727b772eab04b87825603a19",
+      "floydbot/bots.py": "5f22f93f5e689ef9e8e7df8b0f9d51fa1ad3a8565b937e33fc809b568a07efdb",
+      "floydbot/logins.py": "8c49c9c4ae7d36c8ec0b28e070eac80d3b039d43a714fa460f4ef0b0c6e59a55",
+      "floydbot/__init__.py": "b7a75299f8dd98d6fc0462f1620bc8da38e1558e92b84f04cc1fa208df603dc4",
+      "floydbot/orchestration.py": "b5f3b0044aac6912ef1112b0d96c6b3393467e577ab650f0f03155897e390135",
+      "floydbot/safari-tools.json": "1616a8d4714463f55cad798934c7b4c5a329ba54418826197f3576477c0e2701",
+      "floydbot/providers.py": "2bf60cd68796a44a4b53c17b51996c47579fe56d01bc4e98e3ea1648ffe499b3",
+      "floydbot/agent.py": "b2682f1d0007557ecc2caae349475e65ae3bfe8b36e0154f3aab1f8979b4f511",
+      "floydbot/safari.py": "43c7f7b3f31aabf7ec71dec449319c681a1015582a9abbc7913b58f0be402dbc",
+      "web/index.html": "7314175576ec4cf8fa8ce5f33f26c81650b73e79a8a598b6170cc03b76cacbe2",
+      "web/style.css": "ea2c8d597509bb2ab306fedb9d9a5f8f1283245ada80187183471af06631afee",
+      "web/app.js": "45da8d0032f94c359ac1f281f0e017f67aec96d62eaaf44676cf3d9591f20c15",
+      "web/favicon.svg": "1ddbb03de8ebf252d7d45fa7316fae57fa1b084f1264e8e4182eabdad1358269",
+      "tests/files-browser.mjs": "8352520434ee9f9fe3fc3931c2954622dcb3a1674b7b087ce887d60368c58657",
+      "tests/safari_hierarchy.py": "910662873feaca964aa1ac2eefb61fa2aa873ecb991bce865df6fb02e360eab7",
+      "tests/focus_observer.swift": "305a4d856e7df689cca6acec0be0a5acb16349f4c29d7f53111e4724f0aa5f21",
+      "tests/browser.mjs": "a65a6cf8ac086a85001d4d39d9834e6f09a7067e4e0df1e765aaeb1a4f5ff395",
+      "tests/test_runtime.py": "6f7008a46e8099c1e8ffd0aff449f7047acffc3c996af0914ba62287190d0090",
+      "tests/safari_live.py": "80b1e94bcaf4b08db24860f3f7115985ebdf56660cde2d53db829c3c2517230f",
+      "tests/test_model_library.py": "8112be77541b235655ea77461b48272daefe6a41b6725e1a373a21f79b2726a1",
+      "tests/safari_logins.py": "62747db2a16441c7997085d02c720e7276281dfae1f87151c3e39fdd153220db",
+      "tests/test_logins.py": "a57d7d6d41ca957158cd5c14abc16bcea8cac4f640946aa619ffbcbc3dde2766",
+      "tests/test_hierarchy.py": "f43f0f3a421b7dd3b7b5d59b6800936c43ecfd975aaf8ce3fad5c365ee984173",
+      "tests/safari_workflows.py": "4a393b626889af4e34a32e0567c0ab4578fe6b91e7882dc0b5761556a956eb9f",
+      "tests/safari_orchestration_live.py": "b71da94943a1badb60c4791ba52f1e8d2615b3f540a7226aa57468d4f62497db",
+      "tools/verify_mvp.py": "550aa87fd5db042b29438c1c63c62b0135ed21651b86e59825ea1fe3c950f5fa",
+      "tools/inspect_grokbot.py": "0f52242461814fb615cc754f9d3d55cb91ceda677cefe6fe061295fde304bfe7",
+      "tools/install_service.py": "5ee56cc5444900d4e8c0058ce65d56083be657ad58db3759af2566f42e54f0b4"
+    },
+    "avatar_race_fix": "Save waits for the chosen image to decode; Remove cancels a pending read. Race-specific behavior reviewed in code; ordinary PNG/JPEG upload and persistence exercised in Safari."
+  }
+}

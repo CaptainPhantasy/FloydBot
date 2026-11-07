@@ -78,7 +78,7 @@ def main():
    for name,pname,model in [('Writer bot','Writer connection','writer-b'),('Planner bot','Planner connection','planner-b'),('Unavailable model bot','Writer connection','unavailable-model')]:
     b.click('New bot');b.fill([(r'\bname=name\b',name)])
     b.select(r'\bselect uid=',pname)
-    tree=b.tree();selects=re.findall(r'\bselect uid=(\d+)',tree);assert len(selects)==2,tree
+    tree=b.tree();selects=re.findall(r'\bselect uid=(\d+)',tree);assert len(selects)==3,tree
     b.select_node(selects[1],model);b.click('Save')
    s=state();bots={x['name']:x for x in s['bots']};check('Independent bot choices saved',bots['Writer bot']['model']=='writer-b' and bots['Planner bot']['model']=='planner-b' and bots['Writer bot']['provider_id']!=bots['Planner bot']['provider_id'])
    b.shot('safari-bot-assignments.png')
