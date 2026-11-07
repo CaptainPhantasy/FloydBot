@@ -1,0 +1,491 @@
+{
+  "report": "report.md",
+  "findings": {
+    "critical": 1,
+    "high": 0,
+    "medium": 3,
+    "low": 1
+  },
+  "referenced_local_files": 30,
+  "files": [
+    {
+      "path": "report.md",
+      "bytes": 13614,
+      "sha256": "e03fcb51e163377c36f789707065fde7ca10dd5d43a76f53c418c3ab4a98c368"
+    },
+    {
+      "path": "screenshots/floydbot-activity.png",
+      "bytes": 90859,
+      "sha256": "cc99f3e779147cb0a1c179834f3abbaee22e3473473031fe4c1ccfa392143340",
+      "size": [
+        1440,
+        900
+      ]
+    },
+    {
+      "path": "screenshots/floydbot-bots.png",
+      "bytes": 125324,
+      "sha256": "4519f8304bfdfffc2020f6ecf6b4fdf9ff2c3937a80217aaf746b9424a94f216",
+      "size": [
+        1440,
+        900
+      ]
+    },
+    {
+      "path": "screenshots/floydbot-create-bot.png",
+      "bytes": 93478,
+      "sha256": "dd363e506dd3cd4bfff44787a539361e5a4efa54da02a692ac784d7ee2f19187",
+      "size": [
+        1440,
+        900
+      ]
+    },
+    {
+      "path": "screenshots/floydbot-home.png",
+      "bytes": 146668,
+      "sha256": "d79aafdcb1ec0a717210a12b83d01ed214ab4e05a2923694292511afcc63d682",
+      "size": [
+        1440,
+        900
+      ]
+    },
+    {
+      "path": "screenshots/floydbot-mobile-activity.png",
+      "bytes": 54267,
+      "sha256": "765072d0e037c456eb7f4e74edab4721435d7e61ff40521872d1c3ab44224084",
+      "size": [
+        390,
+        844
+      ]
+    },
+    {
+      "path": "screenshots/floydbot-mobile-conversation.png",
+      "bytes": 58782,
+      "sha256": "2046f6b8b5734540e60969dccef128b4bbc58ae75469ac66491be3617b37c265",
+      "size": [
+        390,
+        844
+      ]
+    },
+    {
+      "path": "screenshots/floydbot-mobile-editor-settled.png",
+      "bytes": 49021,
+      "sha256": "5bc62d629ded76ce39dbd850e19c2f8ebb7c798b3c9476fa45079a1914a1d2c4",
+      "size": [
+        390,
+        844
+      ]
+    },
+    {
+      "path": "screenshots/floydbot-mobile-editor.png",
+      "bytes": 70114,
+      "sha256": "a38f96952dba599f9359958b59ccccd72c9eff4e7db5d898301e65cbb6f2fde5",
+      "size": [
+        390,
+        844
+      ]
+    },
+    {
+      "path": "screenshots/floydbot-mobile-files.png",
+      "bytes": 95080,
+      "sha256": "c2f6d2a74c478af624b50c64fe5b72a77e8147b62540f87eedb50a5545ff98b3",
+      "size": [
+        390,
+        844
+      ]
+    },
+    {
+      "path": "screenshots/floydbot-model-discovery.png",
+      "bytes": 137371,
+      "sha256": "e5d910d78057b4db2e2571e58f23524ecb8f04a57c6fc39c94a1bebb8b71c735",
+      "size": [
+        1440,
+        900
+      ]
+    },
+    {
+      "path": "screenshots/floydbot-new-schedule.png",
+      "bytes": 122854,
+      "sha256": "dd04620b280a711922264cc8eaec2c32be0a582f20015627b9a56f0cc117b390",
+      "size": [
+        1440,
+        900
+      ]
+    },
+    {
+      "path": "screenshots/floydbot-provider-form.png",
+      "bytes": 125644,
+      "sha256": "e693bfab2ab50026b0fde57b65ee4a0ed58c20c783eec629274a709515b7fbae",
+      "size": [
+        1440,
+        900
+      ]
+    },
+    {
+      "path": "screenshots/floydbot-schedule-form.png",
+      "bytes": 89598,
+      "sha256": "bdc2594003c7130ea6051ed672b47f8f572fedff136f2ceb134d6bde4227c7a2",
+      "size": [
+        1440,
+        900
+      ]
+    },
+    {
+      "path": "screenshots/floydbot-schedules.png",
+      "bytes": 90793,
+      "sha256": "df786ea9c59b0b9cf3f11f2065e9404d775bef2d6af4c82e2ba60bffbf392ec2",
+      "size": [
+        1440,
+        900
+      ]
+    },
+    {
+      "path": "screenshots/floydbot-settings.png",
+      "bytes": 128058,
+      "sha256": "2fede52d9adb823feca44b93934858e12e0859d11bc4e628856273c7d6d83cbd",
+      "size": [
+        1440,
+        900
+      ]
+    },
+    {
+      "path": "screenshots/grokbot-composer.jpg",
+      "bytes": 188064,
+      "sha256": "252fbb4a3fa9a4f2a1448da1881bb0cacc69a94f1d29526ecd308703ab9dd672",
+      "media": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mjpeg",
+            "width": 1901,
+            "height": 1045
+          }
+        ],
+        "format": {
+          "duration": "0.040000"
+        }
+      }
+    },
+    {
+      "path": "screenshots/grokbot-computer-settings.jpg",
+      "bytes": 152837,
+      "sha256": "59d26fe716705de4741ca481676c2387c76d00828e206b02dd4722e7fff099e4",
+      "media": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mjpeg",
+            "width": 1901,
+            "height": 1045
+          }
+        ],
+        "format": {
+          "duration": "0.040000"
+        }
+      }
+    },
+    {
+      "path": "screenshots/grokbot-connect-apps.jpg",
+      "bytes": 138442,
+      "sha256": "519196a585b55150e4f025b161964d4bd86d18d0595dbe58547cb7fe3449476b",
+      "media": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mjpeg",
+            "width": 1901,
+            "height": 1045
+          }
+        ],
+        "format": {
+          "duration": "0.040000"
+        }
+      }
+    },
+    {
+      "path": "screenshots/grokbot-create-bot.jpg",
+      "bytes": 139112,
+      "sha256": "de97bb0b7068f339302b9218fede2acacbf5b729137fad7980e751136b418fa6",
+      "media": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mjpeg",
+            "width": 1901,
+            "height": 1045
+          }
+        ],
+        "format": {
+          "duration": "0.040000"
+        }
+      }
+    },
+    {
+      "path": "screenshots/grokbot-expanded-navigation.jpg",
+      "bytes": 182159,
+      "sha256": "fc8c83a828e1e2f232011d00a9680d74d18c95f1b8460bf231df92e4fd49d759",
+      "media": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mjpeg",
+            "width": 1901,
+            "height": 1045
+          }
+        ],
+        "format": {
+          "duration": "0.040000"
+        }
+      }
+    },
+    {
+      "path": "screenshots/grokbot-library.jpg",
+      "bytes": 186012,
+      "sha256": "bfd7a960a74d6262f23e37c9c0428388f759a4b1d53b61bf28faf1e848e17eeb",
+      "media": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "mjpeg",
+            "width": 1901,
+            "height": 1045
+          }
+        ],
+        "format": {
+          "duration": "0.040000"
+        }
+      }
+    },
+    {
+      "path": "screenshots/issue-001-result.png",
+      "bytes": 103179,
+      "sha256": "f5c7f19aa7882afe4c9672756d41f327796237bbbcf5d4cbfbf96b67f759f834",
+      "size": [
+        1440,
+        900
+      ]
+    },
+    {
+      "path": "screenshots/issue-001-step-1.png",
+      "bytes": 91895,
+      "sha256": "145e1a3675a752bb551afd535957343f4e4d7f47f3f029b6b310f4cb8f96a40a",
+      "size": [
+        1440,
+        900
+      ]
+    },
+    {
+      "path": "screenshots/issue-001-step-2.png",
+      "bytes": 95755,
+      "sha256": "e2d31e857a0cd9e0eef02c14fba9a5c476a930c8a1e6e54a3b70865c3d71306d",
+      "size": [
+        1440,
+        900
+      ]
+    },
+    {
+      "path": "screenshots/issue-001-step-3.png",
+      "bytes": 99927,
+      "sha256": "cc3f398fb4f0b0c98da966e0027e24f1157c637480bc5e4c145745ae67b2a94f",
+      "size": [
+        1440,
+        900
+      ]
+    },
+    {
+      "path": "screenshots/issue-002-result.png",
+      "bytes": 151514,
+      "sha256": "d8db74ebb9ce9012f37aa32b4a10d1d14934b731c3c8e41a52c7d364fbfc2095",
+      "size": [
+        1440,
+        900
+      ]
+    },
+    {
+      "path": "screenshots/issue-002-step-1.png",
+      "bytes": 137903,
+      "sha256": "5f2f548577f773e71b1e02f8fcbb71b81c6d86a660232f0b877e6078170627aa",
+      "size": [
+        1440,
+        900
+      ]
+    },
+    {
+      "path": "screenshots/issue-002-step-2.png",
+      "bytes": 120033,
+      "sha256": "f3612f33089c96b25234e7009e4e426ba412be5924f14ae5b4fad12d65851053",
+      "size": [
+        1440,
+        900
+      ]
+    },
+    {
+      "path": "screenshots/issue-003.png",
+      "bytes": 126907,
+      "sha256": "efb5145484bfd0b2d4d78b27a4d43530166e8ec4a5cf57533021c436b52214fc",
+      "size": [
+        1440,
+        900
+      ]
+    },
+    {
+      "path": "screenshots/issue-004-long-step-1.png",
+      "bytes": 170931,
+      "sha256": "e63d3d65762092b8289fb2ca208a4748f288faf5b919306c436837b58773ab47",
+      "size": [
+        1440,
+        900
+      ]
+    },
+    {
+      "path": "screenshots/issue-004-long-step-2.png",
+      "bytes": 79429,
+      "sha256": "a612f94ba58e35cfe511674caad946e0d0342373ee8394727b2af159a324af09",
+      "size": [
+        1440,
+        900
+      ]
+    },
+    {
+      "path": "screenshots/issue-004-result.png",
+      "bytes": 191680,
+      "sha256": "188cfbe5a7753fee00760d05316f9124fcf9455b5db8647ede1046cfde1e5502",
+      "size": [
+        1440,
+        900
+      ]
+    },
+    {
+      "path": "screenshots/issue-004-step-1.png",
+      "bytes": 182471,
+      "sha256": "c78d95785b477701a8f5eef35ac83e75041e59352748d2fc04fd41ffe7311fd8",
+      "size": [
+        1440,
+        900
+      ]
+    },
+    {
+      "path": "screenshots/issue-004-step-2.png",
+      "bytes": 159682,
+      "sha256": "86c4c9a63e00c5a353ae1ba32fd828b7b696fcde62bdffde7d9916cf492cf374",
+      "size": [
+        1440,
+        900
+      ]
+    },
+    {
+      "path": "screenshots/issue-005-recheck.png",
+      "bytes": 80002,
+      "sha256": "fed72817f6d7d0e9979ac73c91d43063dbef21e678d4219f390287f6c027c271",
+      "size": [
+        390,
+        844
+      ]
+    },
+    {
+      "path": "screenshots/issue-005.png",
+      "bytes": 95101,
+      "sha256": "3e6dcc9fbdff654dd8a64db3e551f82737dff1303f92b6ac8df57b81995572e5",
+      "size": [
+        390,
+        844
+      ]
+    },
+    {
+      "path": "screenshots/markdown-first-observation.png",
+      "bytes": 127070,
+      "sha256": "036744c38a3fa1b51f42e4d74a55cf0a365fad5a08414e9dde97f21b015fef08",
+      "size": [
+        1440,
+        900
+      ]
+    },
+    {
+      "path": "videos/issue-001-repro.webm",
+      "bytes": 551967,
+      "sha256": "7af25d47d5ebe198e2382395e99a9c2a7e355dbb6b17d31f3fab1a406655c270",
+      "media": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "vp8",
+            "width": 1440,
+            "height": 900
+          }
+        ],
+        "format": {
+          "duration": "18.666000"
+        }
+      }
+    },
+    {
+      "path": "videos/issue-002-repro.webm",
+      "bytes": 302644,
+      "sha256": "7bfa37f5b659ec520775ef7b9a6a88d313a27be2449785f623db0bc2370d19b4",
+      "media": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "vp8",
+            "width": 1440,
+            "height": 900
+          }
+        ],
+        "format": {
+          "duration": "4.800000"
+        }
+      }
+    },
+    {
+      "path": "videos/issue-004-long-repro.webm",
+      "bytes": 2019267,
+      "sha256": "109e715850ebab277dc12f9c4a576d5ff280e99ff5de00526762fbcfe3ad2017",
+      "media": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "vp8",
+            "width": 1440,
+            "height": 900
+          }
+        ],
+        "format": {
+          "duration": "22.400000"
+        }
+      }
+    },
+    {
+      "path": "videos/issue-004-repro.webm",
+      "bytes": 931943,
+      "sha256": "67f2d37be66980bf0a295e502775f6484ed9b5fcebcada883ac894fff9ef4338",
+      "media": {
+        "programs": [],
+        "stream_groups": [],
+        "streams": [
+          {
+            "codec_name": "vp8",
+            "width": 1440,
+            "height": 900
+          }
+        ],
+        "format": {
+          "duration": "10.966000"
+        }
+      }
+    }
+  ],
+  "checks": [
+    "all report links resolve",
+    "screenshot formats and dimensions valid",
+    "all videos have readable streams and positive duration"
+  ]
+}
