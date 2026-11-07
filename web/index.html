@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FLOYDBOT — Your machine. Your models.</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head>
+<body>
+<aside id="sidebar">
+  <button id="close-menu" aria-label="Close sidebar">×</button>
+  <a class="brand" href="/" aria-label="FLOYDBOT home"><span class="mark">f.</span><span>FLOYDBOT<small>LOCAL BY DESIGN</small></span></a>
+  <button class="new-chat" id="new-chat">＋ <span>New conversation</span><kbd>⌘ K</kbd></button>
+  <nav><button data-view="chat" class="selected">◌ <span>Conversations</span></button><button data-view="files">▤ <span>Files & drives</span></button><button data-view="bots">◈ <span>My bots</span></button><button data-view="schedules">◷ <span>Scheduled tasks</span></button><button data-view="activity">≋ <span>Activity</span></button></nav>
+  <div class="section-label">RECENT <button id="archive-toggle" title="Show archived chats">Archive</button></div>
+  <input id="search" aria-label="Search conversations" placeholder="Search conversations…">
+  <div id="chat-list"></div>
+  <div class="sidebar-bottom"><div class="local-indicator"><i></i> Running on your computer</div><button data-view="settings">⚙ <span>Settings & connections</span></button><div class="owner"><span class="owner-avatar">F</span><span>Your workspace<small id="workspace-name">Local files, local history</small></span><span class="version">1.0</span></div></div>
+</aside>
+<main>
+  <header><button id="menu" aria-label="Toggle sidebar">☰</button><div><span id="page-title">Conversations</span><span class="header-tag">PERSONAL WORKSPACE</span></div><button id="connection-pill"><i></i><span id="provider-label">Connect a model</span> ↗</button></header>
+  <section id="chat-view" class="view">
+    <div class="chat-toolbar"><select id="bot-select" aria-label="Bot"></select><span class="subtle" id="chat-workspace"></span><div class="spacer"></div><button id="export-chat" title="Export conversation">Export</button><button id="archive-chat">Archive</button></div>
+    <div id="conversation" aria-live="polite"></div>
+    <div class="composer-wrap"><div id="attachment-list"></div><div class="composer"><textarea id="prompt" aria-label="Message" placeholder="What do you want to get done?" rows="2"></textarea><div class="composer-bottom"><button id="attach" title="Attach text files">＋</button><input id="file-input" type="file" multiple hidden><select id="mode" aria-label="Work mode"><option value="chat">Chat & tools</option><option value="code">Coding platform</option></select><span id="mode-label"></span><div class="spacer"></div><button id="stop" hidden>Stop</button><button id="send" title="Send message" aria-label="Send message">↑</button></div></div><div class="composer-note">Your tools. Your models. Your call.<span>Enter to send · Shift + Enter for a new line</span></div></div>
+  </section>
+  <section id="settings-view" class="view scroll-view" hidden></section>
+  <section id="bots-view" class="view scroll-view" hidden></section>
+  <section id="schedules-view" class="view scroll-view" hidden></section>
+  <section id="activity-view" class="view scroll-view" hidden></section>
+  <section id="files-view" class="view scroll-view" hidden></section>
+</main>
+<div id="toast" role="status" hidden></div>
+<dialog id="editor"><form id="editor-form"><div id="editor-content"></div><div class="dialog-actions"><button type="button" id="close-editor">Cancel</button><button type="submit" class="primary">Save</button></div></form></dialog>
+</body></html>

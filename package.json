@@ -1,0 +1,1 @@
+{"name":"floydbot","version":"1.0.0","private":true,"description":"Local assistant with bring-your-own model and coding platform","scripts":{"start":"python3 -m floydbot.server","test":"python3 -m unittest discover -s tests -v","test:ui":"node tests/browser.mjs"},"devDependencies":{"@playwright/test":"^1.65.0"}}

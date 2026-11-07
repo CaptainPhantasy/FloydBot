@@ -1,0 +1,10 @@
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+.env
+test-results/
+workspace/
+evidence/source-excerpts.json
+evidence/tailscale-serve-before.json
+evidence/screenshots/*failure*

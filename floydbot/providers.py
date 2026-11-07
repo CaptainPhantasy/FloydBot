@@ -1,0 +1,162 @@
+"""Small streaming adapters. Provider choice is independent of the coding runner."""
+import json
+import os
+import subprocess
+import urllib.error
+import urllib.parse
+import urllib.request
+
+KINDS = ('openai', 'anthropic', 'ollama')
+
+
+def secret_get(profile):
+    if profile.get('key_env'):
+        return os.environ.get(profile['key_env'], '')
+    if not profile.get('has_key'):
+        return ''
+    p = subprocess.run(['/usr/bin/security', 'find-generic-password', '-s',
+                        'FLOYDBOT', '-a', profile['id'], '-w'], capture_output=True, text=True)
+    if p.returncode:
+        raise ValueError('The saved API key could not be read from macOS Keychain.')
+    return p.stdout.rstrip('\n')
+
+
+def secret_save(identity, value):
+    # Pipe an interactive Keychain command so the key is absent from process arguments.
+    def quote(s):
+        return '"' + s.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '') + '"'
+    command = 'add-generic-password -U -s FLOYDBOT -a ' + quote(identity) + ' -w ' + quote(value) + '\n'
+    p = subprocess.run(['/usr/bin/security', '-i'], input=command, capture_output=True, text=True)
+    # security -i can return 0 even when an inner command fails: confirm via a read.
+    check = subprocess.run(['/usr/bin/security', 'find-generic-password', '-s', 'FLOYDBOT',
+                            '-a', identity, '-w'], capture_output=True, text=True)
+    if check.returncode or check.stdout.rstrip('\n') != value:
+        raise ValueError('API key was not saved to macOS Keychain. You can use an environment variable instead.')
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise ValueError('Provider redirected the request. Set its final API address in settings.')
+
+
+def request(profile, path, body=None, timeout=180):
+    base = profile['base_url'].rstrip('/')
+    parsed = urllib.parse.urlsplit(base)
+    if parsed.scheme not in ('http', 'https') or not parsed.hostname or parsed.username:
+        raise ValueError('Enter a complete http:// or https:// API address without embedded credentials.')
+    headers = {'Content-Type': 'application/json'}
+    key = secret_get(profile)
+    if profile['kind'] == 'anthropic':
+        headers['anthropic-version'] = '2023-06-01'
+        if key: headers['x-api-key'] = key
+    elif key:
+        headers['Authorization'] = 'Bearer ' + key
+    req = urllib.request.Request(base + path, data=None if body is None else json.dumps(body).encode(), headers=headers)
+    try:
+        return urllib.request.build_opener(NoRedirect).open(req, timeout=timeout)
+    except urllib.error.HTTPError as e:
+        detail = e.read(1600).decode(errors='replace')
+        if key: detail = detail.replace(key, '[redacted]')
+        raise ValueError(f'Provider returned HTTP {e.code}: {detail}') from None
+
+
+def models(profile):
+    path = '/api/tags' if profile['kind'] == 'ollama' else '/models'
+    with request(profile, path, timeout=20) as r:
+        data = json.load(r)
+    if profile['kind'] == 'ollama':
+        return [{'id': x['name'], 'remote': bool(x.get('remote_host'))} for x in data.get('models', [])]
+    return [{'id': x['id']} for x in data.get('data', [])]
+
+
+def _anthropic_messages(messages):
+    result = []
+    for m in messages:
+        role = m['role']
+        if role == 'system': continue
+        if role == 'tool':
+            item = {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': m['tool_call_id'], 'content': m['content']}]}
+        elif m.get('tool_calls'):
+            blocks = [{'type': 'text', 'text': m['content']}] if m.get('content') else []
+            blocks += [{'type': 'tool_use', 'id': t['id'], 'name': t['function']['name'],
+                        'input': json.loads(t['function']['arguments'])} for t in m['tool_calls']]
+            item = {'role': role, 'content': blocks}
+        else:
+            item = {'role': role, 'content': m.get('content') or ' '}
+        if result and item['role'] == result[-1]['role'] and isinstance(item['content'], list) and isinstance(result[-1]['content'], list):
+            result[-1]['content'] += item['content']
+        else: result.append(item)
+    return result
+
+
+def stream(profile, messages, tools, emit, cancelled):
+    """Return an OpenAI-shaped assistant message plus usage, emitting text as it arrives."""
+    kind = profile['kind']
+    model = profile.get('model', '').strip()
+    if not model: raise ValueError('Choose a model in Settings.')
+    body = {'model': model, 'messages': messages, 'stream': True}
+    path = '/chat/completions'
+    if tools: body['tools'] = tools
+    if kind == 'ollama':
+        path = '/api/chat'
+        body['think'] = False
+        body['messages'] = []
+        for m in messages:
+            m = dict(m)
+            if m.get('tool_calls'):
+                m['tool_calls'] = [{'function': {'name': t['function']['name'], 'arguments': json.loads(t['function']['arguments'])}} for t in m['tool_calls']]
+            body['messages'].append(m)
+    elif kind == 'anthropic':
+        path = '/messages'
+        body['system'] = '\n'.join(m['content'] for m in messages if m['role'] == 'system')
+        body['messages'] = _anthropic_messages(messages)
+        body['max_tokens'] = int(profile.get('max_tokens', 8192))
+        if tools:
+            body['tools'] = [{'name': t['function']['name'], 'description': t['function']['description'], 'input_schema': t['function']['parameters']} for t in tools]
+    content, calls, usage = '', {}, {}
+    with request(profile, path, body, timeout=int(profile.get('timeout', 180))) as response:
+        for raw in response:
+            if cancelled.is_set(): break
+            line = raw.decode('utf-8').strip()
+            if kind != 'ollama':
+                if not line.startswith('data:'): continue
+                line = line[5:].strip()
+                if line == '[DONE]': break
+            if not line: continue
+            event = json.loads(line)
+            if event.get('error'): raise ValueError(str(event['error']))
+            delta = ''
+            if kind == 'ollama':
+                msg = event.get('message', {})
+                delta = msg.get('content', '')
+                for call in msg.get('tool_calls', []):
+                    i = len(calls)
+                    calls[i] = {'id': 'call_' + str(i), 'type': 'function', 'function': {'name': call['function']['name'], 'arguments': json.dumps(call['function']['arguments'])}}
+                if event.get('done'):
+                    usage = {'input_tokens': event.get('prompt_eval_count', 0), 'output_tokens': event.get('eval_count', 0)}
+            elif kind == 'anthropic':
+                typ = event.get('type')
+                block = event.get('content_block', {})
+                if typ == 'content_block_start' and block.get('type') == 'tool_use':
+                    calls[event['index']] = {'id': block['id'], 'type': 'function', 'function': {'name': block['name'], 'arguments': ''}}
+                d = event.get('delta', {})
+                if d.get('type') == 'text_delta': delta = d.get('text', '')
+                if d.get('type') == 'input_json_delta': calls[event['index']]['function']['arguments'] += d['partial_json']
+                usage.update(event.get('message', {}).get('usage', {}))
+                usage.update(event.get('usage', {}))
+            else:
+                d = (event.get('choices') or [{}])[0].get('delta', {})
+                delta = d.get('content') or ''
+                for c in d.get('tool_calls', []):
+                    entry = calls.setdefault(c['index'], {'id': '', 'type': 'function', 'function': {'name': '', 'arguments': ''}})
+                    if c.get('id'): entry['id'] = c['id']
+                    entry['function']['name'] += c.get('function', {}).get('name', '')
+                    entry['function']['arguments'] += c.get('function', {}).get('arguments', '')
+                if event.get('usage'):
+                    usage = {'input_tokens': event['usage'].get('prompt_tokens', 0), 'output_tokens': event['usage'].get('completion_tokens', 0)}
+            if delta:
+                content += delta
+                emit('delta', {'text': delta})
+    message = {'role': 'assistant', 'content': content}
+    if calls: message['tool_calls'] = [calls[k] for k in sorted(calls)]
+    return message, usage

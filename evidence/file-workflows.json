@@ -1,0 +1,37 @@
+{
+  "status": "PASS",
+  "url": "https://mac-mini.tail58d565.ts.net:8446",
+  "viewport": {
+    "width": 390,
+    "height": 844
+  },
+  "physical_iphone_tested": false,
+  "results": [
+    {
+      "drive": "/Volumes/Storage",
+      "path": "/Volumes/Storage/FLOYDBOT-verification/phone-editor-check.txt",
+      "created": true,
+      "edited": true,
+      "downloaded": true,
+      "content": "Edited through the phone layout over Tailscale."
+    },
+    {
+      "drive": "/Volumes/SanDisk1Tb",
+      "path": "/Volumes/SanDisk1Tb/FLOYDBOT-verification/phone-editor-check.txt",
+      "created": true,
+      "edited": true,
+      "downloaded": true,
+      "content": "Edited through the phone layout over Tailscale."
+    },
+    {
+      "drive": "/Volumes/applebottom",
+      "path": "/Volumes/applebottom/FLOYDBOT-verification/phone-editor-check.txt",
+      "created": true,
+      "edited": true,
+      "downloaded": true,
+      "content": "Edited through the phone layout over Tailscale."
+    }
+  ],
+  "upload_verified": true,
+  "script_errors": []
+}

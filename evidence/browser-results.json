@@ -1,0 +1,35 @@
+{
+  "status": "PASS",
+  "checks": [
+    "Provider saved through setup and real model list retrieved",
+    "Coding default remains the user’s choice",
+    "Live model wrote exactly the bytes passed to the real workspace tool",
+    "Live model read its output back",
+    "Conversation survived reload",
+    "Conversation exports to a real Markdown file",
+    "Coding mode ran the selected custom program",
+    "Custom bot and knowledge persist",
+    "No horizontal overflow at 1440",
+    "Settings fit at 1440",
+    "No horizontal overflow at 390",
+    "Settings fit at 390",
+    "No browser script errors"
+  ],
+  "errors": [],
+  "live_run": {
+    "id": "9798b6fb8b814b80afa2a51b743441e6",
+    "chat_id": "a21e8251121145ab9425eb3527a2efda",
+    "status": "complete",
+    "mode": "chat",
+    "started": 1794063238.5408409,
+    "provider": "Ollama · DeepSeek cloud",
+    "model": "deepseek-v4.1-flash:cloud",
+    "coding": "",
+    "workspace": "/Volumes/Storage/FLOYDBOT/workspace",
+    "usage": {
+      "input_tokens": 2194,
+      "output_tokens": 180
+    },
+    "finished": 1794063239.857974
+  }
+}
