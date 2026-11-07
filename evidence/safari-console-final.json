@@ -1,0 +1,32 @@
+{
+  "status": "PASS",
+  "checked_at": 1794066480.441076,
+  "scope": "One fresh isolated app and one native Safari session; initial page and Settings only. No model call or personal credential access.",
+  "checks": [
+    "Initial page has no console errors",
+    "Settings renders with no console errors",
+    "No security-policy violation events while rendering Settings",
+    "Owned Safari automation app exits after client close"
+  ],
+  "stages": [
+    {
+      "stage": "fresh initial FLOYDBOT page",
+      "errors": []
+    },
+    {
+      "stage": "Settings rendered",
+      "errors": []
+    }
+  ],
+  "security_policy_events": [],
+  "owned_automation_pids": [
+    93928
+  ],
+  "owned_processes_exited": true,
+  "source_sha256": {
+    "floydbot/server.py": "1d2d87067230b212c5ae84f99d5eb8366cd3e4abffff998f14b3c6ef8dadc65c",
+    "web/index.html": "7314175576ec4cf8fa8ce5f33f26c81650b73e79a8a598b6170cc03b76cacbe2",
+    "web/favicon.svg": "1ddbb03de8ebf252d7d45fa7316fae57fa1b084f1264e8e4182eabdad1358269"
+  },
+  "fix_observed": "Later style-src-attr compatibility directive and explicit favicon.svg link removed the previously observed console diagnostics."
+}

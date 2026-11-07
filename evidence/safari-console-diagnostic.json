@@ -1,0 +1,32 @@
+{
+  "status": "PASS",
+  "checked_at": 1794066294.481184,
+  "fixture_html": "<!doctype html><html><meta name=\"viewport\" content=\"width=device-width\"><title>Disposable login check</title><body><h1>Disposable login check</h1><form method=\"post\"><label>Username<input name=\"username\" autocomplete=\"username\"></label><label>Password<input type=\"password\" name=\"password\" autocomplete=\"off\"></label><button type=\"submit\">Sign in locally</button></form></body></html>",
+  "fixture_csp": "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'",
+  "application_script_count": 0,
+  "application_stylesheet_count": 0,
+  "stages": [
+    {
+      "stage": "static page before viewport change",
+      "messages": []
+    },
+    {
+      "stage": "static page after viewport change",
+      "messages": []
+    },
+    {
+      "stage": "static page after mobile viewport change",
+      "messages": []
+    }
+  ],
+  "owned_automation_pids": [
+    91822
+  ],
+  "owned_processes_exited": true,
+  "console_resolution": {
+    "resolved": true,
+    "checked_at": 1794066480.441076,
+    "evidence": "safari-console-final.json",
+    "detail": "Later header and favicon fix verified on a fresh app: initial page and Settings produced zero console errors. Original messages below are preserved as historical observations."
+  }
+}

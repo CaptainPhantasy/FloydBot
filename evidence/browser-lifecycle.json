@@ -1,0 +1,752 @@
+{
+  "status": "PASS",
+  "cleanup_at": 1794066014.49521,
+  "terminated_task_automation_pids": [
+    82350,
+    83015,
+    83331,
+    83597,
+    83901,
+    84464,
+    85774,
+    87291,
+    87551
+  ],
+  "before": [
+    {
+      "pid": 2240,
+      "ppid": 1,
+      "rss_kib": 1808,
+      "elapsed": "12:00:24",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.EnhancedSecurity.xpc/Contents/MacOS/com.apple.WebKit.WebContent.EnhancedSecurity"
+    },
+    {
+      "pid": 2241,
+      "ppid": 1,
+      "rss_kib": 2928,
+      "elapsed": "12:00:24",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+    },
+    {
+      "pid": 2244,
+      "ppid": 1,
+      "rss_kib": 1344,
+      "elapsed": "12:00:23",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking"
+    },
+    {
+      "pid": 4840,
+      "ppid": 1,
+      "rss_kib": 2560,
+      "elapsed": "11:56:31",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+    },
+    {
+      "pid": 4843,
+      "ppid": 1,
+      "rss_kib": 1296,
+      "elapsed": "11:56:30",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking"
+    },
+    {
+      "pid": 14649,
+      "ppid": 1,
+      "rss_kib": 2288,
+      "elapsed": "11:45:46",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.EnhancedSecurity.xpc/Contents/MacOS/com.apple.WebKit.WebContent.EnhancedSecurity"
+    },
+    {
+      "pid": 15749,
+      "ppid": 1,
+      "rss_kib": 1840,
+      "elapsed": "11:43:34",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 19334,
+      "ppid": 1,
+      "rss_kib": 5664,
+      "elapsed": "11:35:41",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.EnhancedSecurity.xpc/Contents/MacOS/com.apple.WebKit.WebContent.EnhancedSecurity"
+    },
+    {
+      "pid": 50863,
+      "ppid": 1,
+      "rss_kib": 3232,
+      "elapsed": "10:29:29",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+    },
+    {
+      "pid": 50864,
+      "ppid": 1,
+      "rss_kib": 3456,
+      "elapsed": "10:29:29",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 50865,
+      "ppid": 1,
+      "rss_kib": 1712,
+      "elapsed": "10:29:29",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking"
+    },
+    {
+      "pid": 56833,
+      "ppid": 1,
+      "rss_kib": 4960,
+      "elapsed": "10:17:11",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.EnhancedSecurity.xpc/Contents/MacOS/com.apple.WebKit.WebContent.EnhancedSecurity"
+    },
+    {
+      "pid": 66260,
+      "ppid": 1,
+      "rss_kib": 1584,
+      "elapsed": "09:56:47",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+    },
+    {
+      "pid": 73128,
+      "ppid": 1,
+      "rss_kib": 4928,
+      "elapsed": "23:51",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.EnhancedSecurity.xpc/Contents/MacOS/com.apple.WebKit.WebContent.EnhancedSecurity"
+    },
+    {
+      "pid": 79978,
+      "ppid": 1,
+      "rss_kib": 73840,
+      "elapsed": "13:04",
+      "command": "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app/Contents/MacOS/Safari"
+    },
+    {
+      "pid": 79986,
+      "ppid": 1,
+      "rss_kib": 6544,
+      "elapsed": "13:04",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking"
+    },
+    {
+      "pid": 79991,
+      "ppid": 1,
+      "rss_kib": 6976,
+      "elapsed": "13:03",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+    },
+    {
+      "pid": 80007,
+      "ppid": 1,
+      "rss_kib": 15056,
+      "elapsed": "13:03",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.EnhancedSecurity.xpc/Contents/MacOS/com.apple.WebKit.WebContent.EnhancedSecurity"
+    },
+    {
+      "pid": 80011,
+      "ppid": 1,
+      "rss_kib": 44944,
+      "elapsed": "13:02",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 80014,
+      "ppid": 1,
+      "rss_kib": 14912,
+      "elapsed": "13:02",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.EnhancedSecurity.xpc/Contents/MacOS/com.apple.WebKit.WebContent.EnhancedSecurity"
+    },
+    {
+      "pid": 80065,
+      "ppid": 1,
+      "rss_kib": 50384,
+      "elapsed": "12:57",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 81232,
+      "ppid": 1,
+      "rss_kib": 45552,
+      "elapsed": "11:12",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 82034,
+      "ppid": 1,
+      "rss_kib": 50816,
+      "elapsed": "10:03",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 82039,
+      "ppid": 1,
+      "rss_kib": 45376,
+      "elapsed": "10:03",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 82350,
+      "ppid": 1,
+      "rss_kib": 56416,
+      "elapsed": "09:40",
+      "command": "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app/Contents/MacOS/Safari -ApplePersistenceIgnoreStateQuietly YES --automation"
+    },
+    {
+      "pid": 82357,
+      "ppid": 1,
+      "rss_kib": 5184,
+      "elapsed": "09:40",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking"
+    },
+    {
+      "pid": 82358,
+      "ppid": 1,
+      "rss_kib": 8928,
+      "elapsed": "09:40",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+    },
+    {
+      "pid": 82367,
+      "ppid": 1,
+      "rss_kib": 60688,
+      "elapsed": "09:39",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 82384,
+      "ppid": 1,
+      "rss_kib": 14592,
+      "elapsed": "09:38",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.EnhancedSecurity.xpc/Contents/MacOS/com.apple.WebKit.WebContent.EnhancedSecurity"
+    },
+    {
+      "pid": 82387,
+      "ppid": 1,
+      "rss_kib": 45552,
+      "elapsed": "09:38",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 83015,
+      "ppid": 1,
+      "rss_kib": 53488,
+      "elapsed": "08:46",
+      "command": "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app/Contents/MacOS/Safari -ApplePersistenceIgnoreStateQuietly YES --automation"
+    },
+    {
+      "pid": 83023,
+      "ppid": 1,
+      "rss_kib": 5472,
+      "elapsed": "08:46",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking"
+    },
+    {
+      "pid": 83024,
+      "ppid": 1,
+      "rss_kib": 9680,
+      "elapsed": "08:46",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+    },
+    {
+      "pid": 83026,
+      "ppid": 1,
+      "rss_kib": 59712,
+      "elapsed": "08:46",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 83038,
+      "ppid": 1,
+      "rss_kib": 14160,
+      "elapsed": "08:45",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.EnhancedSecurity.xpc/Contents/MacOS/com.apple.WebKit.WebContent.EnhancedSecurity"
+    },
+    {
+      "pid": 83040,
+      "ppid": 1,
+      "rss_kib": 44880,
+      "elapsed": "08:45",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 83331,
+      "ppid": 1,
+      "rss_kib": 56000,
+      "elapsed": "08:21",
+      "command": "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app/Contents/MacOS/Safari -ApplePersistenceIgnoreStateQuietly YES --automation"
+    },
+    {
+      "pid": 83336,
+      "ppid": 1,
+      "rss_kib": 5392,
+      "elapsed": "08:20",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking"
+    },
+    {
+      "pid": 83338,
+      "ppid": 1,
+      "rss_kib": 8752,
+      "elapsed": "08:20",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+    },
+    {
+      "pid": 83349,
+      "ppid": 1,
+      "rss_kib": 59584,
+      "elapsed": "08:20",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 83350,
+      "ppid": 1,
+      "rss_kib": 14544,
+      "elapsed": "08:20",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.EnhancedSecurity.xpc/Contents/MacOS/com.apple.WebKit.WebContent.EnhancedSecurity"
+    },
+    {
+      "pid": 83352,
+      "ppid": 1,
+      "rss_kib": 44864,
+      "elapsed": "08:20",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 83597,
+      "ppid": 1,
+      "rss_kib": 53616,
+      "elapsed": "07:54",
+      "command": "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app/Contents/MacOS/Safari -ApplePersistenceIgnoreStateQuietly YES --automation"
+    },
+    {
+      "pid": 83605,
+      "ppid": 1,
+      "rss_kib": 6016,
+      "elapsed": "07:54",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking"
+    },
+    {
+      "pid": 83606,
+      "ppid": 1,
+      "rss_kib": 9696,
+      "elapsed": "07:54",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+    },
+    {
+      "pid": 83609,
+      "ppid": 1,
+      "rss_kib": 59792,
+      "elapsed": "07:54",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 83615,
+      "ppid": 1,
+      "rss_kib": 14400,
+      "elapsed": "07:53",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.EnhancedSecurity.xpc/Contents/MacOS/com.apple.WebKit.WebContent.EnhancedSecurity"
+    },
+    {
+      "pid": 83619,
+      "ppid": 1,
+      "rss_kib": 44816,
+      "elapsed": "07:53",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 83901,
+      "ppid": 1,
+      "rss_kib": 54144,
+      "elapsed": "07:26",
+      "command": "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app/Contents/MacOS/Safari -ApplePersistenceIgnoreStateQuietly YES --automation"
+    },
+    {
+      "pid": 83908,
+      "ppid": 1,
+      "rss_kib": 5232,
+      "elapsed": "07:25",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking"
+    },
+    {
+      "pid": 83909,
+      "ppid": 1,
+      "rss_kib": 9776,
+      "elapsed": "07:25",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+    },
+    {
+      "pid": 83912,
+      "ppid": 1,
+      "rss_kib": 59968,
+      "elapsed": "07:25",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 83919,
+      "ppid": 1,
+      "rss_kib": 14448,
+      "elapsed": "07:25",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.EnhancedSecurity.xpc/Contents/MacOS/com.apple.WebKit.WebContent.EnhancedSecurity"
+    },
+    {
+      "pid": 83923,
+      "ppid": 1,
+      "rss_kib": 44688,
+      "elapsed": "07:25",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 84464,
+      "ppid": 1,
+      "rss_kib": 57360,
+      "elapsed": "06:39",
+      "command": "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app/Contents/MacOS/Safari -ApplePersistenceIgnoreStateQuietly YES --automation"
+    },
+    {
+      "pid": 84469,
+      "ppid": 1,
+      "rss_kib": 6896,
+      "elapsed": "06:39",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking"
+    },
+    {
+      "pid": 84471,
+      "ppid": 1,
+      "rss_kib": 9856,
+      "elapsed": "06:39",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+    },
+    {
+      "pid": 84477,
+      "ppid": 1,
+      "rss_kib": 60384,
+      "elapsed": "06:39",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 84489,
+      "ppid": 1,
+      "rss_kib": 15360,
+      "elapsed": "06:38",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.EnhancedSecurity.xpc/Contents/MacOS/com.apple.WebKit.WebContent.EnhancedSecurity"
+    },
+    {
+      "pid": 84491,
+      "ppid": 1,
+      "rss_kib": 45680,
+      "elapsed": "06:38",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 85774,
+      "ppid": 1,
+      "rss_kib": 93632,
+      "elapsed": "04:40",
+      "command": "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app/Contents/MacOS/Safari -ApplePersistenceIgnoreStateQuietly YES --automation"
+    },
+    {
+      "pid": 85783,
+      "ppid": 1,
+      "rss_kib": 7072,
+      "elapsed": "04:40",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking"
+    },
+    {
+      "pid": 85784,
+      "ppid": 1,
+      "rss_kib": 15088,
+      "elapsed": "04:40",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+    },
+    {
+      "pid": 85792,
+      "ppid": 1,
+      "rss_kib": 62896,
+      "elapsed": "04:39",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 85804,
+      "ppid": 1,
+      "rss_kib": 14800,
+      "elapsed": "04:39",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.EnhancedSecurity.xpc/Contents/MacOS/com.apple.WebKit.WebContent.EnhancedSecurity"
+    },
+    {
+      "pid": 85816,
+      "ppid": 1,
+      "rss_kib": 45936,
+      "elapsed": "04:38",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 87291,
+      "ppid": 1,
+      "rss_kib": 93088,
+      "elapsed": "02:23",
+      "command": "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app/Contents/MacOS/Safari -ApplePersistenceIgnoreStateQuietly YES --automation"
+    },
+    {
+      "pid": 87297,
+      "ppid": 1,
+      "rss_kib": 6160,
+      "elapsed": "02:23",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking"
+    },
+    {
+      "pid": 87299,
+      "ppid": 1,
+      "rss_kib": 15392,
+      "elapsed": "02:23",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+    },
+    {
+      "pid": 87305,
+      "ppid": 1,
+      "rss_kib": 63072,
+      "elapsed": "02:22",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 87306,
+      "ppid": 1,
+      "rss_kib": 14784,
+      "elapsed": "02:22",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.EnhancedSecurity.xpc/Contents/MacOS/com.apple.WebKit.WebContent.EnhancedSecurity"
+    },
+    {
+      "pid": 87307,
+      "ppid": 1,
+      "rss_kib": 45664,
+      "elapsed": "02:22",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 87551,
+      "ppid": 1,
+      "rss_kib": 98896,
+      "elapsed": "01:59",
+      "command": "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app/Contents/MacOS/Safari -ApplePersistenceIgnoreStateQuietly YES --automation"
+    },
+    {
+      "pid": 87556,
+      "ppid": 1,
+      "rss_kib": 8400,
+      "elapsed": "01:59",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking"
+    },
+    {
+      "pid": 87557,
+      "ppid": 1,
+      "rss_kib": 18000,
+      "elapsed": "01:59",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+    },
+    {
+      "pid": 87562,
+      "ppid": 1,
+      "rss_kib": 77680,
+      "elapsed": "01:59",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 87569,
+      "ppid": 1,
+      "rss_kib": 14880,
+      "elapsed": "01:58",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.EnhancedSecurity.xpc/Contents/MacOS/com.apple.WebKit.WebContent.EnhancedSecurity"
+    },
+    {
+      "pid": 87571,
+      "ppid": 1,
+      "rss_kib": 45984,
+      "elapsed": "01:58",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    }
+  ],
+  "after_cleanup": [
+    {
+      "pid": 2240,
+      "ppid": 1,
+      "rss_kib": 1808,
+      "elapsed": "12:00:26",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.EnhancedSecurity.xpc/Contents/MacOS/com.apple.WebKit.WebContent.EnhancedSecurity"
+    },
+    {
+      "pid": 2241,
+      "ppid": 1,
+      "rss_kib": 3024,
+      "elapsed": "12:00:26",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+    },
+    {
+      "pid": 2244,
+      "ppid": 1,
+      "rss_kib": 1344,
+      "elapsed": "12:00:25",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking"
+    },
+    {
+      "pid": 4840,
+      "ppid": 1,
+      "rss_kib": 2688,
+      "elapsed": "11:56:33",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+    },
+    {
+      "pid": 4843,
+      "ppid": 1,
+      "rss_kib": 1296,
+      "elapsed": "11:56:32",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking"
+    },
+    {
+      "pid": 14649,
+      "ppid": 1,
+      "rss_kib": 2288,
+      "elapsed": "11:45:48",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.EnhancedSecurity.xpc/Contents/MacOS/com.apple.WebKit.WebContent.EnhancedSecurity"
+    },
+    {
+      "pid": 15749,
+      "ppid": 1,
+      "rss_kib": 1840,
+      "elapsed": "11:43:36",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 19334,
+      "ppid": 1,
+      "rss_kib": 5664,
+      "elapsed": "11:35:43",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.EnhancedSecurity.xpc/Contents/MacOS/com.apple.WebKit.WebContent.EnhancedSecurity"
+    },
+    {
+      "pid": 50863,
+      "ppid": 1,
+      "rss_kib": 3344,
+      "elapsed": "10:29:31",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+    },
+    {
+      "pid": 50864,
+      "ppid": 1,
+      "rss_kib": 3456,
+      "elapsed": "10:29:31",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 50865,
+      "ppid": 1,
+      "rss_kib": 1712,
+      "elapsed": "10:29:31",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking"
+    },
+    {
+      "pid": 56833,
+      "ppid": 1,
+      "rss_kib": 4960,
+      "elapsed": "10:17:13",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.EnhancedSecurity.xpc/Contents/MacOS/com.apple.WebKit.WebContent.EnhancedSecurity"
+    },
+    {
+      "pid": 66260,
+      "ppid": 1,
+      "rss_kib": 1584,
+      "elapsed": "09:56:49",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+    },
+    {
+      "pid": 73128,
+      "ppid": 1,
+      "rss_kib": 4928,
+      "elapsed": "23:53",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.EnhancedSecurity.xpc/Contents/MacOS/com.apple.WebKit.WebContent.EnhancedSecurity"
+    },
+    {
+      "pid": 79978,
+      "ppid": 1,
+      "rss_kib": 76080,
+      "elapsed": "13:06",
+      "command": "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app/Contents/MacOS/Safari"
+    },
+    {
+      "pid": 79986,
+      "ppid": 1,
+      "rss_kib": 6544,
+      "elapsed": "13:06",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking"
+    },
+    {
+      "pid": 79991,
+      "ppid": 1,
+      "rss_kib": 7040,
+      "elapsed": "13:05",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU"
+    },
+    {
+      "pid": 80007,
+      "ppid": 1,
+      "rss_kib": 15056,
+      "elapsed": "13:05",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.EnhancedSecurity.xpc/Contents/MacOS/com.apple.WebKit.WebContent.EnhancedSecurity"
+    },
+    {
+      "pid": 80011,
+      "ppid": 1,
+      "rss_kib": 44944,
+      "elapsed": "13:04",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 80014,
+      "ppid": 1,
+      "rss_kib": 14912,
+      "elapsed": "13:04",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.EnhancedSecurity.xpc/Contents/MacOS/com.apple.WebKit.WebContent.EnhancedSecurity"
+    },
+    {
+      "pid": 80065,
+      "ppid": 1,
+      "rss_kib": 50384,
+      "elapsed": "12:59",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 81232,
+      "ppid": 1,
+      "rss_kib": 45552,
+      "elapsed": "11:14",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 82034,
+      "ppid": 1,
+      "rss_kib": 50816,
+      "elapsed": "10:05",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    },
+    {
+      "pid": 82039,
+      "ppid": 1,
+      "rss_kib": 45376,
+      "elapsed": "10:05",
+      "command": "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"
+    }
+  ],
+  "preserved_normal_safari_pid": 79978,
+  "preserved_preexisting_driver_pid": 41356,
+  "cleanup_summary": {
+    "automation_apps_before": 9,
+    "task_automation_apps_remaining": 0,
+    "observed_Safari_WebKit_RSS_reduction_MiB": 1834.8
+  },
+  "verified_at": 1794066555.273386,
+  "final_automation_pids": [],
+  "normal_chat_catalog_check": "100 tool-catalog reads started no driver or Safari app",
+  "graceful_shutdown_check": {
+    "driver_exit_closes_owned_browser": true,
+    "direct_probe_pid": 89496,
+    "selected_login_browser_pid": 91822,
+    "final_browser_test_pid": 93928,
+    "all_exited": true
+  },
+  "fix": "Start native connection only on actual browser use; reuse it for the run; close driver input and wait for graceful browser/helper shutdown.",
+  "scope": "Only task-owned automation instances were closed. Normal Safari and the pre-existing floyd-code driver were preserved. No zero-memory claim is made for unrelated system/browser helpers."
+}

@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from .store import Store, uid
 from .agent import Engine, execute
-from . import providers, coding
+from . import providers, coding, safari, logins
 
 WEB = Path(__file__).resolve().parent.parent / 'web'
 
@@ -27,7 +27,7 @@ def make_server(port, directory):
             self.send_header('Content-Type', typ)
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
-            self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
+            self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
             self.end_headers()
 
         def send_json(self, data, code=200):
@@ -53,11 +53,13 @@ def make_server(port, directory):
                 self.wfile.write(p.read_bytes())
                 return
             if path == '/api/state':
-                return self.send_json({'settings': store.get('settings', 'main'), 'providers': store.all('providers'),
-                                      'bots': store.all('bots'), 'chats': store.all('chats'), 'schedules': store.all('schedules'),
+                return self.send_json({'settings': store.get('settings', 'main'), 'providers': [{**p, 'models': providers.saved_models(p)} for p in store.all('providers')],
+                                      'bots': store.all('bots'), 'browser_logins': store.all('browser_logins'), 'chats': store.all('chats'), 'schedules': store.all('schedules'),
                                       'runs': store.all('runs')[:100], 'coding_platforms': coding.inventory()})
             if path == '/api/health':
                 return self.send_json({'app': 'FLOYDBOT', 'version': '1.0.0', 'status': 'running'})
+            if path == '/api/browser-status':
+                return self.send_json(safari.status())
             if path == '/api/files':
                 p = Path(query.get('path', [store.get('settings', 'main')['workspace']])[0]).expanduser().resolve()
                 entries = []
@@ -120,39 +122,55 @@ def make_server(port, directory):
                 return self.send_json({'path': str(p)})
             if path == '/api/settings':
                 settings = store.get('settings', 'main')
+                if 'provider_id' in d and d['provider_id'] != settings.get('provider_id'):
+                    settings['model'] = ''
                 for k in ('provider_id', 'workspace', 'theme', 'coding'):
                     if k in d: settings[k] = d[k]
                 if d.get('coding', {}).get('id') not in (None, '', 'builtin'):
                     coding.argv_for(d['coding'], 'configuration check')
                 return self.send_json(store.put('settings', settings))
+            if path == '/api/browser-logins':
+                return self.send_json(logins.save(store, d))
             if path == '/api/providers':
                 identity = d.get('id') or uid()
                 old = store.get('providers', identity) or {}
-                profile = {k: d[k] for k in ('name', 'kind', 'base_url', 'model', 'key_env', 'max_tokens', 'timeout') if k in d}
+                profile = {**old, **{k: d[k] for k in ('name', 'kind', 'base_url', 'model', 'models', 'key_env', 'max_tokens', 'timeout') if k in d}}
                 profile.update(id=identity, has_key=old.get('has_key', False))
                 if profile.get('kind') not in providers.KINDS: raise ValueError('Choose OpenAI-compatible, Anthropic, or Ollama.')
+                profile['models'] = providers.saved_models(profile)
                 if d.get('api_key'):
                     providers.secret_save(identity, d['api_key'])
                     profile['has_key'] = True
                 return self.send_json(store.put('providers', profile))
+            if path == '/api/default-model':
+                p = store.get('providers', d.get('provider_id'))
+                model = d.get('model', '').strip()
+                if not p or not model: raise ValueError('Choose a provider and model for your default.')
+                settings = store.get('settings', 'main')
+                settings.update(provider_id=p['id'], model=model)
+                return self.send_json(store.put('settings', settings))
             if path == '/api/models':
                 p = store.get('providers', d.get('id')) if d.get('id') else d
                 if not p: raise ValueError('Save your provider first.')
                 return self.send_json({'models': providers.models(p)})
             if path == '/api/bots':
-                bot = {k: d.get(k, '') for k in ('name', 'instructions', 'knowledge', 'color')}
+                old = store.get('bots', d.get('id')) or {}
+                bot = {k: d.get(k, old.get(k, '')) for k in ('name', 'instructions', 'knowledge', 'color', 'provider_id', 'model')}
                 bot['id'] = d.get('id') or uid()
                 if not bot['name'].strip(): raise ValueError('Give your bot a name.')
+                if bot['provider_id'] and (not store.get('providers', bot['provider_id']) or not bot['model'].strip()):
+                    raise ValueError('Choose the provider and model you want this bot to use.')
+                if not bot['provider_id']: bot['model'] = ''
                 return self.send_json(store.put('bots', bot))
             if path == '/api/chats':
                 chat = {'id': uid(), 'title': d.get('title') or 'New chat', 'bot_id': d.get('bot_id', 'floyd'),
-                        'workspace': d.get('workspace', ''), 'provider_id': d.get('provider_id', ''),
+                        'workspace': d.get('workspace', ''), 'provider_id': d.get('provider_id', ''), 'model': d.get('model', ''),
                         'archived': False, 'created': time.time(), 'updated': time.time()}
                 return self.send_json(store.put('chats', chat))
             if path == '/api/chat-update':
                 chat = store.get('chats', d['id'])
                 if not chat: raise ValueError('Chat not found.')
-                for k in ('title', 'archived', 'provider_id', 'workspace', 'bot_id'):
+                for k in ('title', 'archived', 'provider_id', 'model', 'workspace', 'bot_id'):
                     if k in d: chat[k] = d[k]
                 return self.send_json(store.put('chats', chat))
             if path == '/api/run': return self.send_json(engine.start(d['chat_id'], d['prompt'], d.get('mode', 'chat'), d.get('attachments')))

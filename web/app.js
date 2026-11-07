@@ -13,17 +13,29 @@ async function refresh() {
   const selectedBot=$('#bot-select').value||'floyd';
   state = await api('state');
   document.body.classList.toggle('light',state.settings.theme==='light');
-  const p = state.providers.find(p=>p.id===state.settings.provider_id);
-  $('#provider-label').textContent = p ? p.name + ' · ' + p.model : 'Connect a model';
   $('#workspace-name').textContent = state.settings.workspace;
   $('#bot-select').innerHTML=state.bots.map(b=>`<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
   $('#bot-select').value=state.chats.find(c=>c.id===currentChat)?.bot_id||selectedBot;
   $('#mode-label').textContent=state.settings.coding?.label || 'Choose your coding tool';
-  renderChatList();
+  renderChatList();updateConnectionLabel();
+}
+function modelNames(p) {return [...new Set([p?.model,...(p?.models||[])].filter(Boolean))];}
+function chosenModel(botId,chat=null) {
+  const bot=state.bots.find(b=>b.id===botId)||{};
+  const providerId=chat?.provider_id||bot.provider_id||state.settings.provider_id;
+  const p=state.providers.find(x=>x.id===providerId);
+  const model=chat?.provider_id?(chat.model||p?.model):bot.provider_id?bot.model:(state.settings.model||p?.model);
+  return {provider:p,model,default:!chat?.provider_id&&!bot.provider_id};
+}
+function updateConnectionLabel() {
+  const chat=currentView==='chat'?state.chats.find(c=>c.id===currentChat):null;
+  const choice=chosenModel(currentView==='chat'?$('#bot-select').value:null,chat);
+  const label=choice.provider&&choice.model?choice.provider.name+' · '+choice.model:'Choose a provider and model';
+  $('#provider-label').textContent=label;$('#connection-pill').title=label;
 }
 function renderChatList() {
   const q=$('#search').value.toLowerCase();
-  $('#chat-list').innerHTML=state.chats.filter(c=>!!c.archived===archived && c.title.toLowerCase().includes(q)).sort((a,b)=>b.updated-a.updated).map(c=>`<button data-chat="${esc(c.id)}" class="${c.id===currentChat?'active':''}">${esc(c.title)}</button>`).join('') || '<div class="subtle" style="padding:12px">No conversations yet</div>';
+  $('#chat-list').innerHTML=state.chats.filter(c=>!!c.archived===archived && c.title.toLowerCase().includes(q)).sort((a,b)=>b.updated-a.updated).map(c=>`<button data-chat="${esc(c.id)}" class="${c.id===currentChat?'active':''}">${esc(c.title)}</button>`).join('') || '<div class="subtle chat-list-empty">No conversations yet</div>';
   $('#chat-list').querySelectorAll('button').forEach(b=>b.onclick=safe(()=>openChat(b.dataset.chat)));
   $('#archive-toggle').textContent=archived?'Recent':'Archive';
 }
@@ -31,9 +43,12 @@ function view(name) {
   currentView=name;
   document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!==name+'-view');
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('selected',b.dataset.view===name));
-  $('#page-title').textContent={chat:'Conversations',files:'Files & drives',bots:'My bots',schedules:'Scheduled tasks',activity:'Activity',settings:'Settings & connections'}[name];
+  $('#page-title').textContent={chat:'Conversations',files:'Files & drives',bots:'My bots',schedules:'Scheduled tasks',activity:'Activity',settings:'Settings & connections',models:'Models & providers',logins:'Browser logins'}[name];
   document.body.classList.remove('menu-open');
   if(name==='settings')renderSettings();
+  if(name==='models')renderModelLibrary();
+  if(name==='logins')renderLogins();
+  updateConnectionLabel();
   if(name==='bots')renderBots();
   if(name==='schedules')renderSchedules();
   if(name==='activity')renderActivity();
@@ -69,7 +84,7 @@ function welcome() {
   $('#export-chat').hidden=true;$('#archive-chat').hidden=true;
   $('#conversation').innerHTML=`<div class="welcome"><div class="eyebrow">A LITTLE LESS FRICTION. A LOT MORE FLOYD.</div><h1>Your next idea.<br><em>Already in motion.</em></h1><p>A personal assistant that works where you do. Connect your models, bring your tools, and make something happen.</p><div class="suggestions"><button class="suggestion" data-prompt="Explore my workspace and tell me what projects are here."><span>⌘</span><strong>Build something</strong><small>Explore a project or work on code</small></button><button class="suggestion" data-prompt="Help me turn an idea into a concrete plan."><span>↗</span><strong>Think it through</strong><small>Make a plan and find your next step</small></button><button class="suggestion" data-prompt="List the files in my workspace and help me find what I need."><span>▤</span><strong>Work with my files</strong><small>Read, organize, and create locally</small></button></div><div class="workspace-strip"><span>LOCAL WORKSPACE</span> Connected to your computer</div></div>`;
   $('#conversation').querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>{$('#prompt').value=b.dataset.prompt;$('#prompt').focus();});
-  renderChatList();
+  renderChatList();updateConnectionLabel();
 }
 function messageContent(text) {
   return String(text||'').split(/```/).map((p,i)=>i%2?'<pre><code>'+esc(p.replace(/^\w*\n/,''))+'</code></pre>':esc(p)).join('');
@@ -92,7 +107,7 @@ async function openChat(id, follow=true) {
   activeRun=d.runs.find(r=>r.status==='running')||null;
   $('#send').disabled=!!activeRun;$('#stop').hidden=!activeRun;
   if(activeRun && follow)pollRun(activeRun.id);
-  renderChatList();scrollBottom();
+  renderChatList();updateConnectionLabel();scrollBottom();
 }
 function scrollBottom() {const el=$('#conversation');el.scrollTop=el.scrollHeight;}
 async function send() {
@@ -133,13 +148,13 @@ function textarea(label,name,value='',help='') {return `<label class="field">${l
 function dialog(html,submit) {$('#editor-content').innerHTML=html;$('#editor').showModal();$('#editor-form').onsubmit=safe(async e=>{e.preventDefault();const b=$('#editor-form button[type=submit]');b.disabled=true;try{await submit(Object.fromEntries(new FormData(e.target)));$('#editor').close();await refresh();view(currentView);}finally{b.disabled=false;}});}
 function editProvider(profile={}) {
   dialog(`<h2>${profile.id?'Edit':'Connect'} a model provider</h2><p>Use your own account or a local server. The API address and model name are yours to choose.</p>${field('Connection name','name',profile.name||'')}
-  <label class="field">API format<select name="kind"><option value="openai">OpenAI-compatible (OpenAI, xAI, OpenRouter, custom)</option><option value="anthropic">Anthropic</option><option value="ollama">Ollama</option></select></label>
+  <label class="field">API format<select name="kind"><option value="openai">OpenAI-compatible (OpenAI, xAI, OpenRouter, custom)</option><option value="anthropic">Anthropic-compatible</option><option value="ollama">Ollama</option></select></label>
   ${field('API base address','base_url',profile.base_url||'https://api.openai.com/v1','url','OpenAI-compatible addresses usually end in /v1. Ollama uses http://127.0.0.1:11434.')}
-  ${field('Model name','model',profile.model||'')}${field('API key','api_key','','password',profile.has_key?'A key is saved. Leave blank to keep it.':'Saved in macOS Keychain. Leave blank for a server that needs no key.')}
+  ${field('Model name','model',profile.model||'','text','An owner-selected model to save with this connection. Adding a provider does not change your default.')}
+  ${textarea('Saved models · one name per line','models',modelNames(profile).join('\n'),'Add model names directly or discover them after saving the provider.')}${field('API key','api_key','','password',profile.has_key?'A key is saved. Leave blank to keep it.':'Saved in macOS Keychain. Leave blank for a server that needs no key.')}
   ${field('Or use an environment variable','key_env',profile.key_env||'','text','Example: OPENAI_API_KEY. This takes precedence over a saved key.')}
   <div class="two-col">${field('Request timeout (seconds)','timeout',profile.timeout||180,'number')}${field('Anthropic response token allowance','max_tokens',profile.max_tokens||8192,'number')}</div>`,async d=>{
     const p=await api('providers',{...profile,...d});
-    if(!state.settings.provider_id)await api('settings',{provider_id:p.id});
     toast('Provider saved.');
   });
   $('#editor [name=kind]').value=profile.kind||'openai';
@@ -151,28 +166,68 @@ function editProvider(profile={}) {
 function renderSettings() {
   const c=state.settings.coding||{};
   $('#settings-view').innerHTML=`<div class="page-intro"><div><h1>Make it yours.</h1><p>Your model, your coding platform, your working directory.</p></div><span class="badge">LOCAL SETTINGS</span></div>
-  <div class="card"><div class="row end"><div><h2>Model connections</h2><p>Connect any service that speaks OpenAI-compatible, Anthropic, or Ollama APIs.</p></div><button class="primary" id="add-provider">＋ Add provider</button></div><div id="providers">${state.providers.map(p=>`<div class="card"><div class="row end"><div><strong>${esc(p.name)}</strong> ${p.id===state.settings.provider_id?'<span class="badge">DEFAULT</span>':''}<p>${esc(p.model)} · ${esc(p.base_url)}</p></div><div class="row"><button data-models="${p.id}">Find models</button><button data-provider="${p.id}">Edit</button>${p.id!==state.settings.provider_id?`<button data-default="${p.id}">Use by default</button>`:''}</div></div><div id="models-${p.id}"></div></div>`).join('')||'<p>No model connected yet. Add one to start chatting.</p>'}</div></div>
-  <form id="preferences"><div class="card"><h2>Your coding platform</h2><p>Coding mode runs the program you choose. Each program keeps its own account and settings. The built-in agent uses the model connection above.</p><label class="field">Default coding platform<select id="coding-select" name="coding_id"><option value="">Choose during setup…</option>${state.coding_platforms.map(p=>`<option value="${p.id}">${esc(p.label)}${p.available?'':' · command not found'}</option>`).join('')}</select></label><div id="coding-fields">${field('Command or full executable path','command',c.command||'')}${textarea('Arguments (JSON array)','args',JSON.stringify(c.args||['{prompt}']),'The {prompt} placeholder is replaced with your request. Arguments are passed directly to the program, without a shell.')}</div></div>
+  <div class="card"><h2>Model library</h2><p>Save providers and models, then assign each bot the connection you choose.</p><button id="open-model-library">Open Models & providers ↗</button></div>
+  <div class="card"><h2>Agent browser · Safari</h2><p>Bots use Apple’s separate Safari automation session. It does not use your ordinary profiles or personal AutoFill passwords. Your Chrome browser stays yours.</p><button id="check-browser">Check Safari connection</button><p id="browser-status" role="status"></p><button id="open-browser-logins">Choose browser logins ↗</button></div>
+  <form id="preferences"><div class="card"><h2>Your coding platform</h2><p>Coding mode runs the program you choose. Each program keeps its own account and settings. The built-in agent uses the provider and model you assigned to the bot.</p><label class="field">Default coding platform<select id="coding-select" name="coding_id"><option value="">Choose during setup…</option>${state.coding_platforms.map(p=>`<option value="${p.id}">${esc(p.label)}${p.available?'':' · command not found'}</option>`).join('')}</select></label><div id="coding-fields">${field('Command or full executable path','command',c.command||'')}${textarea('Arguments (JSON array)','args',JSON.stringify(c.args||['{prompt}']),'The {prompt} placeholder is replaced with your request. Arguments are passed directly to the program, without a shell.')}</div></div>
   <div class="card"><h2>Workspace & appearance</h2>${field('Default working directory','workspace',state.settings.workspace)}<label class="field">Appearance<select name="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label><p>Local tools execute your requests directly. Your operating system and selected coding program retain their own permissions.</p><button class="primary" type="submit">Save preferences</button></div></form>`;
-  $('#add-provider').onclick=()=>editProvider();
-  document.querySelectorAll('[data-provider]').forEach(b=>b.onclick=()=>editProvider(state.providers.find(p=>p.id===b.dataset.provider)));
-  document.querySelectorAll('[data-default]').forEach(b=>b.onclick=safe(async()=>{await api('settings',{provider_id:b.dataset.default});await refresh();renderSettings();toast('Default model connection updated.');}));
-  document.querySelectorAll('[data-models]').forEach(b=>b.onclick=safe(async()=>{b.disabled=true;try{const d=await api('models',{id:b.dataset.models});const box=document.getElementById('models-'+b.dataset.models);box.innerHTML='<label class="field">Available models<select><option value="">Select a model…</option>'+d.models.map(m=>`<option value="${esc(m.id)}">${esc(m.id)}${m.remote?' · cloud':''}</option>`).join('')+'</select></label>';box.querySelector('select').onchange=safe(async e=>{if(!e.target.value)return;await api('providers',{...state.providers.find(p=>p.id===b.dataset.models),model:e.target.value});await refresh();renderSettings();toast('Model selected.');});}finally{b.disabled=false;}}));
+  $('#open-model-library').onclick=()=>view('models');
+  $('#open-browser-logins').onclick=()=>view('logins');
+  $('#check-browser').onclick=safe(async()=>{const target=$('#browser-status');target.textContent='Connecting to Safari…';try{const r=await api('browser-status');target.textContent=r.version+' · '+r.tool_count+' native tools connected.';}catch(e){target.textContent=e.message;}});
   $('#coding-select').value=c.id||'';$('#preferences [name=theme]').value=state.settings.theme;
   $('#coding-fields').hidden=c.id==='builtin';
   $('#coding-select').onchange=e=>{const p=state.coding_platforms.find(p=>p.id===e.target.value);$('#coding-fields').hidden=p?.id==='builtin';if(p){$('#preferences [name=command]').value=p.command;$('#preferences [name=args]').value=JSON.stringify(p.args);}};
   $('#preferences').onsubmit=safe(async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));const p=state.coding_platforms.find(p=>p.id===d.coding_id);await api('settings',{workspace:d.workspace,theme:d.theme,coding:p?{id:p.id,label:p.label,command:d.command,args:JSON.parse(d.args)}:{}});await refresh();renderSettings();toast('Preferences saved.');});
 }
+function renderModelLibrary() {
+  const defaultProvider=state.providers.find(p=>p.id===state.settings.provider_id);
+  const defaultModel=state.settings.model||defaultProvider?.model;
+  $('#models-view').innerHTML=`<div class="page-intro"><div><h1>Your model library.</h1><p>Save your connections once. You choose the provider and model for every bot.</p></div><button class="primary" id="add-provider">＋ Add provider</button></div><div class="card"><strong>Your default</strong><p>${defaultProvider&&defaultModel?esc(defaultProvider.name+' · '+defaultModel):'No default selected. Choose a saved model below.'}</p><p>Bots set to “Use my default” follow this choice. Assigned bots keep their own choices.</p></div><label class="field">Search providers and models<input id="model-search" placeholder="Provider or model name…"></label><div id="provider-library"></div>`;
+  $('#add-provider').onclick=()=>editProvider();
+  const draw=()=>{
+    const q=$('#model-search').value.toLowerCase();
+    $('#provider-library').innerHTML=state.providers.filter(p=>[p.name,...modelNames(p)].some(x=>String(x).toLowerCase().includes(q))).map(p=>{
+      const names=modelNames(p).filter(m=>String(p.name||'').toLowerCase().includes(q)||m.toLowerCase().includes(q));
+      return `<section class="card provider-card" data-library-provider="${esc(p.id)}"><div class="row end"><div><h2>${esc(p.name)}</h2><p>${esc({openai:'OpenAI-compatible',anthropic:'Anthropic-compatible',ollama:'Ollama'}[p.kind])} · ${esc(p.base_url)}</p></div><div class="row"><button data-discover="${esc(p.id)}">Discover models</button><button data-provider="${esc(p.id)}">Edit provider</button></div></div><div class="model-list">${names.map(m=>`<div class="model-row"><span>${esc(m)}</span>${p.id===state.settings.provider_id&&m===defaultModel?'<span class="badge">YOUR DEFAULT</span>':`<button data-default-provider="${esc(p.id)}" data-default-model="${esc(m)}">Use as default</button>`}</div>`).join('')||'<p>No saved models. Edit this provider to add names, or discover models.</p>'}</div><div id="discovered-${esc(p.id)}"></div></section>`;
+    }).join('')||'<div class="empty">No matching providers or models.</div>';
+    $('#provider-library').querySelectorAll('[data-provider]').forEach(b=>b.onclick=()=>editProvider(state.providers.find(p=>p.id===b.dataset.provider)));
+    $('#provider-library').querySelectorAll('[data-default-provider]').forEach(b=>b.onclick=safe(async()=>{await api('default-model',{provider_id:b.dataset.defaultProvider,model:b.dataset.defaultModel});await refresh();renderModelLibrary();toast('Your default model is saved.');}));
+    $('#provider-library').querySelectorAll('[data-discover]').forEach(b=>b.onclick=safe(async()=>{
+      b.disabled=true;try{
+        const d=await api('models',{id:b.dataset.discover});
+        const box=document.getElementById('discovered-'+b.dataset.discover);
+        box.innerHTML=`<p>${d.models.length} models found. Discovery does not change any bot or default.</p><label class="field">Discovered models<select multiple size="6">${d.models.map(m=>`<option value="${esc(m.id)}">${esc(m.id)}${m.remote?' · cloud':''}</option>`).join('')}</select></label><div class="row"><button data-save-selected>Save selected models</button><button data-save-all>Save all discovered models</button></div>`;
+        const save=async names=>{if(!names.length){toast('Select the models you want to save.');return;}const p=state.providers.find(p=>p.id===b.dataset.discover);await api('providers',{id:p.id,models:[...modelNames(p),...names]});await refresh();renderModelLibrary();toast('Models saved to your library. Your assignments are unchanged.');};
+        box.querySelector('[data-save-selected]').onclick=safe(()=>save([...box.querySelector('select').selectedOptions].map(o=>o.value)));
+        box.querySelector('[data-save-all]').onclick=safe(()=>save(d.models.map(m=>m.id)));
+      }finally{b.disabled=false;}
+    }));
+  };
+  $('#model-search').oninput=draw;draw();
+}
+function editBot(b={}) {
+  dialog(`<h2>${b.id?'Edit':'Create'} a bot</h2>${field('Name','name',b.name||'')}<label class="field">Provider for this bot<select name="provider_id"><option value="">Use my default</option>${state.providers.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label><div id="bot-model-field"><label class="field">Model for this bot<select name="model"></select></label></div><p id="bot-choice-note"></p>${textarea('Instructions','instructions',b.instructions||'')}${textarea('Knowledge & reference material','knowledge',b.knowledge||'','Included in this bot’s conversations. You can also attach text files to individual messages.')}`,d=>api('bots',{...b,...d}));
+  const providerSelect=$('#editor [name=provider_id]'),modelSelect=$('#editor [name=model]');
+  providerSelect.value=b.provider_id||'';
+  const fillModels=(initial=false)=>{
+    const p=state.providers.find(p=>p.id===providerSelect.value);
+    $('#bot-model-field').hidden=!providerSelect.value;
+    const names=[...new Set([...modelNames(p),...(initial&&b.model?[b.model]:[])])];
+    modelSelect.innerHTML='<option value="">Choose a model…</option>'+names.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join('');
+    modelSelect.value=initial?(b.model||''):'';modelSelect.required=!!providerSelect.value;
+    const c=chosenModel(null);
+    $('#bot-choice-note').textContent=providerSelect.value?'You choose this bot’s model. It will not switch providers or models automatically.':('Uses your saved default: '+(c.provider&&c.model?c.provider.name+' · '+c.model:'none selected')+'. You can change this assignment at any time.');
+  };
+  providerSelect.onchange=()=>fillModels(false);fillModels(true);
+}
 function renderBots() {
-  $('#bots-view').innerHTML=`<div class="page-intro"><div><h1>A bot for the way you work.</h1><p>Give each bot its own instructions and reference material.</p></div><button class="primary" id="add-bot">＋ New bot</button></div>${state.bots.map(b=>`<div class="card"><div class="row end"><h2>◈ ${esc(b.name)}</h2><button data-edit-bot="${b.id}">Edit bot</button></div><p>${esc(b.instructions)}</p><div class="actions"><span class="badge">${b.knowledge?'HAS KNOWLEDGE':'PERSONAL BOT'}</span><button data-talk-bot="${b.id}">Start a conversation ↗</button></div></div>`).join('')}`;
-  const edit=b=>dialog(`<h2>${b.id?'Edit':'Create'} a bot</h2>${field('Name','name',b.name||'')}${textarea('Instructions','instructions',b.instructions||'')}${textarea('Knowledge & reference material','knowledge',b.knowledge||'','Included in this bot’s conversations. You can also attach text files to individual messages.')}`,d=>api('bots',{...b,...d}));
-  $('#add-bot').onclick=()=>edit({});
-  document.querySelectorAll('[data-edit-bot]').forEach(b=>b.onclick=()=>edit(state.bots.find(x=>x.id===b.dataset.editBot)));
+  $('#bots-view').innerHTML=`<div class="page-intro"><div><h1>A bot for the way you work.</h1><p>Choose each bot’s provider, model, instructions, and reference material.</p></div><button class="primary" id="add-bot">＋ New bot</button></div>${state.bots.map(b=>{const c=chosenModel(b.id);return `<div class="card" data-bot-card="${esc(b.id)}"><div class="row end"><h2>◈ ${esc(b.name)}</h2><button data-edit-bot="${b.id}">Edit bot</button></div><p class="bot-model-label">${c.default?'Your default · ':''}${c.provider&&c.model?esc(c.provider.name+' · '+c.model):'No model selected'}</p><p>${esc(b.instructions)}</p><div class="actions"><span class="badge">${b.knowledge?'HAS KNOWLEDGE':'PERSONAL BOT'}</span><button data-talk-bot="${b.id}">Start a conversation ↗</button></div></div>`;}).join('')}`;
+  $('#add-bot').onclick=()=>editBot();
+  document.querySelectorAll('[data-edit-bot]').forEach(b=>b.onclick=()=>editBot(state.bots.find(x=>x.id===b.dataset.editBot)));
   document.querySelectorAll('[data-talk-bot]').forEach(b=>b.onclick=safe(async()=>{const c=await api('chats',{bot_id:b.dataset.talkBot});await refresh();await openChat(c.id);$('#prompt').focus();}));
 }
 function renderSchedules() {
-  $('#schedules-view').innerHTML=`<div class="page-intro"><div><h1>Give the next step a time.</h1><p>Tasks run while FLOYDBOT is open. Results appear as conversations.</p></div><button class="primary" id="add-schedule">＋ Schedule task</button></div>${state.schedules.map(s=>`<div class="card"><div class="row end"><h2>${esc(s.name)}</h2><span class="badge">${s.enabled?'SCHEDULED':'PAUSED / FINISHED'}</span></div><p>${esc(s.prompt)}</p><p>${new Date(s.next_run*1000).toLocaleString()} · ${s.interval_minutes?'Every '+s.interval_minutes+' minutes':'Once'}</p>${s.last_error?`<p class="danger">${esc(s.last_error)}</p>`:''}<div class="actions"><button data-edit-schedule="${s.id}">Edit</button><button data-toggle-schedule="${s.id}">${s.enabled?'Pause':'Enable'}</button></div></div>`).join('')||'<div class="empty">No scheduled tasks yet.</div>'}`;
-  const edit=s=>{const local=new Date((s.next_run||Date.now()/1000+3600)*1000);const date=new Date(local-local.getTimezoneOffset()*60000).toISOString().slice(0,16);dialog(`<h2>${s.id?'Edit':'Schedule'} a task</h2>${field('Task name','name',s.name||'')}${textarea('What should Floyd do?','prompt',s.prompt||'')}${field('First run','time',date,'datetime-local')}${field('Repeat every (minutes; 0 runs once)','interval_minutes',s.interval_minutes||0,'number')}<label class="field">Bot<select name="bot_id">${state.bots.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select></label><p>Uses your default model and workspace. Runs directly, with the same tools as chat.</p>`,d=>api('schedules',{...s,...d,mode:'chat',enabled:true,next_run:new Date(d.time).getTime()/1000}));$('#editor [name=bot_id]').value=s.bot_id||'floyd';};
+  $('#schedules-view').innerHTML=`<div class="page-intro"><div><h1>Give the next step a time.</h1><p>Tasks run while the FLOYDBOT service is running on your Mac. You can close the browser; results appear as conversations.</p></div><button class="primary" id="add-schedule">＋ Schedule task</button></div>${state.schedules.map(s=>`<div class="card"><div class="row end"><h2>${esc(s.name)}</h2><span class="badge">${s.enabled?'SCHEDULED':'PAUSED / FINISHED'}</span></div><p>${esc(s.prompt)}</p><p>${new Date(s.next_run*1000).toLocaleString()} · ${s.interval_minutes?'Every '+s.interval_minutes+' minutes':'Once'}</p>${s.last_error?`<p class="danger">${esc(s.last_error)}</p>`:''}<div class="actions"><button data-edit-schedule="${s.id}">Edit</button><button data-toggle-schedule="${s.id}">${s.enabled?'Pause':'Enable'}</button></div></div>`).join('')||'<div class="empty">No scheduled tasks yet.</div>'}`;
+  const edit=s=>{const local=new Date((s.next_run||Date.now()/1000+3600)*1000);const date=new Date(local-local.getTimezoneOffset()*60000).toISOString().slice(0,16);dialog(`<h2>${s.id?'Edit':'Schedule'} a task</h2>${field('Task name','name',s.name||'')}${textarea('What should Floyd do?','prompt',s.prompt||'')}${field('First run','time',date,'datetime-local')}${field('Repeat every (minutes; 0 runs once)','interval_minutes',s.interval_minutes||0,'number')}<label class="field">Bot<select name="bot_id">${state.bots.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select></label><p>Uses the provider and model you assigned to the selected bot, or your default if that bot uses it. Runs in your default workspace.</p>`,d=>api('schedules',{...s,...d,mode:'chat',enabled:true,next_run:new Date(d.time).getTime()/1000}));$('#editor [name=bot_id]').value=s.bot_id||'floyd';};
   $('#add-schedule').onclick=()=>edit({});
   document.querySelectorAll('[data-edit-schedule]').forEach(b=>b.onclick=()=>edit(state.schedules.find(s=>s.id===b.dataset.editSchedule)));
   document.querySelectorAll('[data-toggle-schedule]').forEach(b=>b.onclick=safe(async()=>{const s=state.schedules.find(s=>s.id===b.dataset.toggleSchedule);await api('schedules',{...s,enabled:!s.enabled});await refresh();renderSchedules();}));
@@ -185,7 +240,7 @@ function renderActivity() {
 function renderAttachments() {$('#attachment-list').innerHTML=attachments.map((a,i)=>`<span>${esc(a.name)} <button data-remove="${i}" title="Remove attachment">×</button></span>`).join('');$('#attachment-list').querySelectorAll('button').forEach(b=>b.onclick=()=>{attachments.splice(+b.dataset.remove,1);renderAttachments();});}
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=safe(async()=>{await refresh();view(b.dataset.view);}));
 $('#new-chat').onclick=()=>{polling=false;view('chat');welcome();$('#prompt').focus();};
-$('#connection-pill').onclick=()=>view('settings');
+$('#connection-pill').onclick=()=>view('models');
 $('#menu').onclick=()=>document.body.classList.toggle('menu-open');
 $('#close-menu').onclick=()=>document.body.classList.remove('menu-open');
 $('#send').onclick=safe(send);
@@ -196,8 +251,18 @@ $('#archive-toggle').onclick=()=>{archived=!archived;renderChatList();};
 $('#close-editor').onclick=()=>$('#editor').close();
 $('#attach').onclick=()=>$('#file-input').click();
 $('#file-input').onchange=safe(async e=>{for(const f of e.target.files){const text=await f.text();if(text.includes('\0')){toast(f.name+' is not a text file. Attach a text export instead.');continue;}attachments.push({name:f.name,text});}e.target.value='';renderAttachments();});
-$('#bot-select').onchange=safe(async e=>{if(currentChat)await api('chat-update',{id:currentChat,bot_id:e.target.value});});
+$('#bot-select').onchange=safe(async e=>{const botId=e.target.value;if(currentChat){await api('chat-update',{id:currentChat,bot_id:botId,provider_id:'',model:''});await refresh();}updateConnectionLabel();});
 $('#archive-chat').onclick=safe(async()=>{const c=state.chats.find(c=>c.id===currentChat);await api('chat-update',{id:currentChat,archived:!c.archived});await refresh();welcome();});
 $('#export-chat').onclick=safe(async()=>{const d=await api('chats/'+currentChat);const text='# '+d.chat.title+'\n\n'+d.messages.map(m=>'## '+m.role+'\n\n'+m.content).join('\n\n');const url=URL.createObjectURL(new Blob([text],{type:'text/markdown'}));const a=document.createElement('a');a.href=url;a.download=d.chat.title.replace(/[^a-z0-9 -]/gi,'').slice(0,60)+'.md';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();$('#new-chat').click();}});
 safe(async()=>{await refresh();welcome();const running=state.runs.find(r=>r.status==='running');if(running)await openChat(running.chat_id);}) ();
+
+function renderLogins() {
+  $('#logins-view').innerHTML=`<div class="page-intro"><div><h1>Your choice of logins.</h1><p>Only logins you add and enable here are offered to the bots. Your personal Safari passwords are not imported.</p></div><button class="primary" id="add-browser-login">＋ Add login</button></div><div class="card"><p>Passwords are kept in this Mac’s Keychain. A bot asks to use an enabled login; FLOYDBOT fills it only on the exact website you saved. The password is not included in the bot’s tool result.</p><p>Disabling a login stops future filling. An existing signed-in website session may remain signed in.</p></div>${(state.browser_logins||[]).map(x=>`<div class="card"><div class="row end"><div><h2>${esc(x.name||x.origin)}</h2><p>${esc(x.origin)} · ${esc(x.username)}</p></div><button data-edit-login="${esc(x.id)}">Edit login</button></div><label class="login-choice"><input type="checkbox" data-allow-login="${esc(x.id)}" ${x.enabled?'checked':''}> Allow bots to use this login</label><p>${x.has_password?'Password saved in Keychain.':'No password saved.'}</p></div>`).join('')||'<div class="empty">No logins shared with FLOYDBOT.</div>'}`;
+  $('#add-browser-login').onclick=()=>editLogin();
+  $('#logins-view').querySelectorAll('[data-edit-login]').forEach(b=>b.onclick=()=>editLogin(state.browser_logins.find(x=>x.id===b.dataset.editLogin)));
+  $('#logins-view').querySelectorAll('[data-allow-login]').forEach(b=>b.onchange=safe(async()=>{await api('browser-logins',{id:b.dataset.allowLogin,enabled:b.checked});await refresh();renderLogins();}));
+}
+function editLogin(login={}) {
+  dialog(`<h2>${login.id?'Edit':'Add'} a browser login</h2>${field('Login name','name',login.name||'')}${field('Website address','origin',login.origin||'','url','Use the exact site that receives the login, such as https://example.com.')}${field('Username or email','username',login.username||'')}${field('Password','password','','password',login.has_password?'A password is saved. Leave blank to keep it.':'Saved only in this Mac’s Keychain.')}<label class="login-choice"><input type="checkbox" name="enabled" ${login.enabled?'checked':''}> Allow bots to use this login</label><details><summary>Custom login fields (optional)</summary><p>Leave blank for a standard username/password form. For other forms, enter the page’s field selectors.</p>${field('Username field selector','username_selector',login.username_selector||'')}${field('Password field selector','password_selector',login.password_selector||'')}${field('Sign-in button selector','submit_selector',login.submit_selector||'')}</details>`,d=>api('browser-logins',{...login,...d,enabled:d.enabled==='on'}));
+}

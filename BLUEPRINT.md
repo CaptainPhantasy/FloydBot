@@ -218,3 +218,21 @@ Preserve backups and unrelated files. A browser tab, successful HTTP status or c
 > Verify 1440×900 desktop and 390×844 mobile layouts, provider setup, a real model/tool loop, reload persistence, coding selection through an actual subprocess, stop behavior, scheduled execution, file creation/editing/upload/download on real external drives, and the Tailscale address from another mesh machine. Save screenshots and exact result files. Distinguish physical-device testing from browser emulation. Keep API keys and runtime data out of Git.
 >
 > Save and commit the source, blueprint, tests and useful evidence to a private GitHub repository named FloydBot. Verify its privacy and that the pushed commit matches the local commit. Report the usable address, stage reached, real verification results, and material limits plainly.
+
+
+## Implemented owner-directed additions — 2026-11-07
+
+The owner requested a reusable provider/model library and independent bot assignments. Provider records retain a `models` list and the existing `model` field for migration. Bot records can explicitly contain `provider_id` and `model`, or follow the owner's default. Settings store `provider_id` and `model`. Routing resolves an explicit conversation assignment, then a bot assignment, then the owner default; it never ranks models or selects an alternative after failure. `/api/default-model` records the owner's default. Model discovery is read-only until the owner saves names and never changes routing.
+
+The owner selected Safari for agent work. The built-in Python loop discovers Apple's 17 native tools through `/usr/bin/safaridriver --mcp` and exposes them as `safari_*`. Safari 27.3 is installed and directly exercised on the target Mac. This is browser control, not general native-app control. No Chrome preference or macOS default browser is changed. The native driver writes screenshots to its own temporary location; FLOYDBOT copies them to the requested output path using the Mac account's filesystem access. `/api/browser-status` reports the native connection and tool count.
+
+UI additions: **Models & providers** navigation, provider cards with saved model lists and discovery, explicit default-model buttons, per-bot provider/model selectors, visible current connection labels, and Safari connection status in Settings. These preserve the local file explorer and selectable coding platform. The original GROKBOT UI/UX comparison remains a dated audit; subsequent implemented additions are identified separately.
+
+
+### Owner-approved browser separation and logins
+
+The owner subsequently selected Apple's separate automation session instead of the ordinary FLOYD Safari profile. Ordinary Safari profiles share password information; the native automation session excludes personal AutoFill data according to Apple's Safari MCP documentation. The integration does not attach to ordinary profiles.
+
+A separate `browser_logins` collection holds only owner-entered metadata: id, name, exact origin, username, enabled, has_password and optional form selectors. Password values are in macOS Keychain under `FLOYDBOT Browser Logins`, never in SQLite or state responses. `/api/browser-logins` is the owner configuration endpoint. New records default disabled. The bot receives only enabled metadata through `safari_saved_logins`; `safari_use_login` verifies the current exact origin before retrieving the selected secret and rechecks it within the fill operation. It fills and submits privately, returning a submission receipt rather than the password. This is not an import or a per-password permission feature inside Apple Passwords.
+
+The native tool catalog is loaded without launching a browser on normal chat turns. Actual browser work opens one connection for that run and reuses it across calls. Cleanup closes the driver's input and waits for Apple's graceful shutdown, which also closes its automation Safari and helpers. Terminating the driver first was observed to leave browser processes behind and has been replaced.

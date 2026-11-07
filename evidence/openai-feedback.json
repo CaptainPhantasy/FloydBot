@@ -1,0 +1,11 @@
+{
+  "status": "PASS",
+  "recipient": "support@openai.com",
+  "subject": "Codex feedback: agent-created browser instances and helpers left running",
+  "message_id": "1a1b6acdeee57634",
+  "sent_label_observed": true,
+  "sent_at": 1794066153.642001,
+  "scope": "Feedback sent at the owner\u2019s explicit request. Describes nine leftover automation instances, approximately1.8GiB observed RSS recovery, and agent cleanup/reuse requirements. No credentials, private files, or chat transcript attached.",
+  "limits": "Sent-message evidence establishes submission, not that OpenAI staff have read or acted on it.",
+  "recipient_source": "https://community.openai.com/t/codex-desktop-on-windows-auth-loop-followed-by-intermittent-timeout-and-no-rollout-found-for-thread-id/1392592/4"
+}

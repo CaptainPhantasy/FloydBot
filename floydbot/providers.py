@@ -9,6 +9,32 @@ import urllib.request
 KINDS = ('openai', 'anthropic', 'ollama')
 
 
+def saved_models(profile):
+    """Keep owner-entered model names, including legacy single-model profiles."""
+    names = profile.get('models', [])
+    if isinstance(names, str): names = names.splitlines()
+    if not isinstance(names, list): raise ValueError('Enter one model name per line.')
+    return list(dict.fromkeys(str(x).strip() for x in [profile.get('model', ''), *names] if str(x).strip()))
+
+
+def selection(store, chat):
+    """Resolve saved owner choices only. Never rank, discover, retry or switch models."""
+    settings = store.get('settings', 'main')
+    bot = store.get('bots', chat.get('bot_id', 'floyd')) or {}
+    if chat.get('provider_id'):
+        identity, model, source = chat['provider_id'], chat.get('model', ''), 'conversation'
+    elif bot.get('provider_id'):
+        identity, model, source = bot['provider_id'], bot.get('model', ''), 'bot'
+    else:
+        identity, model, source = settings.get('provider_id', ''), settings.get('model', ''), 'owner_default'
+    profile = store.get('providers', identity) if identity else None
+    if not profile: raise ValueError('Choose a provider and model in Models & providers or in this bot’s settings.')
+    # Older saved owner selections contain their model on the provider profile.
+    selected = model or (profile.get('model', '') if source != 'bot' else '')
+    if not selected: raise ValueError('Choose a model for this bot or set your default in Models & providers.')
+    return {**profile, 'model': selected}, source
+
+
 def secret_get(profile):
     if profile.get('key_env'):
         return os.environ.get(profile['key_env'], '')
@@ -62,11 +88,19 @@ def request(profile, path, body=None, timeout=180):
 
 def models(profile):
     path = '/api/tags' if profile['kind'] == 'ollama' else '/models'
-    with request(profile, path, timeout=20) as r:
-        data = json.load(r)
-    if profile['kind'] == 'ollama':
-        return [{'id': x['name'], 'remote': bool(x.get('remote_host'))} for x in data.get('models', [])]
-    return [{'id': x['id']} for x in data.get('data', [])]
+    result, cursors = [], set()
+    while True:
+        with request(profile, path, timeout=20) as r:
+            data = json.load(r)
+        if profile['kind'] == 'ollama':
+            return [{'id': x['name'], 'remote': bool(x.get('remote_host'))} for x in data.get('models', [])]
+        result.extend({'id': x['id']} for x in data.get('data', []))
+        if not data.get('has_more'): return list({m['id']: m for m in result}.values())
+        cursor = data.get('last_id')
+        if not cursor or cursor in cursors:
+            raise ValueError('Provider returned an incomplete model list. Add model names manually or retry discovery.')
+        cursors.add(cursor)
+        path = '/models?after_id=' + urllib.parse.quote(cursor, safe='')
 
 
 def _anthropic_messages(messages):

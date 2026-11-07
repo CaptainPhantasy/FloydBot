@@ -1,0 +1,39 @@
+{
+  "status": "PASS",
+  "scheduled_via": "live browser UI",
+  "test_browser_closed_at": "2026-11-07T10:20:01-05:00",
+  "schedule": {
+    "name": "Background capability check",
+    "prompt": "Using write_file, create /Volumes/Storage/FLOYDBOT/workspace/background-capability-check.txt containing exactly: FLOYDBOT scheduled work completed without an open browser. Then read it back and report its contents. Do not modify other files.",
+    "bot_id": "floyd",
+    "workspace": "",
+    "provider_id": "",
+    "mode": "chat",
+    "id": "3bae9499d1804cd19737eb7593319310",
+    "enabled": false,
+    "next_run": 1794064860.0,
+    "interval_minutes": 0.0,
+    "last_run_id": "809669e32a1b43508be8e10b2954accd",
+    "last_error": ""
+  },
+  "run": {
+    "id": "809669e32a1b43508be8e10b2954accd",
+    "chat_id": "c3b0ec82b9544633ae3ccffa324e8234",
+    "status": "complete",
+    "mode": "chat",
+    "started": 1794064860.793466,
+    "provider": "Ollama \u00b7 DeepSeek cloud",
+    "model": "deepseek-v4.1-flash:cloud",
+    "coding": "",
+    "workspace": "/Users/floyd/.grokbot",
+    "usage": {
+      "input_tokens": 2217,
+      "output_tokens": 197
+    },
+    "finished": 1794064862.112878
+  },
+  "actual_file": "/Volumes/Storage/FLOYDBOT/workspace/background-capability-check.txt",
+  "actual_contents": "FLOYDBOT scheduled work completed without an open browser.",
+  "persistent_service_running": true,
+  "scope": "Test browser closed before scheduled execution. Other user browsers were not closed or inventoried."
+}

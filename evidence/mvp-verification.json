@@ -5,9 +5,10 @@
   "proof_of_concept_run_id": "9798b6fb8b814b80afa2a51b743441e6",
   "live_model_tool_seconds": 1.3171331882476807,
   "runtime_tests": {
+    "count": 17,
     "exit_code": 0,
-    "count": 7,
-    "evidence": "runtime-tests.txt"
+    "evidence": "runtime-tests-current.txt",
+    "receipt": "R-197dab71-a712-438f-b383-3bc25f79d969"
   },
   "browser_checks": [
     "Provider saved through setup and real model list retrieved",
@@ -33,25 +34,94 @@
   "keychain_write_read_test": "PASS; temporary random key written, read, removed; no key printed",
   "coding_default": "unselected for owner setup",
   "source_sha256": {
-    "floydbot/store.py": "692629b8b87c372e3cb2bb2e31b94c8f5ed96a4b6718eae6e6b03ccdad516016",
-    "floydbot/server.py": "3cdae6d6b8c2e2a030fef2e6f014a8f3cd198cc7c44a64637be858634f9da61b",
-    "floydbot/coding.py": "e4ad9b56a8e8b075dc88ef7a120ad373b657ec50727b772eab04b87825603a19",
     "floydbot/__init__.py": "b7a75299f8dd98d6fc0462f1620bc8da38e1558e92b84f04cc1fa208df603dc4",
-    "floydbot/providers.py": "336ed496c0cc24e7baf6ac6c5046c32bdf753964815dde6fce5bc02d1fbc5b9a",
-    "floydbot/agent.py": "1b7ff5b67b12c702d943307c3e7cd221d87cb9242f85a461757d9e1aa2b984f7",
-    "web/index.html": "3bd2e962a92942b1021a4dc3056d0aa0b2c6284db4862a87bfa82a80f703bfed",
-    "web/style.css": "3080526ebd525820238eaad6038d17d6eae7d14083ba4e6d53ef51e0e2878d0e",
-    "web/app.js": "0423389c727f82fe5233e4aeff928922d3aec11c26610b0cfa7dc9586a64716f",
+    "floydbot/agent.py": "e048907994da133aabbfc65c7bf2d7952ee65e70c927be2465ef7a06ba59cc88",
+    "floydbot/coding.py": "e4ad9b56a8e8b075dc88ef7a120ad373b657ec50727b772eab04b87825603a19",
+    "floydbot/logins.py": "8c49c9c4ae7d36c8ec0b28e070eac80d3b039d43a714fa460f4ef0b0c6e59a55",
+    "floydbot/providers.py": "2bf60cd68796a44a4b53c17b51996c47579fe56d01bc4e98e3ea1648ffe499b3",
+    "floydbot/safari-tools.json": "1616a8d4714463f55cad798934c7b4c5a329ba54418826197f3576477c0e2701",
+    "floydbot/safari.py": "43c7f7b3f31aabf7ec71dec449319c681a1015582a9abbc7913b58f0be402dbc",
+    "floydbot/server.py": "1d2d87067230b212c5ae84f99d5eb8366cd3e4abffff998f14b3c6ef8dadc65c",
+    "floydbot/store.py": "692629b8b87c372e3cb2bb2e31b94c8f5ed96a4b6718eae6e6b03ccdad516016",
+    "web/app.js": "877c4e5459ec241df118d5cafd38d6b1b2866f373fcbcea6f36033a31c021e45",
+    "web/favicon.svg": "1ddbb03de8ebf252d7d45fa7316fae57fa1b084f1264e8e4182eabdad1358269",
+    "web/index.html": "7314175576ec4cf8fa8ce5f33f26c81650b73e79a8a598b6170cc03b76cacbe2",
+    "web/style.css": "4474dc658005de36b55b6ffc1507c0e94d2b058bda72cdc1d1843c27f5dc062f",
+    "tests/browser.mjs": "a65a6cf8ac086a85001d4d39d9834e6f09a7067e4e0df1e765aaeb1a4f5ff395",
+    "tests/files-browser.mjs": "8352520434ee9f9fe3fc3931c2954622dcb3a1674b7b087ce887d60368c58657",
+    "tests/focus_observer.swift": "305a4d856e7df689cca6acec0be0a5acb16349f4c29d7f53111e4724f0aa5f21",
+    "tests/safari_live.py": "80b1e94bcaf4b08db24860f3f7115985ebdf56660cde2d53db829c3c2517230f",
+    "tests/safari_logins.py": "62747db2a16441c7997085d02c720e7276281dfae1f87151c3e39fdd153220db",
+    "tests/safari_workflows.py": "ccf7446d4b3265cc4464af0dc61bb6b3911cb0f6cdcb30260ca6ff152910666d",
+    "tests/test_logins.py": "a57d7d6d41ca957158cd5c14abc16bcea8cac4f640946aa619ffbcbc3dde2766",
+    "tests/test_model_library.py": "8112be77541b235655ea77461b48272daefe6a41b6725e1a373a21f79b2726a1",
+    "tests/test_runtime.py": "6f7008a46e8099c1e8ffd0aff449f7047acffc3c996af0914ba62287190d0090",
     "tools/inspect_grokbot.py": "0f52242461814fb615cc754f9d3d55cb91ceda677cefe6fe061295fde304bfe7",
     "tools/install_service.py": "5ee56cc5444900d4e8c0058ce65d56083be657ad58db3759af2566f42e54f0b4",
-    "tests/files-browser.mjs": "8352520434ee9f9fe3fc3931c2954622dcb3a1674b7b087ce887d60368c58657",
-    "tests/browser.mjs": "a65a6cf8ac086a85001d4d39d9834e6f09a7067e4e0df1e765aaeb1a4f5ff395",
-    "tests/test_runtime.py": "6f7008a46e8099c1e8ffd0aff449f7047acffc3c996af0914ba62287190d0090"
+    "tools/verify_mvp.py": "0a0b0992cef7357ce65738c0791cebd1cf92ae4bc57f25429143081c04aec095"
   },
   "limits": [
     "Physical iPhone not operated; touch browser at 390x844 and separate mesh peer tested.",
     "OpenAI-compatible and Anthropic wire formats tested using local fixtures; live model test used Ollama DeepSeek cloud.",
     "External coding process selection tested with a real custom program; no authenticated Codex or Claude model session claimed.",
-    "This MVP does not implement the full original hosted feature set; see blueprint catalog."
+    "This MVP does not implement the full original hosted feature set; see blueprint catalog.",
+    "Browser credentials are owner-entered; personal Safari passwords are not imported. General owner-account shell permissions remain a separate boundary.",
+    "The dated GROKBOT dogfood audit records five UX findings and remaining feature differences; full GROKBOT parity is not claimed.",
+    "Chrome remained foreground in the live browser test. Pointer samples changed and do not establish that the physical pointer stayed stationary."
+  ],
+  "initial_mvp": {
+    "runtime_tests": {
+      "exit_code": 0,
+      "count": 7,
+      "evidence": "runtime-tests.txt"
+    },
+    "browser_checks": [
+      "Provider saved through setup and real model list retrieved",
+      "Coding default remains the user\u2019s choice",
+      "Live model wrote exactly the bytes passed to the real workspace tool",
+      "Live model read its output back",
+      "Conversation survived reload",
+      "Conversation exports to a real Markdown file",
+      "Coding mode ran the selected custom program",
+      "Custom bot and knowledge persist",
+      "No horizontal overflow at 1440",
+      "Settings fit at 1440",
+      "No horizontal overflow at 390",
+      "Settings fit at 390",
+      "No browser script errors"
+    ],
+    "source_sha256": {
+      "floydbot/store.py": "692629b8b87c372e3cb2bb2e31b94c8f5ed96a4b6718eae6e6b03ccdad516016",
+      "floydbot/server.py": "3cdae6d6b8c2e2a030fef2e6f014a8f3cd198cc7c44a64637be858634f9da61b",
+      "floydbot/coding.py": "e4ad9b56a8e8b075dc88ef7a120ad373b657ec50727b772eab04b87825603a19",
+      "floydbot/__init__.py": "b7a75299f8dd98d6fc0462f1620bc8da38e1558e92b84f04cc1fa208df603dc4",
+      "floydbot/providers.py": "336ed496c0cc24e7baf6ac6c5046c32bdf753964815dde6fce5bc02d1fbc5b9a",
+      "floydbot/agent.py": "1b7ff5b67b12c702d943307c3e7cd221d87cb9242f85a461757d9e1aa2b984f7",
+      "web/index.html": "3bd2e962a92942b1021a4dc3056d0aa0b2c6284db4862a87bfa82a80f703bfed",
+      "web/style.css": "3080526ebd525820238eaad6038d17d6eae7d14083ba4e6d53ef51e0e2878d0e",
+      "web/app.js": "0423389c727f82fe5233e4aeff928922d3aec11c26610b0cfa7dc9586a64716f",
+      "tools/inspect_grokbot.py": "0f52242461814fb615cc754f9d3d55cb91ceda677cefe6fe061295fde304bfe7",
+      "tools/install_service.py": "5ee56cc5444900d4e8c0058ce65d56083be657ad58db3759af2566f42e54f0b4",
+      "tests/files-browser.mjs": "8352520434ee9f9fe3fc3931c2954622dcb3a1674b7b087ce887d60368c58657",
+      "tests/browser.mjs": "a65a6cf8ac086a85001d4d39d9834e6f09a7067e4e0df1e765aaeb1a4f5ff395",
+      "tests/test_runtime.py": "6f7008a46e8099c1e8ffd0aff449f7047acffc3c996af0914ba62287190d0090"
+    }
+  },
+  "verified_at": 1794066555.404424,
+  "provider_library_checks": 22,
+  "selected_login_checks": 14,
+  "live_safari_run_id": "197f8bed6c034b47b53f07239e1dc687",
+  "safari_browser": "Apple isolated automation session; owner-approved selected logins",
+  "browser_cleanup": "No task-created automation Safari apps remain",
+  "current_browser_console": "PASS: final focused initial-load and Settings trace is clean",
+  "current_evidence": [
+    "model-library.json",
+    "bot-model-routing.json",
+    "owner-model-selection.json",
+    "safari-browser.json",
+    "safari-profile-isolation.json",
+    "password-selection.json",
+    "browser-lifecycle.json",
+    "safari-console-final.json"
   ]
 }

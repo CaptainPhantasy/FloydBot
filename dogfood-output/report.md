@@ -151,3 +151,8 @@ The report does not establish that FLOYDBOT is faster or cheaper than GROKBOT un
 The audit leaves the Weekend planner bot and its test conversations available for review. Saved files were preserved. Provider keys, account credentials, and original connector secrets were not captured. Some intermediate screenshots have provisional filenames or capture a transition; issue links above point to the evidence used for each finding.
 
 Additional FLOYDBOT evidence: [bot form](screenshots/floydbot-create-bot.png), [provider form](screenshots/floydbot-provider-form.png), [model discovery](screenshots/floydbot-model-discovery.png), [schedule form](screenshots/floydbot-schedule-form.png), [mobile activity](screenshots/floydbot-mobile-activity.png), [mobile conversation](screenshots/floydbot-mobile-conversation.png), [settled mobile editor](screenshots/floydbot-mobile-editor-settled.png).
+
+
+## Follow-up implementation and capability checks
+
+After the baseline audit, the owner requested a provider/model library, independent per-bot assignments, and Safari as the agent browser. Those additions are recorded in the [capability assessment](capability-assessment.md), with linked live/background and UI evidence. The five baseline UX findings above remain historical observations; this follow-up does not claim that those findings were all repaired or that full GROKBOT parity was reached.

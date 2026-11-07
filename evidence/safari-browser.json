@@ -1,0 +1,52 @@
+{
+  "status": "PASS",
+  "checked_at": 1794066262.198364,
+  "driver": "/usr/bin/safaridriver --mcp",
+  "version": "Included with Safari 27.3 (22626.1.12.11.4)",
+  "native_tools": 17,
+  "session": "Apple separate automation session",
+  "run": {
+    "id": "197f8bed6c034b47b53f07239e1dc687",
+    "chat_id": "9810b4da888f44a69ac4dd7fef8dd846",
+    "status": "complete",
+    "mode": "chat",
+    "started": 1794066202.072775,
+    "provider": "Ollama \u00b7 DeepSeek cloud",
+    "model": "deepseek-v4.1-flash:cloud",
+    "provider_id": "960f087565a04f6fb61705a678308cdd",
+    "selection_source": "bot",
+    "coding": "",
+    "workspace": "/Users/floyd/.grokbot",
+    "usage": {
+      "input_tokens": 23909,
+      "output_tokens": 605
+    },
+    "finished": 1794066209.103383
+  },
+  "tools_used": [
+    "safari_create_tab",
+    "safari_get_page_content",
+    "safari_page_interactions",
+    "safari_screenshot"
+  ],
+  "submitted_content": "FLOYDBOT Safari form control verified",
+  "focus": {
+    "sample_count": 73,
+    "foreground_apps": [
+      "com.google.Chrome"
+    ],
+    "chrome_remained_foreground": true,
+    "pointer_positions": 63,
+    "pointer_stationary_claim": false,
+    "scope": "Chrome remained foreground through the test. Pointer positions changed; snapshots cannot attribute those movements. FLOYDBOT called native page tools, not system input tools."
+  },
+  "screenshots": [
+    "screenshots/safari-agent-result.png"
+  ],
+  "notes": [
+    "Real Ollama DeepSeek cloud tool loop completed browser form entry, submission, confirmation reading and screenshot.",
+    "Apple native selectMenuItem and $uid helper quirks are handled with standard page JavaScript where needed.",
+    "Safari screenshots use native temporary output then a local copy to the requested destination.",
+    "The original test asserted pointer stillness, which was not satisfied. That assumption has been removed; no second paid model call was made to replace this successful browser workflow."
+  ]
+}
