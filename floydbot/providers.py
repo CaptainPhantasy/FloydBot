@@ -5,6 +5,7 @@ import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
+from . import cache
 
 KINDS = ('openai', 'anthropic', 'ollama')
 
@@ -126,11 +127,17 @@ def _anthropic_messages(messages):
 def stream(profile, messages, tools, emit, cancelled):
     """Return an OpenAI-shaped assistant message plus usage, emitting text as it arrives."""
     kind = profile['kind']
+    if cache.options(profile)['cache_mode'] == 'openai-responses':
+        return stream_responses(profile, messages, tools, emit, cancelled)
+    # Responses continuation items are local metadata for that protocol only.
+    # Preserve ordinary text/tool history when the owner changes a conversation's model.
+    messages = [{k: v for k, v in m.items() if k != 'response_items'} for m in messages]
     model = profile.get('model', '').strip()
     if not model: raise ValueError('Choose a model in Settings.')
     body = {'model': model, 'messages': messages, 'stream': True}
     path = '/chat/completions'
     if tools: body['tools'] = tools
+    if kind == 'openai': body['stream_options'] = {'include_usage': True}
     if kind == 'ollama':
         path = '/api/chat'
         body['think'] = False
@@ -147,6 +154,12 @@ def stream(profile, messages, tools, emit, cancelled):
         body['max_tokens'] = int(profile.get('max_tokens', 8192))
         if tools:
             body['tools'] = [{'name': t['function']['name'], 'description': t['function']['description'], 'input_schema': t['function']['parameters']} for t in tools]
+    cache.apply(profile, body, messages, tools)
+    limit = profile.get('_output_limit') or cache.options(profile).get('max_output_tokens')
+    if limit:
+        if kind == 'ollama': body['options'] = {'num_predict': int(limit)}
+        elif kind == 'anthropic': body['max_tokens'] = int(limit)
+        else: body['max_completion_tokens'] = int(limit)
     content, calls, usage = '', {}, {}
     with request(profile, path, body, timeout=int(profile.get('timeout', 180))) as response:
         for raw in response:
@@ -167,7 +180,7 @@ def stream(profile, messages, tools, emit, cancelled):
                     i = len(calls)
                     calls[i] = {'id': 'call_' + str(i), 'type': 'function', 'function': {'name': call['function']['name'], 'arguments': json.dumps(call['function']['arguments'])}}
                 if event.get('done'):
-                    usage = {'input_tokens': event.get('prompt_eval_count', 0), 'output_tokens': event.get('eval_count', 0)}
+                    usage = {k: event[k] for k in ('prompt_eval_count', 'eval_count') if k in event}
             elif kind == 'anthropic':
                 typ = event.get('type')
                 block = event.get('content_block', {})
@@ -187,10 +200,69 @@ def stream(profile, messages, tools, emit, cancelled):
                     entry['function']['name'] += c.get('function', {}).get('name', '')
                     entry['function']['arguments'] += c.get('function', {}).get('arguments', '')
                 if event.get('usage'):
-                    usage = {'input_tokens': event['usage'].get('prompt_tokens', 0), 'output_tokens': event['usage'].get('completion_tokens', 0)}
+                    usage = event['usage']
             if delta:
                 content += delta
                 emit('delta', {'text': delta})
     message = {'role': 'assistant', 'content': content}
     if calls: message['tool_calls'] = [calls[k] for k in sorted(calls)]
-    return message, usage
+    return message, cache.normalize(kind, usage)
+
+
+def response_body(profile, messages, tools):
+    opt = cache.options(profile)
+    ttl = opt.get('cache_ttl')
+    body = {'model': profile['model'], 'stream': True, 'store': False,
+            'include': ['reasoning.encrypted_content'], 'input': [],
+            'prompt_cache_key': cache.key(profile, messages, tools),
+            'prompt_cache_options': {'mode': 'implicit', 'ttl': ttl if ttl in ('30m', '12h') else '30m'}}
+    for m in messages:
+        if m.get('response_items'):
+            body['input'].extend(m['response_items'])
+            continue
+        if m['role'] == 'tool':
+            body['input'].append({'type': 'function_call_output', 'call_id': m['tool_call_id'], 'output': m['content']})
+            continue
+        if m['role'] == 'system':
+            body['input'].append({'role': 'developer', 'content': [{'type': 'input_text', 'text': m['content'],
+                'prompt_cache_breakpoint': {'mode': 'explicit'}}]})
+            continue
+        if m.get('content'): body['input'].append({'role': m['role'], 'content': m['content']})
+        for call in m.get('tool_calls', []):
+            body['input'].append({'type': 'function_call', 'call_id': call['id'], 'name': call['function']['name'], 'arguments': call['function']['arguments']})
+    if tools:
+        body['tools'] = [{'type': 'function', **t['function'], 'strict': False} for t in tools]
+    limit = profile.get('_output_limit') or opt.get('max_output_tokens')
+    if limit: body['max_output_tokens'] = int(limit)
+    return body
+
+
+def stream_responses(profile, messages, tools, emit, cancelled):
+    body = response_body(profile, messages, tools)
+    output, content, usage = [], '', {}
+    with request(profile, '/responses', body, timeout=int(profile.get('timeout', 180))) as response:
+        for raw in response:
+            if cancelled.is_set(): break
+            line = raw.decode().strip()
+            if not line.startswith('data:'): continue
+            payload = line[5:].strip()
+            if payload == '[DONE]': break
+            event = json.loads(payload)
+            typ = event.get('type')
+            if typ in ('error', 'response.failed'):
+                raise ValueError(str(event.get('error') or event.get('response', {}).get('error') or event))
+            if typ == 'response.output_text.delta':
+                content += event['delta']; emit('delta', {'text': event['delta']})
+            if typ == 'response.completed':
+                result = event['response']
+                output, usage = result.get('output', []), result.get('usage', {})
+            if typ == 'response.incomplete':
+                raise ValueError('Provider response was incomplete: ' + str(event['response'].get('incomplete_details')))
+    msg = {'role': 'assistant', 'content': content}
+    if output:
+        msg['response_items'] = output
+        calls = [{'id': item['call_id'], 'type': 'function', 'function': {'name': item['name'], 'arguments': item['arguments']}}
+                 for item in output if item['type'] == 'function_call']
+        if calls: msg['tool_calls'] = calls
+    if not output and not cancelled.is_set(): raise ValueError('Provider stream ended without a completed response.')
+    return msg, cache.normalize('openai', usage)

@@ -1,0 +1,592 @@
+{
+  "url": "https://mac-mini.tail58d565.ts.net:8448/",
+  "started": "2026-11-08T03:39:12.983Z",
+  "checks": [
+    {
+      "name": "Independent appearance controls",
+      "status": "PASS",
+      "detail": "Application72% changed without other values changing; background64%, blur5px, text84%, size16px, color#e4f1ff applied independently."
+    },
+    {
+      "name": "Appearance save/reload",
+      "status": "PASS",
+      "detail": "All six edited values survived reload; computed background opacity.64/filterblur5px and bodyrgba(228,241,255,.84)."
+    },
+    {
+      "name": "Owner background upload",
+      "status": "PASS",
+      "detail": "Exact owner PNG selected through native macOS picker; new named tile and Background saved displayed."
+    },
+    {
+      "name": "Background selection and persistence",
+      "status": "PASS",
+      "detail": "Switched After hours→uploaded image; uploaded URL and selected tile survived reload."
+    },
+    {
+      "name": "Sidebar collapse and persistence",
+      "status": "PASS",
+      "detail": "Navigation collapsed to74px; team hidden; both collapsed after reload and reopened."
+    },
+    {
+      "name": "Staff dashboard and gallery",
+      "status": "PASS",
+      "detail": "Five existing bots plus seven supplied templates rendered; Maya template initialized image/name/instructions and was canceled."
+    },
+    {
+      "name": "Bot detail tabs",
+      "status": "PASS",
+      "detail": "Overview, Model & reporting, Instructions, Conversations each rendered; edit dialog opened/canceled."
+    },
+    {
+      "name": "Portrait and Profile navigation",
+      "status": "PASS",
+      "detail": "Latest portrait resumed existing Floyd conversation, empty message draft; Profile separately opened Floyd detail."
+    },
+    {
+      "name": "Files and drives",
+      "status": "PASS",
+      "detail": "Storage volume navigation rendered actual /Volumes/Storage directory listing; no file edits."
+    },
+    {
+      "name": "Provider library",
+      "status": "PASS",
+      "detail": "Existing Ollama provider/model/default/assigned bots rendered; no provider/model changes."
+    },
+    {
+      "name": "Advanced settings",
+      "status": "PASS",
+      "detail": "Advanced launch options initially closed, expanded command and JSON fields."
+    },
+    {
+      "name": "Mobile layout",
+      "status": "PASS",
+      "detail": "390×844 actual viewport, documentwidth390; providers/dashboard/cards/appearance/detail/editor fit."
+    },
+    {
+      "name": "Latest text sizing/color",
+      "status": "PASS",
+      "detail": "At390px, root/body16px; welcome38.4px and rgba(228,241,255,.84); documentwidth390."
+    },
+    {
+      "name": "Reset and final persistence",
+      "status": "PASS",
+      "detail": "Reset defaults survived reload; owner upload remains in library; Dark/After hours, both sidebars expanded, Team selected."
+    },
+    {
+      "name": "Console",
+      "status": "PASS",
+      "detail": "Captured warning/error logs empty."
+    }
+  ],
+  "issues": [],
+  "screenshots": [
+    "preview-appearance-desktop.jpg",
+    "preview-bot-detail.jpg",
+    "preview-models-mobile.jpg",
+    "preview-appearance-mobile.jpg",
+    "preview-staff-mobile.jpg",
+    "preview-dashboard-mobile.jpg",
+    "preview-editor-mobile.jpg",
+    "preview-final-desktop.jpg"
+  ],
+  "desktop": {
+    "bodyWidth": 1859,
+    "docWidth": 1859,
+    "height": 1002,
+    "width": 1859
+  },
+  "baseline": [
+    {
+      "id": "",
+      "label": "Application opacity",
+      "max": "100",
+      "min": "0",
+      "type": "range",
+      "value": "88"
+    },
+    {
+      "id": "",
+      "label": "Background opacity",
+      "max": "100",
+      "min": "0",
+      "type": "range",
+      "value": "100"
+    },
+    {
+      "id": "",
+      "label": "Background blur",
+      "max": "20",
+      "min": "0",
+      "type": "range",
+      "value": "0"
+    },
+    {
+      "id": "",
+      "label": "Text opacity",
+      "max": "100",
+      "min": "0",
+      "type": "range",
+      "value": "100"
+    },
+    {
+      "id": "",
+      "label": "Text size",
+      "max": "24",
+      "min": "12",
+      "type": "range",
+      "value": "14"
+    },
+    {
+      "id": "text-color",
+      "label": "Text color",
+      "max": "",
+      "min": "",
+      "type": "color",
+      "value": "#f3ebdb"
+    }
+  ],
+  "afterApplication": {
+    "controls": [
+      {
+        "label": "Application opacity",
+        "value": "72"
+      },
+      {
+        "label": "Background opacity",
+        "value": "100"
+      },
+      {
+        "label": "Background blur",
+        "value": "0"
+      },
+      {
+        "label": "Text opacity",
+        "value": "100"
+      },
+      {
+        "label": "Text size",
+        "value": "14"
+      },
+      {
+        "label": "Text color",
+        "value": "#f3ebdb"
+      }
+    ],
+    "rootStyle": "--surface-alpha: 0.72; --text-alpha: 1; --ink-rgb: 243,235,219; --reader-size: 14px;"
+  },
+  "beforeReload": {
+    "backgrounds": [
+      {
+        "background": "url(\"https://mac-mini.tail58d565.ts.net:8448/assets/office-evening.png\")",
+        "cls": "",
+        "filter": "blur(5px)",
+        "id": "room-background",
+        "opacity": "0.64",
+        "tag": "DIV"
+      },
+      {
+        "background": "linear-gradient(140deg, rgb(40, 64, 51), rgb(24, 35, 31))",
+        "cls": "portrait-initial",
+        "filter": "none",
+        "id": "",
+        "opacity": "1",
+        "tag": "SPAN"
+      },
+      {
+        "background": "linear-gradient(140deg, rgb(40, 64, 51), rgb(24, 35, 31))",
+        "cls": "portrait-initial",
+        "filter": "none",
+        "id": "",
+        "opacity": "1",
+        "tag": "SPAN"
+      },
+      {
+        "background": "linear-gradient(140deg, rgb(40, 64, 51), rgb(24, 35, 31))",
+        "cls": "portrait-initial",
+        "filter": "none",
+        "id": "",
+        "opacity": "1",
+        "tag": "SPAN"
+      },
+      {
+        "background": "linear-gradient(140deg, rgb(40, 64, 51), rgb(24, 35, 31))",
+        "cls": "portrait-initial",
+        "filter": "none",
+        "id": "",
+        "opacity": "1",
+        "tag": "SPAN"
+      }
+    ],
+    "controls": [
+      {
+        "label": "Application opacity",
+        "value": "72"
+      },
+      {
+        "label": "Background opacity",
+        "value": "64"
+      },
+      {
+        "label": "Background blur",
+        "value": "5"
+      },
+      {
+        "label": "Text opacity",
+        "value": "84"
+      },
+      {
+        "label": "Text size",
+        "value": "16"
+      },
+      {
+        "label": "Text color",
+        "value": "#e4f1ff"
+      }
+    ],
+    "rootStyle": "--surface-alpha: 0.72; --text-alpha: 0.84; --ink-rgb: 228,241,255; --reader-size: 16px;"
+  },
+  "afterReload": [
+    {
+      "label": "Application opacity",
+      "value": "72"
+    },
+    {
+      "label": "Background opacity",
+      "value": "64"
+    },
+    {
+      "label": "Background blur",
+      "value": "5"
+    },
+    {
+      "label": "Text opacity",
+      "value": "84"
+    },
+    {
+      "label": "Text size",
+      "value": "16"
+    },
+    {
+      "label": "Text color",
+      "value": "#e4f1ff"
+    }
+  ],
+  "upload": {
+    "method": "native macOS file picker through CUA after extension chooser file-URL permission boundary",
+    "name": "Early morning at Floyd's Labs.png",
+    "path": "/Volumes/Storage/FLAssets/Early morning at Floyd's Labs.png",
+    "background": {
+      "filter": "blur(5px)",
+      "image": "url(\"https://mac-mini.tail58d565.ts.net:8448/backgrounds/8cc19d223c8c47329b330afd49eebd7d.png\")",
+      "opacity": "0.64"
+    },
+    "afterReload": {
+      "filter": "blur(5px)",
+      "image": "url(\"https://mac-mini.tail58d565.ts.net:8448/backgrounds/8cc19d223c8c47329b330afd49eebd7d.png\")",
+      "opacity": "0.64"
+    }
+  },
+  "selectedPreset": "url(\"https://mac-mini.tail58d565.ts.net:8448/assets/office-evening.png\")",
+  "appearanceComputed": {
+    "bodyColor": "rgba(228, 241, 255, 0.84)",
+    "headings": [
+      {
+        "color": "rgb(255, 244, 219)",
+        "size": "54px",
+        "text": "Good work startswith the right people."
+      },
+      {
+        "color": "rgba(228, 241, 255, 0.84)",
+        "size": "27px",
+        "text": "Your staff"
+      },
+      {
+        "color": "rgba(228, 241, 255, 0.84)",
+        "size": "25px",
+        "text": "Safari verification bot"
+      },
+      {
+        "color": "rgba(228, 241, 255, 0.84)",
+        "size": "25px",
+        "text": "Weekend planner"
+      }
+    ],
+    "rootStyle": "--surface-alpha: 0.72; --text-alpha: 0.84; --ink-rgb: 228,241,255; --reader-size: 16px;",
+    "sidebar": {
+      "bottom": 946,
+      "height": 946,
+      "left": 0,
+      "right": 74,
+      "top": 0,
+      "width": 74,
+      "x": 0,
+      "y": 0
+    },
+    "team": {
+      "bottom": 946,
+      "height": 946,
+      "left": 1577,
+      "right": 1859,
+      "top": 0,
+      "width": 282,
+      "x": 1577,
+      "y": 0
+    }
+  },
+  "collapsedReload": {
+    "bodyFontSize": "16px",
+    "navigationExpanded": "false",
+    "navigationWidth": 78.328125,
+    "teamExpanded": "false",
+    "teamWidth": 0
+  },
+  "botDetail": {
+    "overview": "CURRENT ASSIGNMENT\ndeepseek-v4.1-flash:cloud\n\nOllama · DeepSeek cloud · Your saved default\n\nChange model & reporting ↗\nSpecialty\n\nBe direct, useful, and complete the user's request. Use tools when needed. Never claim an action happened without its result.\n\nWorking relationship\n\nWorks independently. You can assign an orchestrator at any time.",
+    "assignment": "Your choices for Floyd.\nProvider\nUse my default\nOllama · DeepSeek cloud\n\nUses your saved default: deepseek-v4.1-flash:cloud.\n\nRole & reporting\nMake this bot an orchestrator\nReports to\nIndependent · no orchestrator\nReport only to the selected orchestrator\n\nYou can always see the work and talk to this bot directly.\n\nSave model & reporting",
+    "instructionsVisible": true
+  },
+  "template": {
+    "name": "Maya · Viral Marketing Lead",
+    "avatarLoaded": {
+      "height": 1280,
+      "loaded": true,
+      "width": 960
+    },
+    "instructions": "Focus on content strategy, campaign messaging, short-form video concepts, audience research, and measurable campaign results."
+  },
+  "files": {
+    "navigatedPath": "/Volumes/Storage",
+    "verifiedDirectoryListing": true,
+    "writes": 0
+  },
+  "providers": "Your model library.\n\nSave your connections once. You choose the provider and model for every bot.\n\n＋ Add provider\nYour default\n\nOllama · DeepSeek cloud · deepseek-v4.1-flash:cloud\n\nBots set to “Use my default” follow this choice. Assigned bots keep their own choices.\n\nSearch providers and models\nOllama · DeepSeek cloud\n\nOllama · http://127.0.0.1:11434\n\nDiscover models\nEdit provider\ndeepseek-v4.1-flash:cloud\nYOUR DEFAULT\nUSED BY\nSSafari verification bot\nWWeekend planner\nPProject partner\nPProject partner\nFloyd",
+  "mobileProviders": {
+    "docWidth": 390,
+    "height": 844,
+    "main": {
+      "bottom": 844,
+      "height": 844,
+      "left": 0,
+      "right": 390,
+      "top": 0,
+      "width": 390,
+      "x": 0,
+      "y": 0
+    },
+    "sidebar": {
+      "bottom": 844,
+      "height": 844,
+      "left": -260,
+      "right": 0,
+      "top": 0,
+      "width": 260,
+      "x": -260,
+      "y": 0
+    },
+    "team": {
+      "bottom": 0,
+      "height": 0,
+      "left": 0,
+      "right": 0,
+      "top": 0,
+      "width": 0,
+      "x": 0,
+      "y": 0
+    },
+    "width": 390
+  },
+  "mobileAppearance": {
+    "docWidth": 390,
+    "panel": {
+      "bottom": 836,
+      "height": 767,
+      "left": 42,
+      "right": 382,
+      "top": 69,
+      "width": 340,
+      "x": 42,
+      "y": 69
+    },
+    "panelScroll": 1137,
+    "width": 390
+  },
+  "mobileBots": {
+    "cards": [
+      {
+        "bottom": -538.421875,
+        "height": 499.390625,
+        "left": 16,
+        "right": 181.5,
+        "top": -1037.8125,
+        "width": 165.5,
+        "x": 16,
+        "y": -1037.8125
+      },
+      {
+        "bottom": -538.421875,
+        "height": 499.390625,
+        "left": 193.5,
+        "right": 359,
+        "top": -1037.8125,
+        "width": 165.5,
+        "x": 193.5,
+        "y": -1037.8125
+      },
+      {
+        "bottom": -52.03125,
+        "height": 474.390625,
+        "left": 16,
+        "right": 181.5,
+        "top": -526.421875,
+        "width": 165.5,
+        "x": 16,
+        "y": -526.421875
+      },
+      {
+        "bottom": -52.03125,
+        "height": 474.390625,
+        "left": 193.5,
+        "right": 359,
+        "top": -526.421875,
+        "width": 165.5,
+        "x": 193.5,
+        "y": -526.421875
+      },
+      {
+        "bottom": 409.359375,
+        "height": 449.390625,
+        "left": 16,
+        "right": 181.5,
+        "top": -40.03125,
+        "width": 165.5,
+        "x": 16,
+        "y": -40.03125
+      }
+    ],
+    "docWidth": 390,
+    "navExpanded": "false",
+    "width": 390
+  },
+  "mobileDashboard": {
+    "docWidth": 390,
+    "height": 844,
+    "title": "Welcome to\nthe Labs.",
+    "width": 390
+  },
+  "portraitChat": {
+    "selectedBot": "Floyd",
+    "visibleConversation": "YOU\nUsing write_file, create /Volumes/Storage/FLOYDBOT/workspace/background-capability-check.txt containing exactly: FLOYDBOT scheduled work completed without an open browser. Then read it back and report its contents. Do not modify other files.\n✓ write_file\n✓ read_file\nFloyd\nWritten and verified.\n\n- **Path:** `/Volumes/Storage/FLOYDBOT/workspace/background-capability-check.txt`\n- **Bytes:** 58\n- **Contents read back:** `FLOYDBOT scheduled work completed without an open browser.`\n\nNo other files were touched.\ncomplete · 1.3s · 197 output tokens",
+    "messageDraft": ""
+  },
+  "settings": {
+    "advancedInitiallyCollapsed": {
+      "open": false,
+      "tag": "SUMMARY"
+    },
+    "layout": {
+      "docWidth": 390,
+      "width": 390
+    }
+  },
+  "latestMobile": {
+    "bodyFont": "16px",
+    "docWidth": 390,
+    "height": 844,
+    "hero": {
+      "color": "rgba(228, 241, 255, 0.84)",
+      "size": "38.4px",
+      "text": "Welcome to\nthe Labs."
+    },
+    "rootFont": "16px",
+    "width": 390
+  },
+  "mobileDetail": {
+    "detailWidth": 390,
+    "docWidth": 390,
+    "width": 390
+  },
+  "mobileEditor": {
+    "clientWidth": 285,
+    "rect": {
+      "bottom": 1371.28125,
+      "height": 1300.078125,
+      "left": 45,
+      "right": 330,
+      "top": 71.203125,
+      "width": 285,
+      "x": 45,
+      "y": 71.203125
+    },
+    "scrollWidth": 285
+  },
+  "finalAppearance": {
+    "background": "url(\"https://mac-mini.tail58d565.ts.net:8448/assets/office-evening.png\")",
+    "controls": [
+      {
+        "label": "Application opacity",
+        "value": "88"
+      },
+      {
+        "label": "Background opacity",
+        "value": "100"
+      },
+      {
+        "label": "Background blur",
+        "value": "0"
+      },
+      {
+        "label": "Text opacity",
+        "value": "100"
+      },
+      {
+        "label": "Text size",
+        "value": "14"
+      },
+      {
+        "label": "Text color",
+        "value": "#f3ebdb"
+      }
+    ],
+    "rootStyle": "--surface-alpha: 0.88; --text-alpha: 1; --ink-rgb: 243,235,219; --reader-size: 14px; font-size: 14px;",
+    "selectedBackground": [
+      "Use After hours background",
+      "☾ Dark"
+    ],
+    "sidebarExpanded": "true",
+    "teamExpanded": "true",
+    "theme": null,
+    "viewport": {
+      "height": 946,
+      "width": 1859
+    },
+    "uploadRetained": 1
+  },
+  "consoleLogs": [],
+  "diagnostics": [
+    {
+      "kind": "Automation upload route",
+      "resolved": true,
+      "detail": "Chrome extension chooser lacked file URL permission; native macOS picker completed same upload without changing permissions."
+    },
+    {
+      "kind": "Screenshot capture after viewport reload",
+      "resolved": true,
+      "detail": "Viewport screenshot temporarily captured scaled image after reload; reset/reapply viewport and observe settled UI produced correct390px screenshot."
+    }
+  ],
+  "limits": [
+    "UI smoke acceptance, no paid model requests or provider/key edits.",
+    "Mobile is Chrome viewport390×844, not a physical iPhone session.",
+    "Only supplied PNG upload tested; JPEG/WebP upload not separately exercised."
+  ],
+  "finished": "2026-11-08T03:44:21.098Z",
+  "finalState": {
+    "docWidth": 1859,
+    "heading": "Welcome to\nthe Labs.",
+    "height": 946,
+    "navigationExpanded": "true",
+    "teamExpanded": "true",
+    "teamTab": "true",
+    "width": 1859
+  }
+}

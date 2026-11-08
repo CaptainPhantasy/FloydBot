@@ -1,0 +1,31 @@
+{
+  "removed_only_qa_ids": [
+    "0b33c79d773946d087e195bf5a2906f1",
+    "a18eee09a00241bea8f9b0c267193407",
+    "d2965b77ad54486a99a0a47bcf284204"
+  ],
+  "archived_database_and_notes": "/Users/floyd/.floydbot-preview/qa-archive/1794111884797713000",
+  "retained_owner_bots": [
+    {
+      "id": "8bfff7fb5b80480b9adc24381d72f577",
+      "name": "Safari verification bot"
+    },
+    {
+      "id": "9fac61b69ba94d34ac959fd54e7dec7c",
+      "name": "Weekend planner"
+    },
+    {
+      "id": "f2d5bd0eb27b4d658ad8c479dd2c33a5",
+      "name": "Project partner"
+    },
+    {
+      "id": "c211f801fcf24fa49c8dda44716d38bb",
+      "name": "Project partner"
+    },
+    {
+      "id": "floyd",
+      "name": "Floyd"
+    }
+  ],
+  "retained_usage_records": true
+}

@@ -6,9 +6,13 @@ The MVP includes streamed conversations, local file and command tools, a provide
 
 ## Open it
 
-On the configured Mac: **http://127.0.0.1:8795/**
+Preview on the configured Mac: **http://127.0.0.1:8815/**
 
-On a device connected to the existing Tailscale network: **https://mac-mini.tail58d565.ts.net:8446/**
+Original app: **http://127.0.0.1:8795/**
+
+Preview on your Tailscale devices: **https://mac-mini.tail58d565.ts.net:8448/**
+
+Original app: **https://mac-mini.tail58d565.ts.net:8446/**
 
 The Mac must be running and its drives mounted. The installed user service starts at login. The current model connection uses the owner's existing Ollama service and its DeepSeek **cloud** model. Choose your coding platform in **Settings & connections**; no coding default is forced.
 
@@ -44,6 +48,28 @@ Turn on **Make this bot an orchestrator** for any bot that should manage work. T
 Talk to an orchestrator to request a deliverable. It can list its specialists and assign multiple tasks together; those tasks run in parallel using each specialist's own model and instructions. The orchestrator receives their reports and has file, command, and browser tools to inspect the actual work, run checks, and send corrections back before its final handoff. Reports are visible in **My bots → Work reports**, with links to inspect each conversation. **Stop** on an orchestrator also stops its active delegated work.
 
 The software supplies the team routing, parallel execution, report delivery, and verification tools. The quality and completeness of reasoning still depend on the models you select; a report of success is not itself a successful check.
+
+## Make the workspace yours
+
+**Appearance** selects an office image or your own uploaded background. Application opacity, background opacity, text opacity, text size, text color and blur are separate controls. Both sidebars collapse independently and restore your choices after reload. The staff view uses compact cards with Profile and Chat controls inside each card width.
+
+Every new bot gets its own card from its name, role, avatar, mission and skills. The optional staff collection contains nine editable starting personalities adapted from the owner’s Drive sources: Floyd, Maya, Ethan, Sofia, Amir, Claire, Larry, Grace and Nia. Selecting a preset never selects a model or appoints an orchestrator. Source links and adaptation notes are in `web/staff-presets.json`.
+
+## Give a bot memory and a routine
+
+Open **My bots → Profile → Mind & routine**. Edit Identity, Soul, About you, Tool notes, First-run setup, Startup routine, Recurring work and Memory. The bot’s Instructions are saved separately as AGENTS.md. These are ordinary Markdown files under the app data directory’s `agents/<bot-id>/` folder. Local skills are listed by name and description and read on demand. Saved conversation transcripts let a new check-in inspect prior work without loading every conversation into every request.
+
+Enable **Continuous work** and choose your interval and workspace to run check-ins with the page closed. **Pause** stops the recurring routine and its active check-in, including delegated work. **Check now** performs one check-in. A busy bot does not start an overlapping heartbeat. The routine survives a service restart and uses that bot’s owner-selected model. First-run setup ends after a successful run; startup notes are read again after restarting the service. Interrupted work is recorded honestly and the next check-in can inspect it before continuing.
+
+The Mac must remain awake, connected and logged into the service account. Preview has its own launchd service, `com.floyd.floydbot-preview`, using port 8815 and `~/.floydbot-preview`. This is a persistent scheduler; the acceptance test proves two unattended live check-ins across a restart, not an elapsed 24-hour soak.
+
+## Caching and spending
+
+Open **Models & providers → Caching & model costs** to configure each model independently. Official Anthropic connections use cache breakpoints; official OpenAI connections use model-specific chat or Responses controls. Other compatible providers default to their native automatic behavior without extra cache fields. Overrides support compatible endpoints. Lifetime and output allowance are editable per model. Stable identity, instructions and tool definitions precede changing working context; historical turn context stays unchanged. FLOYDBOT makes no paid cache-warming calls.
+
+Enter your model’s USD prices per million tokens to see estimated costs. Reported cache reads and writes are accounted for separately, including different short/long write prices. Missing prices or unreported cache counters remain unknown. Ollama’s current cloud response reports input/output tokens but does not report cache hits, so FLOYDBOT does not invent a savings figure.
+
+The cap is yours: any nonnegative USD amount, or blank for unlimited; daily, monthly, total tracked spending or per task including its team. When a cap is on, requests reserve a conservative input/output estimate under one shared lock before dispatch, then settle against reported usage. Uncertain requests keep their reservation. The maximum output allowance defaults to 8192 only when estimating a capped request and is owner-editable. This is an estimate for requests made through FLOYDBOT, not a provider billing guarantee; subscriptions, provider-hidden charges, outside applications and external tool costs are separate.
 
 ## Safari for agent browsing
 

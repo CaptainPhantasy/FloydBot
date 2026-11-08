@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from .store import Store, uid
 from .agent import Engine, execute
-from . import providers, coding, safari, logins, bots
+from . import providers, coding, safari, logins, bots, context, autonomy, spending, cache
 
 WEB = Path(__file__).resolve().parent.parent / 'web'
 
@@ -45,6 +45,14 @@ def make_server(port, directory):
             parsed = urllib.parse.urlsplit(self.path)
             path = parsed.path
             query = urllib.parse.parse_qs(parsed.query)
+            if path.startswith('/backgrounds/'):
+                name = path.removeprefix('/backgrounds/')
+                record = next((b for b in store.all('backgrounds') if b['filename'] == name), None)
+                if not record: return self.send_json({'error': 'Background not found'}, 404)
+                image = store.directory / 'backgrounds' / record['filename']
+                self.response_headers(200, record['mime'])
+                self.wfile.write(image.read_bytes())
+                return
             if not path.startswith('/api/'):
                 name = 'index.html' if path == '/' else path.lstrip('/')
                 p = (WEB / name).resolve()
@@ -55,9 +63,15 @@ def make_server(port, directory):
             if path == '/api/state':
                 return self.send_json({'settings': store.get('settings', 'main'), 'providers': [{**p, 'models': providers.saved_models(p)} for p in store.all('providers')],
                                       'bots': store.all('bots'), 'browser_logins': store.all('browser_logins'), 'chats': store.all('chats'), 'schedules': store.all('schedules'),
-                                      'runs': store.all('runs')[:100], 'reports': store.all('reports'), 'coding_platforms': coding.inventory()})
+                                      'runs': store.all('runs')[:100], 'heartbeats': store.all('heartbeats'), 'reports': store.all('reports'), 'backgrounds': store.all('backgrounds'), 'coding_platforms': coding.inventory()})
+            if path == '/api/bot-context':
+                bot = store.get('bots', query.get('id', [''])[0])
+                if not bot: raise ValueError('Bot not found.')
+                return self.send_json(context.describe(store, bot))
+            if path == '/api/spending':
+                return self.send_json(spending.summary(store))
             if path == '/api/health':
-                return self.send_json({'app': 'FLOYDBOT', 'version': '1.0.0', 'status': 'running'})
+                return self.send_json({'app': 'FLOYDBOT', 'version': '1.0.0', 'status': 'running', 'pid': os.getpid(), 'scheduler_last_tick': engine.scheduler_last_tick, 'active_runs': len(engine.active), 'autonomous_bots': sum(bool(j.get('enabled')) for j in store.all('heartbeats'))})
             if path == '/api/browser-status':
                 return self.send_json(safari.status())
             if path == '/api/files':
@@ -105,6 +119,19 @@ def make_server(port, directory):
 
         def post(self, d):
             path = urllib.parse.urlsplit(self.path).path
+            if path == '/api/backgrounds':
+                data = base64.b64decode(d['base64'], validate=True)
+                if data.startswith(b'\x89PNG\r\n\x1a\n'): ext, mime = 'png', 'image/png'
+                elif data.startswith(b'\xff\xd8\xff'): ext, mime = 'jpg', 'image/jpeg'
+                elif data[:4] == b'RIFF' and data[8:12] == b'WEBP': ext, mime = 'webp', 'image/webp'
+                else: raise ValueError('Choose a PNG, JPEG, or WebP background image.')
+                identity = uid()
+                folder = store.directory / 'backgrounds'
+                folder.mkdir(exist_ok=True, mode=0o700)
+                filename = identity + '.' + ext
+                (folder / filename).write_bytes(data)
+                os.chmod(folder / filename, 0o600)
+                return self.send_json(store.put('backgrounds', {'id': identity, 'name': str(d.get('name') or 'My background'), 'filename': filename, 'mime': mime, 'url': '/backgrounds/' + filename}))
             if path == '/api/file-save':
                 return self.send_json(json.loads(execute('write_file', {'path': d['path'], 'content': d['content']}, store.get('settings', 'main')['workspace'], threading.Event())))
             if path == '/api/file-upload':
@@ -124,7 +151,8 @@ def make_server(port, directory):
                 settings = store.get('settings', 'main')
                 if 'provider_id' in d and d['provider_id'] != settings.get('provider_id'):
                     settings['model'] = ''
-                for k in ('provider_id', 'workspace', 'theme', 'coding'):
+                if 'budget' in d: d['budget'] = spending.validate_budget(d['budget'])
+                for k in ('provider_id', 'workspace', 'theme', 'coding', 'appearance', 'budget'):
                     if k in d: settings[k] = d[k]
                 if d.get('coding', {}).get('id') not in (None, '', 'builtin'):
                     coding.argv_for(d['coding'], 'configuration check')
@@ -134,10 +162,11 @@ def make_server(port, directory):
             if path == '/api/providers':
                 identity = d.get('id') or uid()
                 old = store.get('providers', identity) or {}
-                profile = {**old, **{k: d[k] for k in ('name', 'kind', 'base_url', 'model', 'models', 'key_env', 'max_tokens', 'timeout') if k in d}}
+                profile = {**old, **{k: d[k] for k in ('name', 'kind', 'base_url', 'model', 'models', 'key_env', 'max_tokens', 'timeout', 'model_options') if k in d}}
                 profile.update(id=identity, has_key=old.get('has_key', False))
                 if profile.get('kind') not in providers.KINDS: raise ValueError('Choose OpenAI-compatible, Anthropic, or Ollama.')
                 profile['models'] = providers.saved_models(profile)
+                if 'model_options' in profile: profile['model_options'] = cache.validate_model_options(profile['model_options'])
                 if d.get('api_key'):
                     providers.secret_save(identity, d['api_key'])
                     profile['has_key'] = True
@@ -155,6 +184,16 @@ def make_server(port, directory):
                 return self.send_json({'models': providers.models(p)})
             if path == '/api/bots':
                 return self.send_json(bots.save(store, d))
+            if path == '/api/bot-context':
+                bot = store.get('bots', d['id'])
+                if not bot: raise ValueError('Bot not found.')
+                context.save_layers(store, bot, d.get('layers', {}))
+                if 'skill_paths' in d: bots.save(store, {'id': bot['id'], 'skill_paths': d['skill_paths']})
+                return self.send_json(context.describe(store, bot))
+            if path == '/api/autonomy':
+                return self.send_json(autonomy.configure(engine, d))
+            if path == '/api/heartbeat-run':
+                return self.send_json(autonomy.launch(engine, d['bot_id'], manual=True) or {'waiting': True})
             if path == '/api/chats':
                 chat = {'id': uid(), 'title': d.get('title') or 'New chat', 'bot_id': d.get('bot_id', 'floyd'),
                         'workspace': d.get('workspace', ''), 'provider_id': d.get('provider_id', ''), 'model': d.get('model', ''),
@@ -194,6 +233,7 @@ def main():
     try: server.serve_forever()
     except KeyboardInterrupt: pass
     finally:
+        server.engine.shutdown.set()
         for cancel in list(server.engine.active.values()): cancel.set()
         server.server_close()
 

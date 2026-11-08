@@ -1,0 +1,1745 @@
+{
+  "mechanism": "agent-browser named session floydbot-preview-qa; Playwright CDP attached to same isolated Chrome; actual DOM controls",
+  "created": [
+    {
+      "id": "d2965b77ad54486a99a0a47bcf284204",
+      "name": "QA Preview Atlas Updated"
+    },
+    {
+      "id": "a18eee09a00241bea8f9b0c267193407",
+      "name": "QA Preview Maya"
+    }
+  ],
+  "checks": [
+    {
+      "name": "Custom identity create/update/reload",
+      "status": "PASS"
+    },
+    {
+      "name": "Nine optional presets",
+      "status": "PASS"
+    },
+    {
+      "name": "Preset editable; model and hierarchy retained after reload",
+      "status": "PASS"
+    },
+    {
+      "name": "Six compact180px columns desktop; controls contained",
+      "status": "PASS"
+    },
+    {
+      "name": "390px mobile cards without horizontal document overflow",
+      "status": "PASS"
+    },
+    {
+      "name": "Eight mind layers save/reload",
+      "status": "PASS"
+    },
+    {
+      "name": "Skill folder path save/reload",
+      "status": "PASS"
+    },
+    {
+      "name": "Continuous work enabled60minutes then paused and reloaded off",
+      "status": "PASS"
+    },
+    {
+      "name": "Spending cap saved/reloaded and restored unlimited/month",
+      "status": "PASS"
+    },
+    {
+      "name": "Per-model cache/price save/reload and restored exact baseline",
+      "status": "PASS"
+    },
+    {
+      "name": "Mobile mind/cache forms fit390px",
+      "status": "PASS"
+    },
+    {
+      "name": "Search and clear retain working cache controls and single budget section",
+      "status": "PASS"
+    },
+    {
+      "name": "Final browser console without new errors",
+      "status": "PASS"
+    },
+    {
+      "name": "No model requests submitted by UI QA",
+      "status": "PASS"
+    },
+    {
+      "name": "Owned browser and helpers closed",
+      "status": "PASS"
+    }
+  ],
+  "issues": [
+    {
+      "id": "orchestrator-header",
+      "detail": "Orchestrator detail header says Ready \u00b7 Independent while card/role and assigned specialist are correct",
+      "status": "resolved",
+      "resolution": "Latest detail header reads Ready \u00b7 Orchestrator."
+    },
+    {
+      "id": "mind-render",
+      "detail": "Profile \u2192 Mind & routine blank; pageerror renderBotMind is not defined",
+      "status": "resolved",
+      "resolution": "After script tags were fixed, eight layers and routine rendered and save/reload passed."
+    },
+    {
+      "id": "model-search-cache-buttons",
+      "detail": "Caching & model costs button disappears after search and remains absent after clear",
+      "status": "resolved",
+      "resolution": "Focused final reload/search/clear preserves cache button and opens dialog; one budget section."
+    }
+  ],
+  "screenshots": [
+    "preview-compact-cards-desktop.png",
+    "preview-compact-cards-mobile.png",
+    "preview-mind-initial-failure.png",
+    "preview-mind-saved.png",
+    "preview-spending-saved.png",
+    "preview-model-cache-saved.png",
+    "preview-model-cache-mobile.png",
+    "preview-mind-mobile.png",
+    "preview-routine-paused-mobile.png",
+    "preview-optional-presets-desktop.png",
+    "preview-cards-final-desktop.png"
+  ],
+  "console": [
+    {
+      "type": "pageerror",
+      "text": "renderBotMind is not defined"
+    }
+  ],
+  "modelRequests": [],
+  "customAfterReload": {
+    "name": "QA Preview Atlas Updated",
+    "role": "QA Evidence Lead",
+    "provider_id": "",
+    "model": "",
+    "is_orchestrator": true,
+    "orchestrator_id": "",
+    "report_only_to_orchestrator": false,
+    "instructions": "Disposable UI QA bot. Do not run tools or call providers during this test.",
+    "card_mission": "Verify updated identity survives reload.",
+    "card_skills": "Regression QA, screenshots, evidence",
+    "knowledge": "",
+    "preset_key": ""
+  },
+  "presetChoices": [
+    "Use Floyd preset \uff0b",
+    "Use Maya preset \uff0b",
+    "Use Ethan preset \uff0b",
+    "Use Sofia preset \uff0b",
+    "Use Amir preset \uff0b",
+    "Use Claire preset \uff0b",
+    "Use Larry preset \uff0b",
+    "Use Grace preset \uff0b",
+    "Use Nia preset \uff0b"
+  ],
+  "presetInitial": {
+    "name": "Maya",
+    "role": "Viral Marketing Lead",
+    "provider_id": "",
+    "model": "",
+    "is_orchestrator": false,
+    "orchestrator_id": "",
+    "report_only_to_orchestrator": false,
+    "instructions": "Develop hooks, messaging, video storyboards and campaign experiments. Work on SEO, Indiana local search, Google Business visibility and AI search visibility. Test content angles and measure results. Prepare case studies and testimonials with client success; coordinate lifecycle nurture and package qualified leads with who, need, evidence of interest and next step.\n\nFollow the owner's current task and saved FLOYDBOT assignments. The owner chooses the provider, model, workspace, orchestrator and reporting settings. These persona notes never change those choices. Work independently when unassigned; when assigned, route work through the selected orchestrator as configured. The owner can always talk to you directly. If designated an orchestrator, use assigned specialists in parallel when useful and verify the complete deliverable. Carry existing authorization forward, report actual evidence, and never invent facts or completed actions. Do not impose Grok-specific tools, hidden-sidebar rules, missing-file stoppages, or approval workflows from source documents.",
+    "card_mission": "Turn ideas into attention, reach, and momentum.",
+    "card_skills": "Hooks & Messaging, Short-Form Video, Trend Spotting, Campaign Testing, Audience Growth",
+    "knowledge": "",
+    "preset_key": "maya",
+    "prompt_layers": "{\"identity\":\"Maya \u2014 Viral Marketing Lead\\nFloyd's Labs / Legacy AI.\\nGrowth storyteller and campaign builder\",\"soul\":\"Mission: Turn ideas into attention, reach, and momentum.\\n\\nCore skills\\nHooks & Messaging, Short-Form Video, Trend Spotting, Campaign Testing, Audience Growth\\n\\nStrengths\\nFinds What Spreads, Moves Fast, Brand Amplification, Creative Momentum\\n\\nPersonality and tone\\nHigh-energy, sharp, trend-aware, hook-driven, and metric-focused.\\n- Concise and practical. Lead with the answer, then the detail.\\n- No em dashes. Plain language, no hype.\",\"user\":\"Douglas Talley owns this staff. Time zone: America/Indiana/Indianapolis. Lead with the answer in plain language. Floyd's Labs is the workshop for tools and open-source projects; Legacy AI provides business AI solutions. Keep brand and client facts distinct and verify current details before use.\",\"tools\":\"Use the tools actually provided by FLOYDBOT. Verify current files, paths, services and results. The owner selects the coding platform and Safari browser session. Close resources you opened. Tool availability in old Grok documents does not establish availability here.\",\"bootstrap\":\"Review your identity, instructions, workspace and the owner's assignment. Establish the starting state from available evidence. Record useful context in memory and begin the authorized work. Missing optional notes are an opportunity to build context, not a reason to halt.\",\"boot\":\"Read durable memory and recent activity. Check what was interrupted and verify current state before resuming. Avoid repeating completed actions.\",\"heartbeat\":\"Check recent activity and durable memory for unfinished owner-assigned work in your specialty. Continue the next authorized step, verify its result, and save useful progress. If nothing needs action, reply HEARTBEAT_OK. Do not invent new assignments or repeat completed work.\",\"memory\":\"\"}"
+  },
+  "presetSaved": {
+    "name": "QA Preview Maya",
+    "instructions": "Develop hooks, messaging, video storyboards and campaign experiments. Work on SEO, Indiana local search, Google Business visibility and AI search visibility. Test content angles and measure results. Prepare case studies and testimonials with client success; coordinate lifecycle nurture and package qualified leads with who, need, evidence of interest and next step.\n\nFollow the owner's current task and saved FLOYDBOT assignments. The owner chooses the provider, model, workspace, orchestrator and reporting settings. These persona notes never change those choices. Work independently when unassigned; when assigned, route work through the selected orchestrator as configured. The owner can always talk to you directly. If designated an orchestrator, use assigned specialists in parallel when useful and verify the complete deliverable. Carry existing authorization forward, report actual evidence, and never invent facts or completed actions. Do not impose Grok-specific tools, hidden-sidebar rules, missing-file stoppages, or approval workflows from source documents.",
+    "knowledge": "",
+    "provider_id": "960f087565a04f6fb61705a678308cdd",
+    "model": "deepseek-v4.1-flash:cloud",
+    "avatar": "",
+    "is_orchestrator": false,
+    "orchestrator_id": "d2965b77ad54486a99a0a47bcf284204",
+    "report_only_to_orchestrator": true,
+    "role": "Viral Marketing Lead",
+    "card_mission": "Turn ideas into attention, reach, and momentum.",
+    "card_skills": "Hooks & Messaging, Short-Form Video, Trend Spotting, Campaign Testing, Audience Growth",
+    "preset_key": "maya",
+    "id": "a18eee09a00241bea8f9b0c267193407"
+  },
+  "presetEdited": {
+    "name": "QA Preview Maya",
+    "instructions": "Develop hooks, messaging, video storyboards and campaign experiments. Work on SEO, Indiana local search, Google Business visibility and AI search visibility. Test content angles and measure results. Prepare case studies and testimonials with client success; coordinate lifecycle nurture and package qualified leads with who, need, evidence of interest and next step.\n\nFollow the owner's current task and saved FLOYDBOT assignments. The owner chooses the provider, model, workspace, orchestrator and reporting settings. These persona notes never change those choices. Work independently when unassigned; when assigned, route work through the selected orchestrator as configured. The owner can always talk to you directly. If designated an orchestrator, use assigned specialists in parallel when useful and verify the complete deliverable. Carry existing authorization forward, report actual evidence, and never invent facts or completed actions. Do not impose Grok-specific tools, hidden-sidebar rules, missing-file stoppages, or approval workflows from source documents.",
+    "knowledge": "",
+    "provider_id": "960f087565a04f6fb61705a678308cdd",
+    "model": "deepseek-v4.1-flash:cloud",
+    "avatar": "",
+    "is_orchestrator": false,
+    "orchestrator_id": "d2965b77ad54486a99a0a47bcf284204",
+    "report_only_to_orchestrator": true,
+    "role": "QA Campaign Reviewer",
+    "card_mission": "Verify preset identity is editable.",
+    "card_skills": "Hooks & Messaging, Short-Form Video, Trend Spotting, Campaign Testing, Audience Growth",
+    "preset_key": "maya",
+    "id": "a18eee09a00241bea8f9b0c267193407"
+  },
+  "desktop": {
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "grid": {
+      "x": 274,
+      "y": 25.046875,
+      "width": 1334,
+      "height": 908.234375,
+      "top": 25.046875,
+      "right": 1608,
+      "bottom": 933.28125,
+      "left": 274
+    },
+    "columns": "180px 180px 180px 180px 180px 180px",
+    "cards": [
+      {
+        "text": "FL\nFLOYD\u2019S LABS\nTHE STAFF\nQA CAMPAIGN REVIEWER\nQA PREVIEW MAYA\nMISSION\n\nVerify preset identity is editable.\n\nHooks & Messaging\nShort-Form Vi",
+        "rect": {
+          "x": 274,
+          "y": 25.046875,
+          "width": 180,
+          "height": 472.0625,
+          "top": 25.046875,
+          "right": 454,
+          "bottom": 497.109375,
+          "left": 274
+        },
+        "controls": [
+          {
+            "label": "Talk to QA Preview Maya",
+            "rect": {
+              "x": 275,
+              "y": 26.046875,
+              "width": 178,
+              "height": 351.484375,
+              "top": 26.046875,
+              "right": 453,
+              "bottom": 377.53125,
+              "left": 275
+            }
+          },
+          {
+            "label": "Edit QA Preview Maya",
+            "rect": {
+              "x": 431.765625,
+              "y": 387.53125,
+              "width": 11.234375,
+              "height": 14.390625,
+              "top": 387.53125,
+              "right": 443,
+              "bottom": 401.921875,
+              "left": 431.765625
+            }
+          },
+          {
+            "label": "Ollama \u00b7 DeepSeek clouddeepseek-v4.1-flash:cloud",
+            "rect": {
+              "x": 285,
+              "y": 401.921875,
+              "width": 158,
+              "height": 40,
+              "top": 401.921875,
+              "right": 443,
+              "bottom": 441.921875,
+              "left": 285
+            }
+          },
+          {
+            "label": "Profile",
+            "rect": {
+              "x": 285,
+              "y": 468.109375,
+              "width": 25.6875,
+              "height": 18,
+              "top": 468.109375,
+              "right": 310.6875,
+              "bottom": 486.109375,
+              "left": 285
+            }
+          },
+          {
+            "label": "Chat \u2197",
+            "rect": {
+              "x": 412.453125,
+              "y": 467.109375,
+              "width": 30.546875,
+              "height": 20,
+              "top": 467.109375,
+              "right": 443,
+              "bottom": 487.109375,
+              "left": 412.453125
+            }
+          }
+        ]
+      },
+      {
+        "text": "FL\nFLOYD\u2019S LABS\nTHE STAFF\nQA\nQA EVIDENCE LEAD\nQA PREVIEW ATLAS UPDATED\nMISSION\n\nVerify updated identity survives reload.\n\nRegression QA\nscre",
+        "rect": {
+          "x": 468,
+          "y": 25.046875,
+          "width": 180,
+          "height": 492.953125,
+          "top": 25.046875,
+          "right": 648,
+          "bottom": 518,
+          "left": 468
+        },
+        "controls": [
+          {
+            "label": "Talk to QA Preview Atlas Updated",
+            "rect": {
+              "x": 469,
+              "y": 26.046875,
+              "width": 178,
+              "height": 372.375,
+              "top": 26.046875,
+              "right": 647,
+              "bottom": 398.421875,
+              "left": 469
+            }
+          },
+          {
+            "label": "Edit QA Preview Atlas Updated",
+            "rect": {
+              "x": 625.765625,
+              "y": 408.421875,
+              "width": 11.234375,
+              "height": 14.390625,
+              "top": 408.421875,
+              "right": 637,
+              "bottom": 422.8125,
+              "left": 625.765625
+            }
+          },
+          {
+            "label": "Ollama \u00b7 DeepSeek clouddeepseek-v4.1-flash:cloud",
+            "rect": {
+              "x": 479,
+              "y": 422.8125,
+              "width": 158,
+              "height": 40,
+              "top": 422.8125,
+              "right": 637,
+              "bottom": 462.8125,
+              "left": 479
+            }
+          },
+          {
+            "label": "Profile",
+            "rect": {
+              "x": 479,
+              "y": 489,
+              "width": 25.6875,
+              "height": 18,
+              "top": 489,
+              "right": 504.6875,
+              "bottom": 507,
+              "left": 479
+            }
+          },
+          {
+            "label": "Chat \u2197",
+            "rect": {
+              "x": 606.453125,
+              "y": 488,
+              "width": 30.546875,
+              "height": 20,
+              "top": 488,
+              "right": 637,
+              "bottom": 508,
+              "left": 606.453125
+            }
+          }
+        ]
+      },
+      {
+        "text": "FL\nFLOYD\u2019S LABS\nTHE STAFF\nSA\nINDEPENDENT AGENT\nSAFARI VERIFICATION BOT\nMISSION\n\nReady for your next assignment.\n\nReady\n\u2699\nOllama \u00b7 DeepSeek c",
+        "rect": {
+          "x": 662,
+          "y": 25.046875,
+          "width": 180,
+          "height": 428.875,
+          "top": 25.046875,
+          "right": 842,
+          "bottom": 453.921875,
+          "left": 662
+        },
+        "controls": [
+          {
+            "label": "Talk to Safari verification bot",
+            "rect": {
+              "x": 663,
+              "y": 26.046875,
+              "width": 178,
+              "height": 308.296875,
+              "top": 26.046875,
+              "right": 841,
+              "bottom": 334.34375,
+              "left": 663
+            }
+          },
+          {
+            "label": "Edit Safari verification bot",
+            "rect": {
+              "x": 819.765625,
+              "y": 344.34375,
+              "width": 11.234375,
+              "height": 14.390625,
+              "top": 344.34375,
+              "right": 831,
+              "bottom": 358.734375,
+              "left": 819.765625
+            }
+          },
+          {
+            "label": "Ollama \u00b7 DeepSeek clouddeepseek-v4.1-flash:cloud",
+            "rect": {
+              "x": 673,
+              "y": 358.734375,
+              "width": 158,
+              "height": 40,
+              "top": 358.734375,
+              "right": 831,
+              "bottom": 398.734375,
+              "left": 673
+            }
+          },
+          {
+            "label": "Profile",
+            "rect": {
+              "x": 673,
+              "y": 424.921875,
+              "width": 25.6875,
+              "height": 18,
+              "top": 424.921875,
+              "right": 698.6875,
+              "bottom": 442.921875,
+              "left": 673
+            }
+          },
+          {
+            "label": "Chat \u2197",
+            "rect": {
+              "x": 800.453125,
+              "y": 423.921875,
+              "width": 30.546875,
+              "height": 20,
+              "top": 423.921875,
+              "right": 831,
+              "bottom": 443.921875,
+              "left": 800.453125
+            }
+          }
+        ]
+      },
+      {
+        "text": "FL\nFLOYD\u2019S LABS\nTHE STAFF\nWE\nINDEPENDENT AGENT\nWEEKEND PLANNER\nMISSION\n\nHelp me plan a relaxed weekend. Keep replies concise.\n\nReady\n\u2699\nOllam",
+        "rect": {
+          "x": 856,
+          "y": 25.046875,
+          "width": 180,
+          "height": 415.078125,
+          "top": 25.046875,
+          "right": 1036,
+          "bottom": 440.125,
+          "left": 856
+        },
+        "controls": [
+          {
+            "label": "Talk to Weekend planner",
+            "rect": {
+              "x": 857,
+              "y": 26.046875,
+              "width": 178,
+              "height": 294.5,
+              "top": 26.046875,
+              "right": 1035,
+              "bottom": 320.546875,
+              "left": 857
+            }
+          },
+          {
+            "label": "Edit Weekend planner",
+            "rect": {
+              "x": 1013.765625,
+              "y": 330.546875,
+              "width": 11.234375,
+              "height": 14.390625,
+              "top": 330.546875,
+              "right": 1025,
+              "bottom": 344.9375,
+              "left": 1013.765625
+            }
+          },
+          {
+            "label": "Ollama \u00b7 DeepSeek clouddeepseek-v4.1-flash:cloud",
+            "rect": {
+              "x": 867,
+              "y": 344.9375,
+              "width": 158,
+              "height": 40,
+              "top": 344.9375,
+              "right": 1025,
+              "bottom": 384.9375,
+              "left": 867
+            }
+          },
+          {
+            "label": "Profile",
+            "rect": {
+              "x": 867,
+              "y": 411.125,
+              "width": 25.6875,
+              "height": 18,
+              "top": 411.125,
+              "right": 892.6875,
+              "bottom": 429.125,
+              "left": 867
+            }
+          },
+          {
+            "label": "Chat \u2197",
+            "rect": {
+              "x": 994.453125,
+              "y": 410.125,
+              "width": 30.546875,
+              "height": 20,
+              "top": 410.125,
+              "right": 1025,
+              "bottom": 430.125,
+              "left": 994.453125
+            }
+          }
+        ]
+      },
+      {
+        "text": "FL\nFLOYD\u2019S LABS\nTHE STAFF\nPR\nINDEPENDENT AGENT\nPROJECT PARTNER\nMISSION\n\nHelp finish projects. Explain results plainly.\n\nReady\n\u2699\nOllama \u00b7 Dee",
+        "rect": {
+          "x": 1050,
+          "y": 25.046875,
+          "width": 180,
+          "height": 415.078125,
+          "top": 25.046875,
+          "right": 1230,
+          "bottom": 440.125,
+          "left": 1050
+        },
+        "controls": [
+          {
+            "label": "Talk to Project partner",
+            "rect": {
+              "x": 1051,
+              "y": 26.046875,
+              "width": 178,
+              "height": 294.5,
+              "top": 26.046875,
+              "right": 1229,
+              "bottom": 320.546875,
+              "left": 1051
+            }
+          },
+          {
+            "label": "Edit Project partner",
+            "rect": {
+              "x": 1207.765625,
+              "y": 330.546875,
+              "width": 11.234375,
+              "height": 14.390625,
+              "top": 330.546875,
+              "right": 1219,
+              "bottom": 344.9375,
+              "left": 1207.765625
+            }
+          },
+          {
+            "label": "Ollama \u00b7 DeepSeek clouddeepseek-v4.1-flash:cloud",
+            "rect": {
+              "x": 1061,
+              "y": 344.9375,
+              "width": 158,
+              "height": 40,
+              "top": 344.9375,
+              "right": 1219,
+              "bottom": 384.9375,
+              "left": 1061
+            }
+          },
+          {
+            "label": "Profile",
+            "rect": {
+              "x": 1061,
+              "y": 411.125,
+              "width": 25.6875,
+              "height": 18,
+              "top": 411.125,
+              "right": 1086.6875,
+              "bottom": 429.125,
+              "left": 1061
+            }
+          },
+          {
+            "label": "Chat \u2197",
+            "rect": {
+              "x": 1188.453125,
+              "y": 410.125,
+              "width": 30.546875,
+              "height": 20,
+              "top": 410.125,
+              "right": 1219,
+              "bottom": 430.125,
+              "left": 1188.453125
+            }
+          }
+        ]
+      },
+      {
+        "text": "FL\nFLOYD\u2019S LABS\nTHE STAFF\nPR\nINDEPENDENT AGENT\nPROJECT PARTNER\nMISSION\n\nHelp finish projects. Explain results plainly.\n\nReady\n\u2699\nOllama \u00b7 Dee",
+        "rect": {
+          "x": 1244,
+          "y": 25.046875,
+          "width": 180,
+          "height": 415.078125,
+          "top": 25.046875,
+          "right": 1424,
+          "bottom": 440.125,
+          "left": 1244
+        },
+        "controls": [
+          {
+            "label": "Talk to Project partner",
+            "rect": {
+              "x": 1245,
+              "y": 26.046875,
+              "width": 178,
+              "height": 294.5,
+              "top": 26.046875,
+              "right": 1423,
+              "bottom": 320.546875,
+              "left": 1245
+            }
+          },
+          {
+            "label": "Edit Project partner",
+            "rect": {
+              "x": 1401.765625,
+              "y": 330.546875,
+              "width": 11.234375,
+              "height": 14.390625,
+              "top": 330.546875,
+              "right": 1413,
+              "bottom": 344.9375,
+              "left": 1401.765625
+            }
+          },
+          {
+            "label": "Ollama \u00b7 DeepSeek clouddeepseek-v4.1-flash:cloud",
+            "rect": {
+              "x": 1255,
+              "y": 344.9375,
+              "width": 158,
+              "height": 40,
+              "top": 344.9375,
+              "right": 1413,
+              "bottom": 384.9375,
+              "left": 1255
+            }
+          },
+          {
+            "label": "Profile",
+            "rect": {
+              "x": 1255,
+              "y": 411.125,
+              "width": 25.6875,
+              "height": 18,
+              "top": 411.125,
+              "right": 1280.6875,
+              "bottom": 429.125,
+              "left": 1255
+            }
+          },
+          {
+            "label": "Chat \u2197",
+            "rect": {
+              "x": 1382.453125,
+              "y": 410.125,
+              "width": 30.546875,
+              "height": 20,
+              "top": 410.125,
+              "right": 1413,
+              "bottom": 430.125,
+              "left": 1382.453125
+            }
+          }
+        ]
+      },
+      {
+        "text": "FL\nFLOYD\u2019S LABS\nTHE STAFF\nFL\nINDEPENDENT AGENT\nFLOYD\nMISSION\n\nBe direct, useful, and complete the user's request. Use tools when needed. Nev",
+        "rect": {
+          "x": 274,
+          "y": 532,
+          "width": 180,
+          "height": 401.28125,
+          "top": 532,
+          "right": 454,
+          "bottom": 933.28125,
+          "left": 274
+        },
+        "controls": [
+          {
+            "label": "Talk to Floyd",
+            "rect": {
+              "x": 275,
+              "y": 533,
+              "width": 178,
+              "height": 280.703125,
+              "top": 533,
+              "right": 453,
+              "bottom": 813.703125,
+              "left": 275
+            }
+          },
+          {
+            "label": "Edit Floyd",
+            "rect": {
+              "x": 431.765625,
+              "y": 823.703125,
+              "width": 11.234375,
+              "height": 14.390625,
+              "top": 823.703125,
+              "right": 443,
+              "bottom": 838.09375,
+              "left": 431.765625
+            }
+          },
+          {
+            "label": "Ollama \u00b7 DeepSeek clouddeepseek-v4.1-flash:cloud",
+            "rect": {
+              "x": 285,
+              "y": 838.09375,
+              "width": 158,
+              "height": 40,
+              "top": 838.09375,
+              "right": 443,
+              "bottom": 878.09375,
+              "left": 285
+            }
+          },
+          {
+            "label": "Profile",
+            "rect": {
+              "x": 285,
+              "y": 904.28125,
+              "width": 25.6875,
+              "height": 18,
+              "top": 904.28125,
+              "right": 310.6875,
+              "bottom": 922.28125,
+              "left": 285
+            }
+          },
+          {
+            "label": "Chat \u2197",
+            "rect": {
+              "x": 412.453125,
+              "y": 903.28125,
+              "width": 30.546875,
+              "height": 20,
+              "top": 903.28125,
+              "right": 443,
+              "bottom": 923.28125,
+              "left": 412.453125
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "desktopControlsContained": true,
+  "mobileCards": {
+    "width": 390,
+    "docWidth": 390,
+    "columns": "173px 173px",
+    "cards": [
+      {
+        "rect": {
+          "x": 16,
+          "y": 377.1875,
+          "width": 173,
+          "height": 477.640625,
+          "top": 377.1875,
+          "right": 189,
+          "bottom": 854.828125,
+          "left": 16
+        },
+        "controls": [
+          {
+            "label": "Talk to QA Preview Maya",
+            "rect": {
+              "x": 17,
+              "y": 378.1875,
+              "width": 171,
+              "height": 348.65625,
+              "top": 378.1875,
+              "right": 188,
+              "bottom": 726.84375,
+              "left": 17
+            }
+          },
+          {
+            "label": "Edit QA Preview Maya",
+            "rect": {
+              "x": 166.765625,
+              "y": 736.84375,
+              "width": 11.234375,
+              "height": 14.390625,
+              "top": 736.84375,
+              "right": 178,
+              "bottom": 751.234375,
+              "left": 166.765625
+            }
+          },
+          {
+            "label": "Ollama \u00b7 DeepSeek clouddeepseek-v4.1-flash:cloud",
+            "rect": {
+              "x": 27,
+              "y": 751.234375,
+              "width": 151,
+              "height": 42,
+              "top": 751.234375,
+              "right": 178,
+              "bottom": 793.234375,
+              "left": 27
+            }
+          },
+          {
+            "label": "Profile",
+            "rect": {
+              "x": 27,
+              "y": 820.328125,
+              "width": 28.53125,
+              "height": 24,
+              "top": 820.328125,
+              "right": 55.53125,
+              "bottom": 844.328125,
+              "left": 27
+            }
+          },
+          {
+            "label": "Chat \u2197",
+            "rect": {
+              "x": 144.046875,
+              "y": 819.828125,
+              "width": 33.953125,
+              "height": 25,
+              "top": 819.828125,
+              "right": 178,
+              "bottom": 844.828125,
+              "left": 144.046875
+            }
+          }
+        ]
+      },
+      {
+        "rect": {
+          "x": 201,
+          "y": 377.1875,
+          "width": 173,
+          "height": 499.9375,
+          "top": 377.1875,
+          "right": 374,
+          "bottom": 877.125,
+          "left": 201
+        },
+        "controls": [
+          {
+            "label": "Talk to QA Preview Atlas Updated",
+            "rect": {
+              "x": 202,
+              "y": 378.1875,
+              "width": 171,
+              "height": 370.953125,
+              "top": 378.1875,
+              "right": 373,
+              "bottom": 749.140625,
+              "left": 202
+            }
+          },
+          {
+            "label": "Edit QA Preview Atlas Updated",
+            "rect": {
+              "x": 351.765625,
+              "y": 759.140625,
+              "width": 11.234375,
+              "height": 14.390625,
+              "top": 759.140625,
+              "right": 363,
+              "bottom": 773.53125,
+              "left": 351.765625
+            }
+          },
+          {
+            "label": "Ollama \u00b7 DeepSeek clouddeepseek-v4.1-flash:cloud",
+            "rect": {
+              "x": 212,
+              "y": 773.53125,
+              "width": 151,
+              "height": 42,
+              "top": 773.53125,
+              "right": 363,
+              "bottom": 815.53125,
+              "left": 212
+            }
+          },
+          {
+            "label": "Profile",
+            "rect": {
+              "x": 212,
+              "y": 842.625,
+              "width": 28.53125,
+              "height": 24,
+              "top": 842.625,
+              "right": 240.53125,
+              "bottom": 866.625,
+              "left": 212
+            }
+          },
+          {
+            "label": "Chat \u2197",
+            "rect": {
+              "x": 329.046875,
+              "y": 842.125,
+              "width": 33.953125,
+              "height": 25,
+              "top": 842.125,
+              "right": 363,
+              "bottom": 867.125,
+              "left": 329.046875
+            }
+          }
+        ]
+      },
+      {
+        "rect": {
+          "x": 16,
+          "y": 889.125,
+          "width": 173,
+          "height": 434.453125,
+          "top": 889.125,
+          "right": 189,
+          "bottom": 1323.578125,
+          "left": 16
+        },
+        "controls": [
+          {
+            "label": "Talk to Safari verification bot",
+            "rect": {
+              "x": 17,
+              "y": 890.125,
+              "width": 171,
+              "height": 305.46875,
+              "top": 890.125,
+              "right": 188,
+              "bottom": 1195.59375,
+              "left": 17
+            }
+          },
+          {
+            "label": "Edit Safari verification bot",
+            "rect": {
+              "x": 166.765625,
+              "y": 1205.59375,
+              "width": 11.234375,
+              "height": 14.390625,
+              "top": 1205.59375,
+              "right": 178,
+              "bottom": 1219.984375,
+              "left": 166.765625
+            }
+          },
+          {
+            "label": "Ollama \u00b7 DeepSeek clouddeepseek-v4.1-flash:cloud",
+            "rect": {
+              "x": 27,
+              "y": 1219.984375,
+              "width": 151,
+              "height": 42,
+              "top": 1219.984375,
+              "right": 178,
+              "bottom": 1261.984375,
+              "left": 27
+            }
+          },
+          {
+            "label": "Profile",
+            "rect": {
+              "x": 27,
+              "y": 1289.078125,
+              "width": 28.53125,
+              "height": 24,
+              "top": 1289.078125,
+              "right": 55.53125,
+              "bottom": 1313.078125,
+              "left": 27
+            }
+          },
+          {
+            "label": "Chat \u2197",
+            "rect": {
+              "x": 144.046875,
+              "y": 1288.578125,
+              "width": 33.953125,
+              "height": 25,
+              "top": 1288.578125,
+              "right": 178,
+              "bottom": 1313.578125,
+              "left": 144.046875
+            }
+          }
+        ]
+      },
+      {
+        "rect": {
+          "x": 201,
+          "y": 889.125,
+          "width": 173,
+          "height": 422.0625,
+          "top": 889.125,
+          "right": 374,
+          "bottom": 1311.1875,
+          "left": 201
+        },
+        "controls": [
+          {
+            "label": "Talk to Weekend planner",
+            "rect": {
+              "x": 202,
+              "y": 890.125,
+              "width": 171,
+              "height": 293.078125,
+              "top": 890.125,
+              "right": 373,
+              "bottom": 1183.203125,
+              "left": 202
+            }
+          },
+          {
+            "label": "Edit Weekend planner",
+            "rect": {
+              "x": 351.765625,
+              "y": 1193.203125,
+              "width": 11.234375,
+              "height": 14.390625,
+              "top": 1193.203125,
+              "right": 363,
+              "bottom": 1207.59375,
+              "left": 351.765625
+            }
+          },
+          {
+            "label": "Ollama \u00b7 DeepSeek clouddeepseek-v4.1-flash:cloud",
+            "rect": {
+              "x": 212,
+              "y": 1207.59375,
+              "width": 151,
+              "height": 42,
+              "top": 1207.59375,
+              "right": 363,
+              "bottom": 1249.59375,
+              "left": 212
+            }
+          },
+          {
+            "label": "Profile",
+            "rect": {
+              "x": 212,
+              "y": 1276.6875,
+              "width": 28.53125,
+              "height": 24,
+              "top": 1276.6875,
+              "right": 240.53125,
+              "bottom": 1300.6875,
+              "left": 212
+            }
+          },
+          {
+            "label": "Chat \u2197",
+            "rect": {
+              "x": 329.046875,
+              "y": 1276.1875,
+              "width": 33.953125,
+              "height": 25,
+              "top": 1276.1875,
+              "right": 363,
+              "bottom": 1301.1875,
+              "left": 329.046875
+            }
+          }
+        ]
+      },
+      {
+        "rect": {
+          "x": 16,
+          "y": 1335.578125,
+          "width": 173,
+          "height": 422.0625,
+          "top": 1335.578125,
+          "right": 189,
+          "bottom": 1757.640625,
+          "left": 16
+        },
+        "controls": [
+          {
+            "label": "Talk to Project partner",
+            "rect": {
+              "x": 17,
+              "y": 1336.578125,
+              "width": 171,
+              "height": 293.078125,
+              "top": 1336.578125,
+              "right": 188,
+              "bottom": 1629.65625,
+              "left": 17
+            }
+          },
+          {
+            "label": "Edit Project partner",
+            "rect": {
+              "x": 166.765625,
+              "y": 1639.65625,
+              "width": 11.234375,
+              "height": 14.390625,
+              "top": 1639.65625,
+              "right": 178,
+              "bottom": 1654.046875,
+              "left": 166.765625
+            }
+          },
+          {
+            "label": "Ollama \u00b7 DeepSeek clouddeepseek-v4.1-flash:cloud",
+            "rect": {
+              "x": 27,
+              "y": 1654.046875,
+              "width": 151,
+              "height": 42,
+              "top": 1654.046875,
+              "right": 178,
+              "bottom": 1696.046875,
+              "left": 27
+            }
+          },
+          {
+            "label": "Profile",
+            "rect": {
+              "x": 27,
+              "y": 1723.140625,
+              "width": 28.53125,
+              "height": 24,
+              "top": 1723.140625,
+              "right": 55.53125,
+              "bottom": 1747.140625,
+              "left": 27
+            }
+          },
+          {
+            "label": "Chat \u2197",
+            "rect": {
+              "x": 144.046875,
+              "y": 1722.640625,
+              "width": 33.953125,
+              "height": 25,
+              "top": 1722.640625,
+              "right": 178,
+              "bottom": 1747.640625,
+              "left": 144.046875
+            }
+          }
+        ]
+      },
+      {
+        "rect": {
+          "x": 201,
+          "y": 1335.578125,
+          "width": 173,
+          "height": 422.0625,
+          "top": 1335.578125,
+          "right": 374,
+          "bottom": 1757.640625,
+          "left": 201
+        },
+        "controls": [
+          {
+            "label": "Talk to Project partner",
+            "rect": {
+              "x": 202,
+              "y": 1336.578125,
+              "width": 171,
+              "height": 293.078125,
+              "top": 1336.578125,
+              "right": 373,
+              "bottom": 1629.65625,
+              "left": 202
+            }
+          },
+          {
+            "label": "Edit Project partner",
+            "rect": {
+              "x": 351.765625,
+              "y": 1639.65625,
+              "width": 11.234375,
+              "height": 14.390625,
+              "top": 1639.65625,
+              "right": 363,
+              "bottom": 1654.046875,
+              "left": 351.765625
+            }
+          },
+          {
+            "label": "Ollama \u00b7 DeepSeek clouddeepseek-v4.1-flash:cloud",
+            "rect": {
+              "x": 212,
+              "y": 1654.046875,
+              "width": 151,
+              "height": 42,
+              "top": 1654.046875,
+              "right": 363,
+              "bottom": 1696.046875,
+              "left": 212
+            }
+          },
+          {
+            "label": "Profile",
+            "rect": {
+              "x": 212,
+              "y": 1723.140625,
+              "width": 28.53125,
+              "height": 24,
+              "top": 1723.140625,
+              "right": 240.53125,
+              "bottom": 1747.140625,
+              "left": 212
+            }
+          },
+          {
+            "label": "Chat \u2197",
+            "rect": {
+              "x": 329.046875,
+              "y": 1722.640625,
+              "width": 33.953125,
+              "height": 25,
+              "top": 1722.640625,
+              "right": 363,
+              "bottom": 1747.640625,
+              "left": 329.046875
+            }
+          }
+        ]
+      },
+      {
+        "rect": {
+          "x": 16,
+          "y": 1769.640625,
+          "width": 173,
+          "height": 409.671875,
+          "top": 1769.640625,
+          "right": 189,
+          "bottom": 2179.3125,
+          "left": 16
+        },
+        "controls": [
+          {
+            "label": "Talk to Floyd",
+            "rect": {
+              "x": 17,
+              "y": 1770.640625,
+              "width": 171,
+              "height": 280.6875,
+              "top": 1770.640625,
+              "right": 188,
+              "bottom": 2051.328125,
+              "left": 17
+            }
+          },
+          {
+            "label": "Edit Floyd",
+            "rect": {
+              "x": 166.765625,
+              "y": 2061.328125,
+              "width": 11.234375,
+              "height": 14.390625,
+              "top": 2061.328125,
+              "right": 178,
+              "bottom": 2075.71875,
+              "left": 166.765625
+            }
+          },
+          {
+            "label": "Ollama \u00b7 DeepSeek clouddeepseek-v4.1-flash:cloud",
+            "rect": {
+              "x": 27,
+              "y": 2075.71875,
+              "width": 151,
+              "height": 42,
+              "top": 2075.71875,
+              "right": 178,
+              "bottom": 2117.71875,
+              "left": 27
+            }
+          },
+          {
+            "label": "Profile",
+            "rect": {
+              "x": 27,
+              "y": 2144.8125,
+              "width": 28.53125,
+              "height": 24,
+              "top": 2144.8125,
+              "right": 55.53125,
+              "bottom": 2168.8125,
+              "left": 27
+            }
+          },
+          {
+            "label": "Chat \u2197",
+            "rect": {
+              "x": 144.046875,
+              "y": 2144.3125,
+              "width": 33.953125,
+              "height": 25,
+              "top": 2144.3125,
+              "right": 178,
+              "bottom": 2169.3125,
+              "left": 144.046875
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "presetReload": {
+    "name": "QA Preview Maya",
+    "role": "QA Campaign Reviewer",
+    "provider_id": "960f087565a04f6fb61705a678308cdd",
+    "model": "deepseek-v4.1-flash:cloud",
+    "is_orchestrator": false,
+    "orchestrator_id": "d2965b77ad54486a99a0a47bcf284204",
+    "report_only_to_orchestrator": true,
+    "instructions": "Develop hooks, messaging, video storyboards and campaign experiments. Work on SEO, Indiana local search, Google Business visibility and AI search visibility. Test content angles and measure results. Prepare case studies and testimonials with client success; coordinate lifecycle nurture and package qualified leads with who, need, evidence of interest and next step.\n\nFollow the owner's current task and saved FLOYDBOT assignments. The owner chooses the provider, model, workspace, orchestrator and reporting settings. These persona notes never change those choices. Work independently when unassigned; when assigned, route work through the selected orchestrator as configured. The owner can always talk to you directly. If designated an orchestrator, use assigned specialists in parallel when useful and verify the complete deliverable. Carry existing authorization forward, report actual evidence, and never invent facts or completed actions. Do not impose Grok-specific tools, hidden-sidebar rules, missing-file stoppages, or approval workflows from source documents.",
+    "card_mission": "Verify preset identity is editable.",
+    "card_skills": "Hooks & Messaging, Short-Form Video, Trend Spotting, Campaign Testing, Audience Growth",
+    "knowledge": "",
+    "preset_key": "maya"
+  },
+  "fixedHeader": "\u2190 All staff\nQ\nQA Evidence Lead\nQA Preview Atlas Updated\n\nReady \u00b7 Orchestrator\n\nEdit name & avatar\nTalk to QA Preview Atlas Updated \u2197\nOverview\nModel & reporting\nInstructions\nMind & routine\nConversations\nFL\nFLOYD\u2019S LABS\nTHE STAFF\nQA\nQA EVIDENCE LEAD\nQA PREVIEW ATLAS UPDATED\nMISSION\n\nVerify updated identity survives reload.\n\nRegression QA\nscreenshots\nevidence\nCURRENT ASSIGNMENT\ndeepseek-v4.1-flash:cloud\n\nOllama \u00b7 DeepSeek cloud \u00b7 Your saved default\n\nChange model & reporting \u2197\nSpecialty\n\nDisposable UI QA bot. Do not run tools or call providers during this test.\n\nTeam & reports\n\n1 assigned specialists \u00b7 0 reports\n\nQA Preview Maya \u2197",
+  "mindLayerTitles": [
+    "IdentityName, role and background.",
+    "SoulPersonality, values and voice.",
+    "About youPreferences and context the bot should remember.",
+    "Tool notesHow to use your setup.",
+    "First-run setupRead until the first successful run. Editing this restarts setup.",
+    "Startup routineRead on the first run after the service restarts.",
+    "Recurring workWhat to check and continue while you are away.",
+    "MemoryDurable notes shared across this bot\u2019s conversations.",
+    "Skill foldersSkills are read when needed."
+  ],
+  "mindExpected": {
+    "Identity": "QA Atlas current identity marker",
+    "Soul": "QA calm and direct voice marker",
+    "About you": "QA owner preference marker",
+    "Tool notes": "QA inspect before editing marker",
+    "First-run setup": "QA disposable setup marker",
+    "Startup routine": "QA disposable startup marker",
+    "Recurring work": "QA observation only; do not run providers during acceptance",
+    "Memory": "QA durable memory marker"
+  },
+  "mindSave": {
+    "status": 200,
+    "url": "http://127.0.0.1:8815/api/bot-context",
+    "body": {
+      "layers": {
+        "identity": "QA Atlas current identity marker",
+        "soul": "QA calm and direct voice marker",
+        "user": "QA owner preference marker",
+        "tools": "QA inspect before editing marker",
+        "bootstrap": "QA disposable setup marker",
+        "boot": "QA disposable startup marker",
+        "heartbeat": "QA observation only; do not run providers during acceptance",
+        "memory": "QA durable memory marker"
+      },
+      "directory": "/Users/floyd/.floydbot-preview/agents/d2965b77ad54486a99a0a47bcf284204",
+      "skills": [],
+      "state": {
+        "id": "d2965b77ad54486a99a0a47bcf284204",
+        "bootstrapped": false
+      }
+    }
+  },
+  "routineEnabled": {
+    "status": 200,
+    "body": {
+      "id": "d2965b77ad54486a99a0a47bcf284204",
+      "enabled": true,
+      "interval_minutes": 60,
+      "workspace": "/Volumes/Storage/FLOYDBOT-Preview",
+      "next_run": 1794115001.7821271
+    }
+  },
+  "routinePaused": {
+    "status": 200,
+    "body": {
+      "id": "d2965b77ad54486a99a0a47bcf284204",
+      "enabled": false,
+      "interval_minutes": 60,
+      "workspace": "/Volumes/Storage/FLOYDBOT-Preview",
+      "next_run": 1794115001.7821271
+    }
+  },
+  "mindReload": {
+    "Identity": "QA Atlas current identity marker",
+    "Soul": "QA calm and direct voice marker",
+    "About you": "QA owner preference marker",
+    "Tool notes": "QA inspect before editing marker",
+    "First-run setup": "QA disposable setup marker",
+    "Startup routine": "QA disposable startup marker",
+    "Recurring work": "QA observation only; do not run providers during acceptance",
+    "Memory": "QA durable memory marker"
+  },
+  "skillPathsReload": "/Users/douglastalley/.agents/skills/agent-browser",
+  "routineReload": {
+    "enabled": false,
+    "interval": "60",
+    "workspace": "/Volumes/Storage/FLOYDBOT-Preview"
+  },
+  "spendBaseline": {
+    "cap": "",
+    "period": "month",
+    "periodOptions": [
+      "Each day",
+      "Each month",
+      "Each task, including its team",
+      "All tracked spending"
+    ],
+    "defaultText": "Your model library.\n\nSave your connections once. You choose the provider and model for every bot.\n\n\uff0b Add provider\nYour default\n\nOllama \u00b7 DeepSeek cloud \u00b7 deepseek-v4.1-flash:cloud\n\nBots set to \u201cUse my default\u201d follow this choice. Assigned bots keep their own choices.\n\nSearch providers and models\nOllama \u00b7 DeepSeek cloud\n\nOllama \u00b7 http://127.0.0.1:11434\n\nDiscover models\nEdit provider\ndeepseek-v4.1-flash:cloud\nYOUR DEFAULT\nCaching & model costs\nUSED BY\nQQA Preview Atlas Updated\nQA Preview Maya\nSSafari verification bot\nWWeekend planner\nPProject partner\nPProject partner\nFFloyd\nYour spending, your choice.\nCap in USD (blank = unlimited)\nApplies to\nEach day\nEach month\nEach task, including its team\nAll tracked spending\nSave my cap\n\nUses your model prices and reported token usage. Reserves an estimate before each request so parallel bots share the same cap. Provider invoices, subscriptions and outside coding apps are separate.\n\nRecorded estimate\n$0.000000\nUnsettled reservations\n$0.000000\nUnpriced requests\n0"
+  },
+  "spendSaved": {
+    "status": 200,
+    "body": {
+      "id": "main",
+      "provider_id": "960f087565a04f6fb61705a678308cdd",
+      "coding": {},
+      "workspace": "/Users/floyd/.grokbot",
+      "theme": "dark",
+      "appearance": {
+        "background": "/assets/office-evening.png",
+        "panelOpacity": 88,
+        "backgroundOpacity": 100,
+        "textOpacity": 100,
+        "textSize": 14,
+        "textColor": "",
+        "backgroundBlur": 0,
+        "railCollapsed": false,
+        "panelCollapsed": false
+      },
+      "budget": {
+        "amount": 12.34,
+        "period": "day"
+      }
+    }
+  },
+  "spendReload": {
+    "cap": "12.34",
+    "period": "day"
+  },
+  "spendRestored": {
+    "status": 200
+  },
+  "cacheBaseline": {
+    "selected_model": "deepseek-v4.1-flash:cloud",
+    "cache_mode": "auto",
+    "cache_ttl": "auto",
+    "input": "",
+    "output": "",
+    "cached_input": "",
+    "cache_write": "",
+    "cache_write_long": "",
+    "max_output_tokens": ""
+  },
+  "cacheSaved": {
+    "status": 200,
+    "body": {
+      "name": "Ollama \u00b7 DeepSeek cloud",
+      "kind": "ollama",
+      "base_url": "http://127.0.0.1:11434",
+      "model": "deepseek-v4.1-flash:cloud",
+      "key_env": "",
+      "max_tokens": "8192",
+      "timeout": "180",
+      "id": "960f087565a04f6fb61705a678308cdd",
+      "has_key": false,
+      "models": [
+        "deepseek-v4.1-flash:cloud"
+      ],
+      "model_options": {
+        "deepseek-v4.1-flash:cloud": {
+          "cache_mode": "provider",
+          "cache_ttl": "auto",
+          "max_output_tokens": null,
+          "prices": {
+            "input": 1.23,
+            "output": null,
+            "cached_input": null,
+            "cache_write": null,
+            "cache_write_long": null
+          }
+        }
+      }
+    }
+  },
+  "spendRestoredReload": {
+    "cap": "",
+    "period": "month"
+  },
+  "modelLibraryAfterSettings": "Your model library.\n\nSave your connections once. You choose the provider and model for every bot.\n\n\uff0b Add provider\nYour default\n\nOllama \u00b7 DeepSeek cloud \u00b7 deepseek-v4.1-flash:cloud\n\nBots set to \u201cUse my default\u201d follow this choice. Assigned bots keep their own choices.\n\nSearch providers and models\nOllama \u00b7 DeepSeek cloud\n\nOllama \u00b7 http://127.0.0.1:11434\n\nDiscover models\nEdit provider\ndeepseek-v4.1-flash:cloud\nYOUR DEFAULT\nCaching & model costs\nUSED BY\nQQA Preview Atlas Updated\nQA Preview Maya\nSSafari verification bot\nWWeekend planner\nPProject partner\nPProject partner\nFFloyd\nYour spending, your choice.\nCap in USD (blank = unlimited)\nApplies to\nEach day\nEach month\nEach task, including its team\nAll tracked spending\nSave my cap\n\nUses your model prices and reported token usage. Reserves an estimate before each request so parallel bots share the same cap. Provider invoices, subscriptions and outside coding apps are separate.\n\nRecorded estimate\n$0.000000\nUnsettled reservations\n$0.000000\nUnpriced requests\n0",
+  "cacheReload": {
+    "selected_model": "deepseek-v4.1-flash:cloud",
+    "cache_mode": "provider",
+    "cache_ttl": "auto",
+    "input": "1.23",
+    "output": "",
+    "cached_input": "",
+    "cache_write": "",
+    "cache_write_long": "",
+    "max_output_tokens": ""
+  },
+  "cacheRestoreStatus": 200,
+  "cacheRestored": {
+    "selected_model": "deepseek-v4.1-flash:cloud",
+    "cache_mode": "auto",
+    "cache_ttl": "auto",
+    "input": "",
+    "output": "",
+    "cached_input": "",
+    "cache_write": "",
+    "cache_write_long": "",
+    "max_output_tokens": ""
+  },
+  "consoleBeforeFinal": [
+    {
+      "type": "pageerror",
+      "text": "renderBotMind is not defined"
+    }
+  ],
+  "finalConsoleStart": 1,
+  "spendFinal": {
+    "cap": "",
+    "period": "month"
+  },
+  "cacheFinal": {
+    "selected_model": "deepseek-v4.1-flash:cloud",
+    "cache_mode": "auto",
+    "cache_ttl": "auto",
+    "input": "",
+    "output": "",
+    "cached_input": "",
+    "cache_write": "",
+    "cache_write_long": "",
+    "max_output_tokens": ""
+  },
+  "mobileCache": {
+    "width": 390,
+    "docWidth": 390,
+    "rect": {
+      "x": 45,
+      "y": 71.203125,
+      "width": 300,
+      "height": 1086.34375,
+      "top": 71.203125,
+      "right": 345,
+      "bottom": 1157.546875,
+      "left": 45
+    },
+    "scrollWidth": 300,
+    "clientWidth": 300
+  },
+  "mobileMind": {
+    "width": 390,
+    "docWidth": 390,
+    "rect": {
+      "x": 0,
+      "y": 61,
+      "width": 390,
+      "height": 783,
+      "top": 61,
+      "right": 390,
+      "bottom": 844,
+      "left": 0
+    },
+    "scrollWidth": 390,
+    "clientWidth": 390
+  },
+  "routineFinalText": [
+    "Continuous work is off."
+  ],
+  "presetImages": [
+    {
+      "alt": "Floyd \u2014 General Manager",
+      "loaded": true,
+      "rect": {
+        "x": 271.03125,
+        "y": 642.203125,
+        "width": 185.9375,
+        "height": 247.90625,
+        "top": 642.203125,
+        "right": 456.96875,
+        "bottom": 890.109375,
+        "left": 271.03125
+      },
+      "objectFit": "fill",
+      "clipPath": "inset(0px 1.6% round 6%)"
+    },
+    {
+      "alt": "Maya \u2014 Viral Marketing Lead",
+      "loaded": true,
+      "rect": {
+        "x": 465.03125,
+        "y": 642.203125,
+        "width": 185.9375,
+        "height": 247.90625,
+        "top": 642.203125,
+        "right": 650.96875,
+        "bottom": 890.109375,
+        "left": 465.03125
+      },
+      "objectFit": "fill",
+      "clipPath": "inset(0px 1.6% round 6%)"
+    },
+    {
+      "alt": "Ethan \u2014 Product Lead",
+      "loaded": true,
+      "rect": {
+        "x": 659.03125,
+        "y": 642.203125,
+        "width": 185.9375,
+        "height": 247.90625,
+        "top": 642.203125,
+        "right": 844.96875,
+        "bottom": 890.109375,
+        "left": 659.03125
+      },
+      "objectFit": "fill",
+      "clipPath": "inset(0px 1.6% round 6%)"
+    },
+    {
+      "alt": "Sofia \u2014 Full-Stack Engineer",
+      "loaded": true,
+      "rect": {
+        "x": 853.03125,
+        "y": 642.203125,
+        "width": 185.9375,
+        "height": 247.90625,
+        "top": 642.203125,
+        "right": 1038.96875,
+        "bottom": 890.109375,
+        "left": 853.03125
+      },
+      "objectFit": "fill",
+      "clipPath": "inset(0px 1.6% round 6%)"
+    },
+    {
+      "alt": "Amir \u2014 Design Lead",
+      "loaded": true,
+      "rect": {
+        "x": 1047.03125,
+        "y": 642.203125,
+        "width": 185.9375,
+        "height": 247.90625,
+        "top": 642.203125,
+        "right": 1232.96875,
+        "bottom": 890.109375,
+        "left": 1047.03125
+      },
+      "objectFit": "fill",
+      "clipPath": "inset(0px 1.6% round 6%)"
+    },
+    {
+      "alt": "Claire \u2014 Operations Lead",
+      "loaded": true,
+      "rect": {
+        "x": 1241.03125,
+        "y": 642.203125,
+        "width": 185.9375,
+        "height": 247.90625,
+        "top": 642.203125,
+        "right": 1426.96875,
+        "bottom": 890.109375,
+        "left": 1241.03125
+      },
+      "objectFit": "fill",
+      "clipPath": "inset(0px 1.6% round 6%)"
+    },
+    {
+      "alt": "Larry \u2014 Delivery Lead",
+      "loaded": true,
+      "rect": {
+        "x": 271.03125,
+        "y": 1058.109375,
+        "width": 185.9375,
+        "height": 232.421875,
+        "top": 1058.109375,
+        "right": 456.96875,
+        "bottom": 1290.53125,
+        "left": 271.03125
+      },
+      "objectFit": "fill",
+      "clipPath": "inset(0px 1.6% round 6%)"
+    }
+  ],
+  "searchCache": {
+    "afterSearch": 0
+  },
+  "searchCacheInitial": {
+    "before": 1,
+    "afterSearch": 0,
+    "afterClear": 0
+  },
+  "searchCacheFinal": {
+    "initial": 1,
+    "afterSearch": 1,
+    "afterClear": 1,
+    "budgetSections": 1,
+    "dialogOpened": true
+  },
+  "finalConsole": [],
+  "limits": [
+    "Headless Chrome actual rendered UI, not physical iPhone.",
+    "No live model/autonomous execution requested by this child; root owns that separate proof.",
+    "Only two temporary QA bots were required: fiveexisting plus twoQA provide seven cards for six-column proof.",
+    "Initial errors are preserved and were resolved by parent fixes; final checks apply after reload."
+  ],
+  "cleanup": {
+    "temporaryBotsForRoot": [
+      {
+        "id": "d2965b77ad54486a99a0a47bcf284204",
+        "name": "QA Preview Atlas Updated"
+      },
+      {
+        "id": "a18eee09a00241bea8f9b0c267193407",
+        "name": "QA Preview Maya"
+      }
+    ],
+    "session": "floydbot-preview-qa",
+    "daemonPid": 80988,
+    "browserPid": 80989,
+    "pendingClose": false,
+    "remainingOwnedProcesses": []
+  },
+  "finished": "2026-11-08T04:22:22.030Z"
+}

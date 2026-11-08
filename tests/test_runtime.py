@@ -51,6 +51,7 @@ class RuntimeTest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        cls.server.engine.shutdown.set()
         cls.server.shutdown();cls.fixture.shutdown()
         cls.server.server_close();cls.fixture.server_close()
         cls.server.store.db.close();cls.temp.cleanup()
@@ -127,6 +128,7 @@ class RuntimeTest(unittest.TestCase):
                 r=self.server.store.get('runs',j['last_run_id'])
                 if r['status']=='complete':break
             time.sleep(.05)
+        self.assertIn('last_run_id',j,j.get('last_error'))
         self.assertFalse(j['enabled']);self.assertEqual(r['status'],'complete')
 
 

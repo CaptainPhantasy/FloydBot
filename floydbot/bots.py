@@ -1,5 +1,6 @@
 """Owner-defined bot identities and reporting relationships."""
 import base64
+from . import context
 from .store import uid
 
 
@@ -25,7 +26,8 @@ def save(store, data):
         old = store.get('bots', identity) or {}
         bot = {**old, **{k: data[k] for k in ('name', 'instructions', 'knowledge', 'color',
                'provider_id', 'model', 'avatar', 'is_orchestrator', 'orchestrator_id',
-               'report_only_to_orchestrator') if k in data}, 'id': identity}
+               'report_only_to_orchestrator', 'role', 'card_mission', 'card_skills',
+               'preset_key', 'skill_paths') if k in data}, 'id': identity}
         bot['name'] = str(bot.get('name', '')).strip()
         if not bot['name']:
             raise ValueError('Give your bot a name.')
@@ -51,6 +53,13 @@ def save(store, data):
                 selected = store.get('bots', selected.get('orchestrator_id', ''))
         else:
             bot['report_only_to_orchestrator'] = False
+        if isinstance(bot.get('skill_paths'), str):
+            bot['skill_paths'] = [p.strip() for p in bot['skill_paths'].splitlines() if p.strip()]
+        root = context.ensure(store, bot)
+        if old and (root / 'IDENTITY.md').read_text() == old['name'] + '\n' + old.get('role', ''):
+            context.atomic_write(root / 'IDENTITY.md', bot['name'] + '\n' + bot.get('role', ''))
+        if 'instructions' in data: context.atomic_write(root / 'AGENTS.md', bot.get('instructions', ''))
+        if 'prompt_layers' in data: context.save_layers(store, bot, data['prompt_layers'])
         store.put('bots', bot)
         if old.get('is_orchestrator') and not bot['is_orchestrator']:
             # The editor explains that removing this role makes its team independent.
