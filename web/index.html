@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FLOYDBOT Preview — Floyd’s Labs</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/preview.css"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><script src="/app.js" defer></script><script src="/mind.js" defer></script><script src="/spending.js" defer></script><script src="/preview.js" defer></script></head>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FLOYDBOT Preview — Floyd’s Labs</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/preview.css"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><script src="/app.js" defer></script><script src="/mind.js" defer></script><script src="/spending.js" defer></script><script src="/preview.js" defer></script><script src="/apps.js" defer></script></head>
 <body>
 <div id="room-background" aria-hidden="true"></div><button id="sidebar-scrim" aria-label="Close navigation" hidden></button>
 <aside id="sidebar">
   <button id="close-menu" aria-label="Close sidebar">×</button>
   <a class="brand" href="/" aria-label="FLOYDBOT home"><span class="mark">FL</span><span class="brand-name">FLOYD’S LABS<small>FLOYDBOT · PREVIEW</small></span></a>
   <button class="new-chat" id="new-chat">＋ <span>New conversation</span><kbd>⌘ K</kbd></button>
-  <nav aria-label="Main navigation"><button data-view="dashboard" title="Staff room">⌂ <span>Staff room</span></button><button data-view="chat" class="selected">◌ <span>Conversations</span></button><button data-view="files">▤ <span>Files & drives</span></button><button data-view="models">◉ <span>Models & providers</span></button><button data-view="bots">◈ <span>My bots</span></button><button data-view="schedules">◷ <span>Scheduled tasks</span></button><button data-view="activity">≋ <span>Activity</span></button></nav>
+  <nav aria-label="Main navigation"><button data-view="dashboard" title="Staff room">⌂ <span>Staff room</span></button><button data-view="chat" class="selected">◌ <span>Conversations</span></button><button data-view="files">▤ <span>Files & drives</span></button><button data-view="models">◉ <span>Models & providers</span></button><button data-view="bots">◈ <span>My bots</span></button><button data-view="apps">↗ <span>Connected apps</span></button><button data-view="schedules">◷ <span>Scheduled tasks</span></button><button data-view="activity">≋ <span>Activity</span></button></nav>
   <div id="staff-rail"></div><div class="section-label">CONVERSATIONS <button id="archive-toggle" title="Show archived chats">Archive</button></div>
   <input id="search" aria-label="Search conversations" placeholder="Search conversations…">
   <div id="chat-list"></div>
@@ -21,6 +21,7 @@
     <div class="composer-wrap"><div id="attachment-list"></div><div class="composer"><textarea id="prompt" aria-label="Message" placeholder="What do you want to get done?" rows="2"></textarea><div class="composer-bottom"><button id="attach" title="Attach text files">＋</button><input id="file-input" type="file" multiple hidden><select id="mode" aria-label="Work mode"><option value="chat">Chat & tools</option><option value="code">Coding platform</option></select><span id="mode-label"></span><div class="spacer"></div><button id="stop" hidden>Stop</button><button id="send" title="Send message" aria-label="Send message">↑</button></div></div><div class="composer-note">Your tools. Your models. Your call.<span>Enter to send · Shift + Enter for a new line</span></div></div>
   </section>
   <section id="settings-view" class="view scroll-view" hidden></section>
+  <section id="apps-view" class="view scroll-view" hidden></section>
   <section id="logins-view" class="view scroll-view" hidden></section>
       <section id="models-view" class="view scroll-view" hidden></section>
   <section id="bots-view" class="view scroll-view" hidden></section>

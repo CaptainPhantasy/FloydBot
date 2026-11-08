@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from .store import Store, uid
 from .agent import Engine, execute
-from . import providers, coding, safari, logins, bots, context, autonomy, spending, cache
+from . import providers, coding, safari, logins, bots, context, autonomy, spending, cache, zapier
 
 WEB = Path(__file__).resolve().parent.parent / 'web'
 
@@ -62,7 +62,7 @@ def make_server(port, directory):
                 return
             if path == '/api/state':
                 return self.send_json({'settings': store.get('settings', 'main'), 'providers': [{**p, 'models': providers.saved_models(p)} for p in store.all('providers')],
-                                      'bots': store.all('bots'), 'browser_logins': store.all('browser_logins'), 'chats': store.all('chats'), 'schedules': store.all('schedules'),
+                                      'bots': store.all('bots'), 'zapier': [zapier.public(r) for r in store.all('zapier')], 'browser_logins': store.all('browser_logins'), 'chats': store.all('chats'), 'schedules': store.all('schedules'),
                                       'runs': store.all('runs')[:100], 'heartbeats': store.all('heartbeats'), 'reports': store.all('reports'), 'backgrounds': store.all('backgrounds'), 'coding_platforms': coding.inventory()})
             if path == '/api/bot-context':
                 bot = store.get('bots', query.get('id', [''])[0])
@@ -119,6 +119,12 @@ def make_server(port, directory):
 
         def post(self, d):
             path = urllib.parse.urlsplit(self.path).path
+            if path == '/api/zapier':
+                return self.send_json(zapier.save(store, d))
+            if path == '/api/zapier-check':
+                return self.send_json(zapier.check(store, d['id']))
+            if path == '/api/zapier-toggle':
+                return self.send_json(zapier.toggle(store, d['id'], d.get('enabled')))
             if path == '/api/backgrounds':
                 data = base64.b64decode(d['base64'], validate=True)
                 if data.startswith(b'\x89PNG\r\n\x1a\n'): ext, mime = 'png', 'image/png'

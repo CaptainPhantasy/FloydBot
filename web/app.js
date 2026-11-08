@@ -46,6 +46,7 @@ function view(name) {
   $('#page-title').textContent={chat:'Conversations',files:'Files & drives',bots:'My bots',schedules:'Scheduled tasks',activity:'Activity',settings:'Settings & connections',models:'Models & providers',logins:'Browser logins'}[name];
   document.body.classList.remove('menu-open');
   if(name==='settings')renderSettings();
+  if(name==='apps'){renderConnectedApps();$('#page-title').textContent='Connected apps';}
   if(name==='models')renderModelLibrary();
   if(name==='logins')renderLogins();
   updateConnectionLabel();

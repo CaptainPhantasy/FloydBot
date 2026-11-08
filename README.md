@@ -37,6 +37,16 @@ The built-in bot runtime uses exactly the assigned provider and model. Discovery
 
 File and command tools execute directly. There is no additional FLOYDBOT approval wall, account login or folder allowlist. Access follows the existing mesh and Mac account permissions. Saving an existing file preserves a timestamped copy of its old contents. The phone can upload files to the Mac and download files from it.
 
+## Connect apps through Zapier
+
+Open **Connected apps → Connect Zapier**. In your Zapier MCP server's **Settings**, generate a connection token and paste it into FloydBot. A full connection URL also works. FloydBot uses Zapier's Streamable HTTP endpoint; app sign-ins remain with Zapier, and the connection credential is saved in this Mac's Keychain. Connection checks discover tools without executing app actions. The saved credential is never returned to the browser, model, or app database.
+
+Connected bots can inspect app actions, load Zapier skills, and run the tools provided by that server in ordinary conversations, delegated work, and recurring routines. Open **My bots → Profile → Connected apps** to choose each bot's servers. By default bots use all of your connected servers; clear that option to select individual connections or none. Provider, model, and hierarchy choices stay unchanged. External coding programs keep their own tool configuration.
+
+Use **Refresh tools** after changing a server's tool catalog. A failed replacement keeps the previous working configuration. **Disconnect** stops new calls and retains settings for reconnection; an action already sent may still finish. Tool errors appear in the conversation. FloydBot does not automatically replay failed or timed-out actions because a remote action might already have taken effect. Each run reuses its connection and releases its session afterward, with no additional app or helper process.
+
+Zapier tool definitions stay in a stable order for prompt caching. Agentic Zapier servers expose discovery tools rather than putting thousands of app actions into every model request. Actions use your existing Zapier plan's task allowance, separate from FloydBot's model-spending estimates. See [Zapier's connection guide](https://docs.zapier.com/mcp/get-started/connect/other).
+
 ## Build your bot teams
 
 Open **My bots → Edit bot** to set a name, upload a PNG or JPEG avatar, choose its provider and model, and write its specialty instructions. Those choices belong to you; the bots cannot reassign models or change the team structure through their tools.
@@ -111,6 +121,6 @@ See `evidence/proof-of-concept.json`, `evidence/browser-results.json`, `evidence
 
 ## Scope
 
-This is the local MVP. It does not yet reproduce GROKBOT's hosted marketplace, multi-user account administration, native desktop-control interface, messaging connectors, voice calls, payments or cloud-computer service. The blueprint inventories those surfaces and separates observed original contracts from proposed replacements.
+This is the local MVP. It does not yet reproduce GROKBOT's hosted marketplace, multi-user account administration, native desktop-control interface, direct iMessage integration, voice calls, payments or cloud-computer service. The blueprint inventories those surfaces and separates observed original contracts from proposed replacements.
 
 Schedules run while the Mac service is running. A missed interval is not replayed repeatedly. Text editing supports UTF-8; binary files support upload and download. Provider protocol checks cover three formats, while the live model test uses the configured Ollama connection. A custom coding program is exercised end to end; authenticated Codex and Claude model sessions are not claimed by that test.
