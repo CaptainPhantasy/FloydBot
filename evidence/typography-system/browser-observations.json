@@ -1,0 +1,1287 @@
+{
+  "method": "Chrome through CUA. Colors composited through ancestor backgrounds against both black and white for a conservative photo backdrop bound; sampled controls only. Reference 100% and 200% sizes forced in a temporary inspector stylesheet during late tests to avoid changing owner preferences while owner used another tab. Reduced motion avoids capturing a half-completed sidebar transition. Earlier unsatisfying cases retained; accepted-* cases are after fixes.",
+  "observations": [
+    {
+      "case": "320-visual-dark",
+      "avatarWidths": [
+        32,
+        32,
+        32,
+        32
+      ],
+      "contrastFailures": [],
+      "maxText": 28,
+      "minContrast": 5.660787483220521,
+      "minText": 14,
+      "overflow": [],
+      "root": 16,
+      "theme": "dark",
+      "view": "visual",
+      "viewport": 320,
+      "words": [
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Safari verification bot",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Safari"
+            },
+            {
+              "lines": 1,
+              "word": "verification"
+            },
+            {
+              "lines": 1,
+              "word": "bot"
+            }
+          ]
+        },
+        {
+          "name": "Weekend planner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Weekend"
+            },
+            {
+              "lines": 1,
+              "word": "planner"
+            }
+          ]
+        },
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Floyd",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Floyd"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "320-text-dark",
+      "avatarWidths": [],
+      "contrastFailures": [],
+      "maxText": 28,
+      "minContrast": 11.004183005039485,
+      "minText": 14,
+      "overflow": [],
+      "root": 16,
+      "theme": "dark",
+      "view": "text",
+      "viewport": 320,
+      "words": []
+    },
+    {
+      "case": "desktop-text-dark",
+      "avatarWidths": [],
+      "contrastFailures": [],
+      "maxText": 28,
+      "minContrast": 11.017945164905102,
+      "minText": 14,
+      "overflow": [],
+      "root": 16,
+      "theme": "dark",
+      "view": "text",
+      "viewport": 1859,
+      "words": []
+    },
+    {
+      "case": "desktop-text-200",
+      "avatarWidths": [],
+      "contrastFailures": [],
+      "maxText": 56,
+      "minContrast": 11.017945164905102,
+      "minText": 28,
+      "overflow": [],
+      "root": 32,
+      "theme": "dark",
+      "view": "text",
+      "viewport": 1859,
+      "words": []
+    },
+    {
+      "case": "desktop-visual-200",
+      "avatarWidths": [
+        64,
+        64,
+        64,
+        64
+      ],
+      "contrastFailures": [],
+      "maxText": 56,
+      "minContrast": 5.660787483220521,
+      "minText": 28,
+      "overflow": [],
+      "root": 32,
+      "theme": "dark",
+      "view": "visual",
+      "viewport": 1859,
+      "words": [
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Safari verification bot",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Safari"
+            },
+            {
+              "lines": 1,
+              "word": "verification"
+            },
+            {
+              "lines": 1,
+              "word": "bot"
+            }
+          ]
+        },
+        {
+          "name": "Weekend planner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Weekend"
+            },
+            {
+              "lines": 1,
+              "word": "planner"
+            }
+          ]
+        },
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Floyd",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Floyd"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "desktop-visual-light",
+      "avatarWidths": [
+        32,
+        32,
+        32,
+        32
+      ],
+      "contrastFailures": [],
+      "maxText": 28,
+      "minContrast": 5.660787483220521,
+      "minText": 14,
+      "overflow": [
+        {
+          "id": "sidebar",
+          "s": 249,
+          "w": 240
+        }
+      ],
+      "root": 16,
+      "theme": "light",
+      "view": "visual",
+      "viewport": 1859,
+      "words": [
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Safari verification bot",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Safari"
+            },
+            {
+              "lines": 1,
+              "word": "verification"
+            },
+            {
+              "lines": 1,
+              "word": "bot"
+            }
+          ]
+        },
+        {
+          "name": "Weekend planner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Weekend"
+            },
+            {
+              "lines": 1,
+              "word": "planner"
+            }
+          ]
+        },
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Floyd",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Floyd"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "desktop-text-light",
+      "avatarWidths": [],
+      "contrastFailures": [],
+      "maxText": 28,
+      "minContrast": 7.678918568303513,
+      "minText": 14,
+      "overflow": [],
+      "root": 16,
+      "theme": "light",
+      "view": "text",
+      "viewport": 1859,
+      "words": []
+    },
+    {
+      "case": "desktop-visual-spacing",
+      "avatarWidths": [
+        32,
+        32,
+        32,
+        32
+      ],
+      "contrastFailures": [],
+      "maxText": 28,
+      "minContrast": 5.660787483220521,
+      "minText": 14,
+      "overflow": [
+        {
+          "id": "sidebar",
+          "s": 292,
+          "w": 240
+        }
+      ],
+      "root": 16,
+      "theme": "light",
+      "view": "visual",
+      "viewport": 1859,
+      "words": [
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Safari verification bot",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Safari"
+            },
+            {
+              "lines": 2,
+              "word": "verification"
+            },
+            {
+              "lines": 1,
+              "word": "bot"
+            }
+          ]
+        },
+        {
+          "name": "Weekend planner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Weekend"
+            },
+            {
+              "lines": 1,
+              "word": "planner"
+            }
+          ]
+        },
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Floyd",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Floyd"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "final-visual-spacing",
+      "avatarWidths": [
+        32,
+        32,
+        32,
+        32
+      ],
+      "contrastFailures": [],
+      "maxText": 28,
+      "minContrast": 5.660787483220521,
+      "minText": 14,
+      "overflow": [],
+      "root": 16,
+      "theme": "light",
+      "view": "visual",
+      "viewport": 1859,
+      "words": [
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Safari verification bot",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Safari"
+            },
+            {
+              "lines": 1,
+              "word": "verification"
+            },
+            {
+              "lines": 1,
+              "word": "bot"
+            }
+          ]
+        },
+        {
+          "name": "Weekend planner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Weekend"
+            },
+            {
+              "lines": 1,
+              "word": "planner"
+            }
+          ]
+        },
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Floyd",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Floyd"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "final-text-spacing",
+      "avatarWidths": [],
+      "contrastFailures": [],
+      "maxText": 28,
+      "minContrast": 7.678918568303513,
+      "minText": 14,
+      "overflow": [],
+      "root": 16,
+      "theme": "light",
+      "view": "text",
+      "viewport": 1859,
+      "words": []
+    },
+    {
+      "case": "320-prompt-editor",
+      "avatarWidths": [],
+      "contrastFailures": [],
+      "maxText": 16,
+      "minContrast": 7.477547484600812,
+      "minText": 14,
+      "overflow": [],
+      "root": 16,
+      "theme": "light",
+      "view": "text",
+      "viewport": 320,
+      "words": []
+    },
+    {
+      "case": "desktop-models",
+      "avatarWidths": [],
+      "contrastFailures": [],
+      "maxText": 12.5714,
+      "minContrast": 11.11980064490216,
+      "minText": 11,
+      "overflow": [],
+      "root": 12.5714,
+      "theme": "dark",
+      "view": "text",
+      "viewport": 1859,
+      "words": []
+    },
+    {
+      "case": "desktop-connected-apps",
+      "avatarWidths": [],
+      "contrastFailures": [],
+      "maxText": 11,
+      "minContrast": 11.11980064490216,
+      "minText": 11,
+      "overflow": [],
+      "root": 12.5714,
+      "theme": "dark",
+      "view": "text",
+      "viewport": 1859,
+      "words": []
+    },
+    {
+      "case": "final-desktop-text",
+      "avatarWidths": [],
+      "contrastFailures": [],
+      "maxText": 28,
+      "minContrast": 11.11980064490216,
+      "minText": 14,
+      "overflow": [],
+      "root": 16,
+      "theme": "dark",
+      "view": "text",
+      "viewport": 1859,
+      "words": []
+    },
+    {
+      "case": "final-desktop-visual",
+      "avatarWidths": [
+        32,
+        32,
+        32,
+        32
+      ],
+      "contrastFailures": [],
+      "maxText": 28,
+      "minContrast": 5.660787483220521,
+      "minText": 14,
+      "overflow": [],
+      "root": 16,
+      "theme": "dark",
+      "view": "visual",
+      "viewport": 1859,
+      "words": [
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Safari verification bot",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Safari"
+            },
+            {
+              "lines": 1,
+              "word": "verification"
+            },
+            {
+              "lines": 1,
+              "word": "bot"
+            }
+          ]
+        },
+        {
+          "name": "Weekend planner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Weekend"
+            },
+            {
+              "lines": 1,
+              "word": "planner"
+            }
+          ]
+        },
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Floyd",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Floyd"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "final-visual-200",
+      "avatarWidths": [
+        64,
+        64,
+        64,
+        64
+      ],
+      "contrastFailures": [],
+      "maxText": 56,
+      "minContrast": 5.660787483220521,
+      "minText": 28,
+      "overflow": [
+        {
+          "id": "sidebar",
+          "s": 272,
+          "w": 264
+        }
+      ],
+      "root": 32,
+      "theme": "dark",
+      "view": "visual",
+      "viewport": 1859,
+      "words": [
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Safari verification bot",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Safari"
+            },
+            {
+              "lines": 1,
+              "word": "verification"
+            },
+            {
+              "lines": 1,
+              "word": "bot"
+            }
+          ]
+        },
+        {
+          "name": "Weekend planner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Weekend"
+            },
+            {
+              "lines": 1,
+              "word": "planner"
+            }
+          ]
+        },
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Floyd",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Floyd"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "final-visual-200-steady",
+      "avatarWidths": [
+        64,
+        64,
+        64,
+        64
+      ],
+      "contrastFailures": [],
+      "maxText": 56,
+      "minContrast": 5.660787483220521,
+      "minText": 28,
+      "overflow": [
+        {
+          "id": "dashboard-view",
+          "s": 787,
+          "w": 628
+        }
+      ],
+      "root": 32,
+      "theme": "dark",
+      "view": "visual",
+      "viewport": 1859,
+      "words": [
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Safari verification bot",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Safari"
+            },
+            {
+              "lines": 1,
+              "word": "verification"
+            },
+            {
+              "lines": 1,
+              "word": "bot"
+            }
+          ]
+        },
+        {
+          "name": "Weekend planner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Weekend"
+            },
+            {
+              "lines": 1,
+              "word": "planner"
+            }
+          ]
+        },
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Floyd",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Floyd"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "final-text-200",
+      "avatarWidths": [],
+      "contrastFailures": [],
+      "maxText": 56,
+      "minContrast": 11.11980064490216,
+      "minText": 28,
+      "overflow": [],
+      "root": 32,
+      "theme": "dark",
+      "view": "text",
+      "viewport": 1859,
+      "words": []
+    },
+    {
+      "case": "final-320-text",
+      "avatarWidths": [],
+      "contrastFailures": [],
+      "maxText": 28,
+      "minContrast": 11.11980064490216,
+      "minText": 14,
+      "overflow": [],
+      "root": 16,
+      "theme": "dark",
+      "view": "text",
+      "viewport": 320,
+      "words": []
+    },
+    {
+      "case": "accepted-visual-200",
+      "avatarWidths": [
+        64,
+        64,
+        64,
+        64
+      ],
+      "contrastFailures": [],
+      "maxText": 56,
+      "minContrast": 5.660787483220521,
+      "minText": 28,
+      "overflow": [],
+      "root": 32,
+      "theme": "dark",
+      "view": "visual",
+      "viewport": 1859,
+      "words": [
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Safari verification bot",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Safari"
+            },
+            {
+              "lines": 1,
+              "word": "verification"
+            },
+            {
+              "lines": 1,
+              "word": "bot"
+            }
+          ]
+        },
+        {
+          "name": "Weekend planner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Weekend"
+            },
+            {
+              "lines": 1,
+              "word": "planner"
+            }
+          ]
+        },
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Floyd",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Floyd"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "accepted-320-visual",
+      "avatarWidths": [
+        32,
+        32,
+        32,
+        32
+      ],
+      "contrastFailures": [],
+      "maxText": 28,
+      "minContrast": 5.660787483220521,
+      "minText": 14,
+      "overflow": [],
+      "root": 16,
+      "theme": "dark",
+      "view": "visual",
+      "viewport": 320,
+      "words": [
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Safari verification bot",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Safari"
+            },
+            {
+              "lines": 1,
+              "word": "verification"
+            },
+            {
+              "lines": 1,
+              "word": "bot"
+            }
+          ]
+        },
+        {
+          "name": "Weekend planner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Weekend"
+            },
+            {
+              "lines": 1,
+              "word": "planner"
+            }
+          ]
+        },
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Floyd",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Floyd"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "accepted-visual-spacing",
+      "avatarWidths": [
+        32,
+        32,
+        32,
+        32
+      ],
+      "contrastFailures": [],
+      "maxText": 28,
+      "minContrast": 5.660787483220521,
+      "minText": 14,
+      "overflow": [],
+      "root": 16,
+      "theme": "dark",
+      "view": "visual",
+      "viewport": 1859,
+      "words": [
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Safari verification bot",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Safari"
+            },
+            {
+              "lines": 1,
+              "word": "verification"
+            },
+            {
+              "lines": 1,
+              "word": "bot"
+            }
+          ]
+        },
+        {
+          "name": "Weekend planner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Weekend"
+            },
+            {
+              "lines": 1,
+              "word": "planner"
+            }
+          ]
+        },
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Floyd",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Floyd"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "accepted-models",
+      "avatarWidths": [],
+      "contrastFailures": [],
+      "maxText": 16,
+      "minContrast": 11.11980064490216,
+      "minText": 14,
+      "overflow": [],
+      "root": 16,
+      "theme": "dark",
+      "view": "text",
+      "viewport": 1859,
+      "words": []
+    },
+    {
+      "case": "accepted-apps",
+      "avatarWidths": [],
+      "contrastFailures": [],
+      "maxText": 14,
+      "minContrast": 11.11980064490216,
+      "minText": 14,
+      "overflow": [],
+      "root": 16,
+      "theme": "dark",
+      "view": "text",
+      "viewport": 1859,
+      "words": []
+    },
+    {
+      "case": "accepted-text-desktop",
+      "avatarWidths": [],
+      "contrastFailures": [],
+      "maxText": 28,
+      "minContrast": 11.11980064490216,
+      "minText": 14,
+      "overflow": [],
+      "root": 16,
+      "theme": "dark",
+      "view": "text",
+      "viewport": 1859,
+      "words": []
+    },
+    {
+      "case": "accepted-text-spacing",
+      "avatarWidths": [],
+      "contrastFailures": [],
+      "maxText": 28,
+      "minContrast": 11.11980064490216,
+      "minText": 14,
+      "overflow": [],
+      "root": 16,
+      "theme": "dark",
+      "view": "text",
+      "viewport": 1859,
+      "words": []
+    },
+    {
+      "case": "accepted-text-200",
+      "avatarWidths": [],
+      "contrastFailures": [],
+      "maxText": 56,
+      "minContrast": 11.11980064490216,
+      "minText": 28,
+      "overflow": [],
+      "root": 32,
+      "theme": "dark",
+      "view": "text",
+      "viewport": 1859,
+      "words": []
+    },
+    {
+      "case": "accepted-320-text",
+      "avatarWidths": [],
+      "contrastFailures": [],
+      "maxText": 28,
+      "minContrast": 11.11980064490216,
+      "minText": 14,
+      "overflow": [],
+      "root": 16,
+      "theme": "dark",
+      "view": "text",
+      "viewport": 320,
+      "words": []
+    },
+    {
+      "case": "accepted-visual-desktop",
+      "avatarWidths": [
+        32,
+        32,
+        32,
+        32
+      ],
+      "contrastFailures": [],
+      "maxText": 28,
+      "minContrast": 5.660787483220521,
+      "minText": 14,
+      "overflow": [],
+      "root": 16,
+      "theme": "dark",
+      "view": "visual",
+      "viewport": 1859,
+      "words": [
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Safari verification bot",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Safari"
+            },
+            {
+              "lines": 1,
+              "word": "verification"
+            },
+            {
+              "lines": 1,
+              "word": "bot"
+            }
+          ]
+        },
+        {
+          "name": "Weekend planner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Weekend"
+            },
+            {
+              "lines": 1,
+              "word": "planner"
+            }
+          ]
+        },
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Floyd",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Floyd"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
