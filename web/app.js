@@ -87,14 +87,14 @@ function welcome() {
   $('#conversation').querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>{$('#prompt').value=b.dataset.prompt;$('#prompt').focus();});
   renderChatList();updateConnectionLabel();
 }
-function messageContent(text) {
-  return String(text||'').split(/```/).map((p,i)=>i%2?'<pre><code>'+esc(p.replace(/^\w*\n/,''))+'</code></pre>':esc(p)).join('');
+function messageContent(text, role='assistant') {
+  return role === 'user' ? esc(text || '') : renderMarkdown(text);
 }
 function renderMessage(m) {
   if(m.role==='tool')return `<article class="message"><details><summary>✓ ${esc(m.name)}</summary><pre>${esc(m.content)}</pre></details></article>`;
   if(!m.content && m.tool_calls)return '';
   const b=state.bots.find(x=>x.id===(m.bot_id||state.chats.find(c=>c.id===currentChat)?.bot_id));
-  return `<article class="message ${esc(m.role)}"><div class="message-label">${m.role==='user'?'YOU':botAvatar(b,'avatar-small')+' '+esc(b?.name||'FLOYDBOT')}${m.partial?' · partial response':''}</div><div class="message-content">${messageContent(m.content)}</div>${(m.attachments||[]).map(a=>`<small class="subtle">▤ ${esc(a.name)}</small>`).join('')}</article>`;
+  return `<article class="message ${esc(m.role)}"><div class="message-label">${m.role==='user'?'YOU':botAvatar(b,'avatar-small')+' '+esc(b?.name||'FLOYDBOT')}${m.partial?' · partial response':''}</div><div class="message-content">${messageContent(m.content,m.role)}</div>${(m.attachments||[]).map(a=>`<small class="subtle">▤ ${esc(a.name)}</small>`).join('')}</article>`;
 }
 async function openChat(id, follow=true) {
   currentChat=id;view('chat');

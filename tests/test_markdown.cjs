@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const ctx={window:{markdownit:require('../web/vendor/markdown-it-14.1.0.min.js')}};
+vm.createContext(ctx);vm.runInContext(fs.readFileSync('web/markdown.js','utf8'),ctx);
+const render=ctx.renderMarkdown;
+assert.match(render('A sentence wrapped\nin the source.\n\nA new paragraph.'),/<p>A sentence wrapped\nin the source\.<\/p>\n<p>A new paragraph\.<\/p>/);
+assert.ok(!render('Soft\nbreak').includes('<br'));
+assert.match(render('Hard  \nbreak'),/Hard<br>\nbreak/);
+assert.match(render('## A heading\n\n**Bold** and `code`\n\n- First\n- Second'),/<h2>A heading<\/h2>[\s\S]*<strong>Bold<\/strong>[\s\S]*<ul>/);
+assert.match(render('| File | Result |\n|---|---|\n| SOUL.md | Saved |'),/<table>[\s\S]*<th>File<\/th>[\s\S]*<td>Saved<\/td>/);
+assert.match(render('```python\nif ready:\n    work()\n```'),/<pre><code class="language-python">if ready:\n    work\(\)\n<\/code><\/pre>/);
+assert.ok(!render('<img src=x onerror=alert(1)>').includes('<img'));
+assert.ok(!render('[bad](javascript:alert(1))').includes('href='));
+assert.match(render('[Example](https://example.com)'),/href="https:\/\/example.com"/);
+assert.ok(!render('**still streaming').includes('<strong>'));
+console.log('PASS: prose, paragraphs, deliberate breaks, headings, lists, tables, code spacing, safe links and partial streaming text.');
