@@ -1,0 +1,106 @@
+/* Shared controls stay in one DOM; only their presentation changes. */
+main>header{height:auto;flex-basis:auto;min-height:74px;padding:12px 20px;flex-wrap:wrap;gap:10px}
+.header-title{min-width:0;margin-right:auto}
+.interface-picker{display:flex;align-items:center;flex:none;gap:3px;padding:3px;border:1px solid var(--line);border-radius:9px;background:var(--panel)}
+.interface-picker>span{font-size:12px;padding:0 7px;color:var(--muted)}
+.interface-picker button{font-size:13px;padding:7px 11px;min-height:34px;border-radius:6px}
+.interface-picker button[aria-pressed=true]{color:var(--accent-ink);background:var(--accent);font-weight:650}
+.header-tools{display:flex;align-items:center;gap:5px;margin-left:auto;min-width:0}
+.header-tools button{font-size:12px;white-space:nowrap}
+.header-tools #connection-pill{max-width:200px;margin-left:0}
+.header-tools #panel-toggle{font-size:12px;padding:8px}
+.header-tools #appearance-button{font-size:12px}
+.header-tools #appearance-button span{display:inline}
+#sidebar nav{flex-shrink:0}
+#sidebar{overflow-y:auto}
+.profile-tabs{flex-wrap:wrap;overflow:visible}
+.profile-tabs button{padding:11px 13px}
+.text-bot-summary,.text-edit-label,.text-preset-mission{display:none}
+.help-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.help-heading h2{margin:0}.help-heading button{font-size:24px}
+#feature-guide{display:grid;gap:6px;margin:18px 0}
+#feature-guide button{text-align:left;padding:12px;border:1px solid var(--line);border-radius:8px}
+#feature-guide strong{display:flex;justify-content:space-between;font-size:14px}
+#feature-guide small{display:block;color:var(--muted);font-size:12px;line-height:1.5;margin-top:4px}
+#quick-help .help-note{font-size:12px}
+
+/* Text view follows the original compact, plain interface. */
+[data-interface=text] body{--bg:#171a17;--surface-rgb:31,35,31;--panel:rgba(var(--surface-rgb),var(--surface-alpha));--rail:#121512;--accent:#c8ec8b;--accent-ink:#202a17;--line:#343c32;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
+[data-interface=text] body.light{--bg:#f3f4ef;--surface-rgb:255,255,255;--rail:#e8ece2;--accent:#557b2f;--accent-ink:#fff;--line:#d5dbce}
+[data-interface=text] #room-background{display:none}
+[data-interface=text] main{background:var(--bg)}
+[data-interface=text] h1,[data-interface=text] h2,[data-interface=text] h3{font-family:inherit;letter-spacing:-.4px;font-weight:600}
+[data-interface=text] #staff-rail,[data-interface=text] .room-placard,[data-interface=text] .panel-note{display:none}
+[data-interface=text] body:not(.text-panel-open) #team-panel{display:none}
+[data-interface=text] .brand .mark{background:var(--accent);color:var(--accent-ink);border:0;border-radius:9px;box-shadow:none;font:700 20px/1 sans-serif}
+[data-interface=text] .owner-avatar{background:#31412b;color:var(--accent)}
+[data-interface=text] nav button.selected,[data-interface=text] #chat-list button.active{background:#a8bf9020;box-shadow:none}
+[data-interface=text] .scroll-view{padding:30px clamp(18px,5vw,70px)}
+[data-interface=text] .page-intro h1{font-size:28px}
+[data-interface=text] .page-intro p,[data-interface=text] .card p{font-size:13px}
+[data-interface=text] .card h2{font-size:17px}
+[data-interface=text] .eyebrow{letter-spacing:1px}
+[data-interface=text] .room-intro{min-height:0;padding:25px 0;text-shadow:none;align-items:center}
+[data-interface=text] .room-intro h1{font-family:inherit;font-weight:600;font-size:28px;line-height:1.3;margin:8px 0}
+[data-interface=text] .room-intro h1 br{display:none}
+[data-interface=text] .room-intro .eyebrow{color:var(--muted)}
+[data-interface=text] .room-actions>button:not(.primary){color:var(--text);background:var(--panel);border-color:var(--line)}
+[data-interface=text] .section-heading h2{font-size:21px}
+[data-interface=text] .fleet-strip strong{font-family:inherit;font-size:23px}
+[data-interface=text] .staff-grid{display:flex;flex-direction:column;gap:0;align-items:stretch;border-top:1px solid var(--line)}
+[data-interface=text] .staff-card.compact-card{width:100%;max-width:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:18px 0;box-shadow:none;background:transparent}
+[data-interface=text] .staff-portrait{display:none}
+[data-interface=text] .card-controls{display:grid;grid-template-columns:minmax(180px,1.3fr) minmax(140px,1fr) auto;gap:10px 20px;padding:0;border:0;background:transparent;color:var(--text)}
+[data-interface=text] .text-bot-summary{display:block;grid-column:1;grid-row:1 / span 3;min-width:0}
+[data-interface=text] .text-bot-summary h2{font-size:17px;margin:0 0 6px}
+[data-interface=text] .text-bot-summary p,[data-interface=text] .text-bot-summary small{font-size:12px;line-height:1.55;margin:5px 0;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+[data-interface=text] .text-bot-summary p:nth-of-type(2){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+[data-interface=text] .card-live-status{grid-column:3;grid-row:1;color:var(--muted);font-size:12px;justify-content:flex-end;gap:6px;padding:0}
+[data-interface=text] .text-edit-label{display:inline}
+[data-interface=text] .card-live-status button{font-size:12px;color:var(--text);margin-left:6px;padding:6px}
+[data-interface=text] .card-model{grid-column:2;grid-row:1 / span 2;padding:0;margin:0;border:0;text-align:left;align-self:center}
+[data-interface=text] .card-model small,[data-interface=text] .card-model strong{font-size:12px;line-height:1.5;color:var(--text);overflow-wrap:anywhere}
+[data-interface=text] .card-model small{color:var(--muted)}
+[data-interface=text] .staff-reporting{grid-column:2;grid-row:3;font-size:12px;color:var(--muted)}
+[data-interface=text] .staff-card-footer{grid-column:3;grid-row:2 / span 2;margin:0;padding:0;border:0;gap:12px;align-self:end}
+[data-interface=text] .staff-card-footer button{font-size:13px;padding:7px}
+[data-interface=text] .profile-card-art{display:none}
+[data-interface=text] .profile-overview{display:block}
+[data-interface=text] .bot-avatar{display:none}
+[data-interface=text] #avatar-preview .bot-avatar{display:inline-flex}
+.new-card-preview summary{cursor:pointer;font-size:13px;color:var(--accent);margin-bottom:12px}
+[data-interface=text] .template-gallery{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+[data-interface=text] .template-gallery article>img,[data-interface=text] .template-gallery .agent-card-face{display:none}
+[data-interface=text] .template-gallery strong{font-family:inherit;font-weight:600;font-size:17px}
+[data-interface=text] .text-preset-mission{display:block;font-size:12px;line-height:1.5;color:var(--muted)}
+[data-interface=text] .message{border:0;background:transparent;padding:12px 0;max-width:850px}
+[data-interface=text] .message.user{background:#a8bf9012;border:1px solid var(--line);padding:15px 20px;color:var(--text)}
+[data-interface=text] .message.user .message-label{color:var(--muted)}
+[data-interface=text] .message.user .message-content{background:none;padding:0}
+[data-interface=text] #chat-view{background:var(--bg)}
+[data-interface=text] .welcome h1{font:500 36px/1.2 -apple-system,BlinkMacSystemFont,sans-serif}
+[data-interface=text] .zapier-mark{display:none}
+
+@media(max-width:1100px){
+  .header-tools #connection-pill{display:none}
+}
+@media(max-width:800px){
+  main>header{display:grid;grid-template-columns:32px minmax(0,1fr) auto;padding:9px 12px;gap:6px 9px;min-height:94px}
+  main>header .header-title{margin:0}
+  .header-tag{display:none}
+  #page-title{font-size:13px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .interface-picker{grid-column:3;grid-row:1;gap:1px}
+  .interface-picker>span{display:none}
+  .interface-picker button{padding:7px 10px;font-size:13px}
+  .header-tools{grid-column:2 / -1;justify-content:flex-end;width:100%;margin:0;gap:6px}
+  .header-tools button,.header-tools #appearance-button,.header-tools #panel-toggle{font-size:12px;padding:5px 8px}
+  #team-panel{top:102px;max-height:calc(100dvh - 110px)}
+  [data-interface=text] .scroll-view{padding:22px 17px}
+  [data-interface=text] .card-controls{grid-template-columns:minmax(0,1fr) auto;gap:9px}
+  [data-interface=text] .text-bot-summary{grid-column:1 / -1;grid-row:1}
+  [data-interface=text] .card-live-status{grid-column:2;grid-row:2}
+  [data-interface=text] .card-model{grid-column:1;grid-row:2}
+  [data-interface=text] .staff-reporting{grid-column:1;grid-row:3}
+  [data-interface=text] .staff-card-footer{grid-column:2;grid-row:3}
+  .profile-tabs button{font-size:12px;padding:11px 10px}
+}

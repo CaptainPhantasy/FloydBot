@@ -55,9 +55,17 @@ Turn on **Make this bot an orchestrator** for any bot that should manage work. T
 
 **Report only to the selected orchestrator** sends every completed, failed, or stopped work report to that manager, including tasks you give the specialist directly. You can still talk to the specialist and inspect its conversation. With the setting off, direct conversations stay independent; work delegated by its manager reports back to the manager. Choose **Independent · no orchestrator** to remove a bot from a team at any time.
 
-Talk to an orchestrator to request a deliverable. It can list its specialists and assign multiple tasks together; those tasks run in parallel using each specialist's own model and instructions. The orchestrator receives their reports and has file, command, and browser tools to inspect the actual work, run checks, and send corrections back before its final handoff. Reports are visible in **My bots → Work reports**, with links to inspect each conversation. **Stop** on an orchestrator also stops its active delegated work.
+Talk to an orchestrator to request a deliverable. It can list its specialists and assign multiple tasks together; those tasks run in parallel using each specialist's own model and instructions. The orchestrator receives their reports and has file, command, and browser tools to inspect the actual work, run checks, and send corrections back before its final handoff. Reports are visible in **My bots → Profile → Overview**, with links to inspect each conversation. **Stop** on an orchestrator also stops its active delegated work.
 
 The software supplies the team routing, parallel execution, report delivery, and verification tools. The quality and completeness of reasoning still depend on the models you select; a report of success is not itself a successful check.
+
+## Choose Visual or Text
+
+Use the **Visual / Text** selector at the top of every page. Visual uses backgrounds and bot cards; Text uses a plain background and compact lists. Both expose the same features and use the same bots, conversations, files, connections, and settings. Switching preserves drafts and unfinished form entries. Each browser remembers its choice.
+
+Use **Help** for a short guide with links to every feature area. **My bots → Profile** contains model and reporting choices, instructions, memory and routines, connected apps, and conversations. **Models & costs** contains providers, model caching, usage, and your spending cap. **Browser logins** is directly available in the menu.
+
+Appearance controls work in both views. Background images are displayed in Visual; text settings apply to both. The menu and team sidebar collapse. On a phone, the menu button opens navigation and bot settings wrap into visible rows.
 
 ## Make the workspace yours
 
@@ -67,7 +75,7 @@ Every new bot gets its own card from its name, role, avatar, mission and skills.
 
 ## Give a bot memory and a routine
 
-Open **My bots → Profile → Mind & routine**. Edit Identity, Soul, About you, Tool notes, First-run setup, Startup routine, Recurring work and Memory. The bot’s Instructions are saved separately as AGENTS.md. These are ordinary Markdown files under the app data directory’s `agents/<bot-id>/` folder. Local skills are listed by name and description and read on demand. Saved conversation transcripts let a new check-in inspect prior work without loading every conversation into every request.
+Open **My bots → Profile → Memory & routines**. Edit Identity, Soul, About you, Tool notes, First-run setup, Startup routine, Recurring work and Memory. The bot’s Instructions are saved separately as AGENTS.md. These are ordinary Markdown files under the app data directory’s `agents/<bot-id>/` folder. Local skills are listed by name and description and read on demand. Saved conversation transcripts let a new check-in inspect prior work without loading every conversation into every request.
 
 Enable **Continuous work** and choose your interval and workspace to run check-ins with the page closed. **Pause** stops the recurring routine and its active check-in, including delegated work. **Check now** performs one check-in. A busy bot does not start an overlapping heartbeat. The routine survives a service restart and uses that bot’s owner-selected model. First-run setup ends after a successful run; startup notes are read again after restarting the service. Interrupted work is recorded honestly and the next check-in can inspect it before continuing.
 
@@ -75,7 +83,7 @@ The Mac must remain awake, connected and logged into the service account. Previe
 
 ## Caching and spending
 
-Open **Models & providers → Caching & model costs** to configure each model independently. Official Anthropic connections use cache breakpoints; official OpenAI connections use model-specific chat or Responses controls. Other compatible providers default to their native automatic behavior without extra cache fields. Overrides support compatible endpoints. Lifetime and output allowance are editable per model. Stable identity, instructions and tool definitions precede changing working context; historical turn context stays unchanged. FLOYDBOT makes no paid cache-warming calls.
+Open **Models & costs → Caching & model costs** to configure each model independently. Official Anthropic connections use cache breakpoints; official OpenAI connections use model-specific chat or Responses controls. Other compatible providers default to their native automatic behavior without extra cache fields. Overrides support compatible endpoints. Lifetime and output allowance are editable per model. Stable identity, instructions and tool definitions precede changing working context; historical turn context stays unchanged. FLOYDBOT makes no paid cache-warming calls.
 
 Enter your model’s USD prices per million tokens to see estimated costs. Reported cache reads and writes are accounted for separately, including different short/long write prices. Missing prices or unreported cache counters remain unknown. Ollama’s current cloud response reports input/output tokens but does not report cache hits, so FLOYDBOT does not invent a savings figure.
 
