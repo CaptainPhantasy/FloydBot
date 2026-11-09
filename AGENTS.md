@@ -62,3 +62,11 @@ Useful? React with 👍 / 👎.
 ## GitGuardian finding
 
 Incident 39805053 flags evidence/live-autonomy/466eae9620634ced92a0d897d6131b3b.json in historical commit 266e78f67c2a6543e88c42f15079ecf4b67ec8cd. Investigate the source: tests/live_autonomy.py creates token = uuid.uuid4().hex at line 39, uses it for the output filename and verifies the same marker through file creation and durable memory across two check-ins. It is a test verification marker, not an access credential. Do not rotate unrelated credentials, fabricate secrets, suppress the scanner broadly, or rewrite history. Record the evidence and any narrow remediation that is actually justified.
+
+## Repair recovery status
+
+The functional repair candidate was recovered from FATCHIN job `job_20261109T090618Z_2152ba9e`. That run reached its 80-iteration limit and is FAILED, not successful. Its five application-file edits are now applied here. Its regression tests were corrected to exercise the actual failures: two consecutive assigned-tool requests plus an unassigned bot; one startup edit during an active run followed by another run; cancellation immediately after answer text and before final provider usage. All three scenarios were demonstrated to fail on the reviewed commit.
+
+For the next repair pass, inspect the existing fixes and run the configured checks. Only change code if an actual defect remains. The configured Python check creates an isolated environment inside FATCHIN's excluded dependency folder, so MCP fixture child processes can import the installed SDK without changing the app's environment or weakening any checks. Do not try to install packages repeatedly through the agent command tool.
+
+The access-control finding remains pending an explicit owner decision. Leave that finding open, accurately report it, and do not add access checks. The GitGuardian investigation is recorded at https://github.com/CaptainPhantasy/FloydBot/pull/1#issuecomment-6736421631 . Its historical test marker is not a credential. Do not alter unrelated app settings or attempt to make that historical warning disappear by changing current test data.

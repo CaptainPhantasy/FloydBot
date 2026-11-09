@@ -114,6 +114,7 @@ class Engine:
                     self.store.put('chats', chat)
                 current_files = context.file_records(self.store, bot)
                 context_state = self.store.get('agent_context', bot['id']) or {}
+                run['bootstrap_version'] = context_state.get('bootstrap_version', 0)
                 for record in current_files:
                     key = record['key']
                     if record['scope'] == 'shared' or key in ('agent', 'instructions', 'identity', 'soul', 'user', 'tools'):
@@ -168,7 +169,8 @@ class Engine:
             else:
                 try: available_tools = TOOLS + browser.tools() + logins.TOOLS
                 except Exception as e:
-                    available_tools = TOOLS
+                    # Copy the shared base list: per-run tools must never mutate TOOLS for later runs.
+                    available_tools = list(TOOLS)
                     emit('browser_status', {'browser': 'Safari', 'error': str(e)})
                 if bot.get('is_orchestrator'): available_tools += orchestration.TOOLS
                 available_tools += apps.tools()

@@ -70,8 +70,12 @@ def apply(profile, body, messages, tools):
     return body
 
 
-def normalize(kind, raw):
-    """Unreported cache counters stay absent; zero is meaningful only when reported."""
+def normalize(kind, raw, final=True):
+    """Unreported cache counters stay absent; zero is meaningful only when reported.
+
+    final=False marks partial counters from an interrupted stream; such usage is
+    flagged so accounting keeps the reservation uncertain instead of settling it.
+    """
     if kind == 'anthropic':
         read = raw.get('cache_read_input_tokens', 0)
         write = raw.get('cache_creation_input_tokens', 0)
@@ -97,6 +101,7 @@ def normalize(kind, raw):
         # Preserve provider-specific detail for auditing without guessing absent fields.
         result['details'] = details
     result['raw_usage'] = raw
+    result['usage_final'] = final
     return result
 
 

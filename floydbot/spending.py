@@ -72,8 +72,9 @@ def reserve(store, run, profile, history, tools):
 
 def settle(store, record, profile, usage=None, error=None):
     usage = usage or {}
-    pricing = cache.price(profile, usage)
-    record.update(status='uncertain' if error or pricing is None else 'complete',
+    partial = bool(usage) and not usage.get('usage_final', True)
+    pricing = None if partial else cache.price(profile, usage)
+    record.update(status='uncertain' if error or pricing is None or partial else 'complete',
                   finished=time.time(), usage=usage, error=error,
                   cost_usd=pricing['usd'] if pricing else None,
                   savings_usd=pricing['savings_usd'] if pricing and 'cache_read_tokens' in usage else None)

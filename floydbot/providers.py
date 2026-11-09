@@ -207,6 +207,7 @@ def stream(profile, messages, tools, emit, cancelled):
         elif kind == 'anthropic': body['max_tokens'] = int(limit)
         else: body['max_completion_tokens'] = int(limit)
     content, calls, usage = '', {}, {}
+    final_usage = False
     with request(profile, path, body, timeout=int(profile.get('timeout', 180))) as response:
         for raw in response:
             if cancelled.is_set(): break
@@ -227,6 +228,7 @@ def stream(profile, messages, tools, emit, cancelled):
                     calls[i] = {'id': 'call_' + str(i), 'type': 'function', 'function': {'name': call['function']['name'], 'arguments': json.dumps(call['function']['arguments'])}}
                 if event.get('done'):
                     usage = {k: event[k] for k in ('prompt_eval_count', 'eval_count') if k in event}
+                    final_usage = True
             elif kind == 'anthropic':
                 typ = event.get('type')
                 block = event.get('content_block', {})
@@ -237,6 +239,7 @@ def stream(profile, messages, tools, emit, cancelled):
                 if d.get('type') == 'input_json_delta': calls[event['index']]['function']['arguments'] += d['partial_json']
                 usage.update(event.get('message', {}).get('usage', {}))
                 usage.update(event.get('usage', {}))
+                if typ in ('message_delta', 'message_stop'): final_usage = True
             else:
                 d = (event.get('choices') or [{}])[0].get('delta', {})
                 delta = d.get('content') or ''
@@ -247,12 +250,13 @@ def stream(profile, messages, tools, emit, cancelled):
                     entry['function']['arguments'] += c.get('function', {}).get('arguments', '')
                 if event.get('usage'):
                     usage = event['usage']
+                    final_usage = True
             if delta:
                 content += delta
                 emit('delta', {'text': delta})
     message = {'role': 'assistant', 'content': content}
     if calls: message['tool_calls'] = [calls[k] for k in sorted(calls)]
-    return message, cache.normalize(kind, usage)
+    return message, cache.normalize(kind, usage, final=final_usage)
 
 
 def response_body(profile, messages, tools):
@@ -286,6 +290,7 @@ def response_body(profile, messages, tools):
 def stream_responses(profile, messages, tools, emit, cancelled):
     body = response_body(profile, messages, tools)
     output, content, usage = [], '', {}
+    final_usage = False
     with request(profile, '/responses', body, timeout=int(profile.get('timeout', 180))) as response:
         for raw in response:
             if cancelled.is_set(): break
@@ -302,6 +307,7 @@ def stream_responses(profile, messages, tools, emit, cancelled):
             if typ == 'response.completed':
                 result = event['response']
                 output, usage = result.get('output', []), result.get('usage', {})
+                final_usage = True
             if typ == 'response.incomplete':
                 raise ValueError('Provider response was incomplete: ' + str(event['response'].get('incomplete_details')))
     msg = {'role': 'assistant', 'content': content}
@@ -311,4 +317,4 @@ def stream_responses(profile, messages, tools, emit, cancelled):
                  for item in output if item['type'] == 'function_call']
         if calls: msg['tool_calls'] = calls
     if not output and not cancelled.is_set(): raise ValueError('Provider stream ended without a completed response.')
-    return msg, cache.normalize('openai', usage)
+    return msg, cache.normalize('openai', usage, final=final_usage)

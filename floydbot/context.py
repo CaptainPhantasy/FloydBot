@@ -97,6 +97,8 @@ def save_layers(store, bot, values):
         if 'bootstrap' in values:
             state = store.get('agent_context', bot['id']) or {'id': bot['id']}
             state['bootstrapped'] = False
+            # A version bump lets an already-running run detect a newer reset at its end.
+            state['bootstrap_version'] = state.get('bootstrap_version', 0) + 1
             store.put('agent_context', state)
 
 
@@ -185,7 +187,14 @@ def finish(store, bot, run):
         with (root / 'memory' / (datetime.now().astimezone().date().isoformat() + '.jsonl')).open('a') as f:
             f.write(json.dumps(record) + '\n')
         if run['status'] == 'complete':
-            store.put('agent_context', {'id': bot['id'], 'bootstrapped': True, 'last_success': run['id']})
+            # Only settle bootstrap when this run consumed the current bootstrap version;
+            # an owner reset saved mid-run must stay pending for the next conversation.
+            state = store.get('agent_context', bot['id']) or {'id': bot['id']}
+            state['id'] = bot['id']
+            state['last_success'] = run['id']
+            if run.get('bootstrap_version') is not None and run['bootstrap_version'] == state.get('bootstrap_version', 0):
+                state['bootstrapped'] = True
+            store.put('agent_context', state)
 
 
 def describe(store, bot):
