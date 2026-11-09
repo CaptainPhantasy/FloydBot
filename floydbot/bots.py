@@ -62,8 +62,12 @@ def save(store, data):
         root = context.ensure(store, bot)
         if old and (root / 'IDENTITY.md').read_text() == old['name'] + '\n' + old.get('role', ''):
             context.atomic_write(root / 'IDENTITY.md', bot['name'] + '\n' + bot.get('role', ''))
-        if 'instructions' in data: context.atomic_write(root / 'AGENTS.md', bot.get('instructions', ''))
+        # A profile/model save must not overwrite a Markdown edit using its old DB mirror.
+        if 'instructions' in data and (not old or data['instructions'] != old.get('instructions', '')):
+            context.save_file(root / 'AGENTS.md', bot.get('instructions', ''))
+        bot['instructions'] = (root / 'AGENTS.md').read_text()
         if 'prompt_layers' in data: context.save_layers(store, bot, data['prompt_layers'])
+        if 'prompt_layers' in data: bot['instructions'] = (root / 'AGENTS.md').read_text()
         store.put('bots', bot)
         if old.get('is_orchestrator') and not bot['is_orchestrator']:
             # The editor explains that removing this role makes its team independent.
@@ -71,6 +75,10 @@ def save(store, data):
                 if child.get('orchestrator_id') == identity:
                     store.put('bots', {**child, 'orchestrator_id': '', 'report_only_to_orchestrator': False})
         return bot
+
+
+def public(store, bot):
+    return {**bot, 'instructions': (context.ensure(store, bot) / 'AGENTS.md').read_text()}
 
 
 def team(store, bot_id):

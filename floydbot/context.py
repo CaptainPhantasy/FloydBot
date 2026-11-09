@@ -7,9 +7,13 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-FILES = {'identity': 'IDENTITY.md', 'soul': 'SOUL.md', 'user': 'USER.md',
+FILES = {'agent': 'AGENT.md', 'instructions': 'AGENTS.md', 'identity': 'IDENTITY.md', 'soul': 'SOUL.md', 'user': 'USER.md',
          'tools': 'TOOLS.md', 'bootstrap': 'BOOTSTRAP.md', 'boot': 'BOOT.md',
          'heartbeat': 'HEARTBEAT.md', 'memory': 'MEMORY.md'}
+SHARED_FILES = {'rules': 'RULES.md', 'user': 'USER.md', 'tools': 'TOOLS.md'}
+TIMING = {key: 'New conversation' for key in FILES}
+TIMING.update(bootstrap='Until first successful run', boot='First run after service starts',
+              heartbeat='Recurring check-in', memory='Current working memory')
 DEFAULTS = {
     'soul': 'Be direct, thoughtful and practical. Report what you observed and verified.',
     'user': 'Follow the owner’s current instructions and saved assignments.',
@@ -35,7 +39,9 @@ def atomic_write(path, content):
 
 def ensure(store, bot):
     root = directory(store, bot['id'])
-    values = {**DEFAULTS, 'identity': bot['name'] + '\n' + bot.get('role', '')}
+    values = {**DEFAULTS, 'identity': bot['name'] + '\n' + bot.get('role', ''),
+              'agent': '# ' + bot['name'] + '\n\n<!-- Bot-specific mission and operating notes. Existing identity and soul files remain active. -->\n',
+              'instructions': bot.get('instructions', '')}
     with store.lock:
         for key, filename in FILES.items():
             p = root / filename
@@ -45,6 +51,31 @@ def ensure(store, bot):
         (root / 'memory').mkdir(exist_ok=True)
         (root / 'conversations').mkdir(exist_ok=True)
     return root
+
+
+def shared_layers(store):
+    root = store.directory / 'global'
+    with store.lock:
+        for name in SHARED_FILES.values():
+            path = root / name
+            if not path.exists(): atomic_write(path, '')
+        return {key: (root / name).read_text() for key, name in SHARED_FILES.items()}
+
+
+def save_shared(store, values):
+    shared_layers(store)
+    if not isinstance(values, dict): raise ValueError('Shared prompt files must contain named text fields.')
+    with store.lock:
+        for key, value in values.items():
+            if key in SHARED_FILES:
+                save_file(store.directory / 'global' / SHARED_FILES[key], str(value))
+
+
+def save_file(path, content):
+    if path.exists() and path.read_text() == content: return
+    if path.exists():
+        atomic_write(path.with_name(path.name + '.backup-' + str(time.time_ns())), path.read_text())
+    atomic_write(path, content)
 
 
 def layers(store, bot):
@@ -58,7 +89,10 @@ def save_layers(store, bot, values):
     root = ensure(store, bot)
     with store.lock:
         for key, value in values.items():
-            if key in FILES: atomic_write(root / FILES[key], str(value))
+            if key in FILES: save_file(root / FILES[key], str(value))
+        if 'instructions' in values:
+            current = store.get('bots', bot['id']) or bot
+            store.put('bots', {**current, 'instructions': str(values['instructions'])})
         if 'bootstrap' in values:
             state = store.get('agent_context', bot['id']) or {'id': bot['id']}
             state['bootstrapped'] = False
@@ -70,22 +104,45 @@ def skill_catalog(store, bot):
     result = []
     for root in roots:
         if not root.is_dir(): continue
-        for p in sorted(root.glob('*/SKILL.md')):
+        for p in sorted(set(root.glob('*/SKILL.md')) | set(root.glob('*.md'))):
             try: head = p.read_text(errors='replace')[:1800]
             except OSError as e:
                 result.append({'name': p.parent.name, 'path': str(p), 'error': str(e)})
                 continue
             description = re.search(r'^description:\s*(.*)', head, re.M)
-            result.append({'name': p.parent.name, 'description': description.group(1) if description else '', 'path': str(p)})
+            result.append({'name': p.parent.name if p.name == 'SKILL.md' else p.stem,
+                           'description': description.group(1) if description else '', 'path': str(p)})
     return result
 
 
 def stable_prompt(store, bot):
     values = layers(store, bot)
-    parts = [f'## {FILES[k]}\n{values[k]}' for k in ('identity', 'soul', 'user', 'tools') if values[k]]
-    parts.append('## AGENTS.md\n' + (ensure(store, bot) / 'AGENTS.md').read_text())
+    shared = shared_layers(store)
+    parts = [f'## global/{SHARED_FILES[k]}\n{shared[k]}' for k in SHARED_FILES if shared[k]]
+    parts += [f'## {FILES[k]}\n{values[k]}' for k in ('agent', 'identity', 'soul', 'user', 'tools', 'instructions') if values[k]]
     if bot.get('knowledge'): parts.append('## Owner reference material\n' + bot['knowledge'])
     return '\n\n'.join(parts)
+
+
+def file_records(store, bot):
+    values, shared = layers(store, bot), shared_layers(store)
+    result = []
+    for scope, mapping, contents, root in (
+        ('shared', SHARED_FILES, shared, store.directory / 'global'),
+        ('bot', FILES, values, directory(store, bot['id'])),
+    ):
+        for key, name in mapping.items():
+            body = contents[key]
+            result.append({'scope': scope, 'key': key, 'filename': name, 'path': str(root / name),
+                           'sha256': hashlib.sha256(body.encode()).hexdigest(), 'bytes': len(body.encode()),
+                           'timing': 'Every bot · new conversation' if scope == 'shared' else TIMING[key]})
+    return result
+
+
+def snapshot(store, bot):
+    with store.lock:
+        return {'bot_id': bot['id'], 'created': time.time(), 'stable': stable_prompt(store, bot),
+                'files': file_records(store, bot)}
 
 
 def working_context(store, bot, boot=False):
@@ -126,5 +183,11 @@ def finish(store, bot, run):
 
 
 def describe(store, bot):
-    return {'layers': layers(store, bot), 'directory': str(directory(store, bot['id'])),
-            'skills': skill_catalog(store, bot), 'state': store.get('agent_context', bot['id']) or {}}
+    recent = sorted((r for r in store.all('runs') if r.get('bot_id') == bot['id'] and r.get('prompt_files')),
+                    key=lambda r: r.get('started', 0), reverse=True)
+    last = recent[0] if recent else None
+    return {'layers': layers(store, bot), 'shared_layers': shared_layers(store),
+            'files': file_records(store, bot), 'directory': str(directory(store, bot['id'])),
+            'skills': skill_catalog(store, bot), 'state': store.get('agent_context', bot['id']) or {},
+            'preview': stable_prompt(store, bot),
+            'last_run': {k: last.get(k) for k in ('id', 'chat_id', 'status', 'prompt_files', 'system_prompt', 'working_context', 'task_prompt')} if last else None}

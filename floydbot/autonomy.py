@@ -48,8 +48,9 @@ def launch(engine, bot_id, manual=False):
         store.put('heartbeats', job)
         store.put('chats', chat)
         try:
-            prompt = context.layers(store, bot)['heartbeat'].strip() or context.DEFAULTS['heartbeat']
-            run = engine.start(chat['id'], prompt, trigger='heartbeat')
+            with store.lock:
+                prompt = context.layers(store, bot)['heartbeat'].strip() or context.DEFAULTS['heartbeat']
+                run = engine.start(chat['id'], prompt, trigger='heartbeat')
             job.update(last_run_id=run['id'], last_error='')
             store.put('heartbeats', job)
             return run

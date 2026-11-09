@@ -62,8 +62,8 @@ def make_server(port, directory):
                 return
             if path == '/api/state':
                 return self.send_json({'settings': store.get('settings', 'main'), 'providers': [{**p, 'models': providers.saved_models(p)} for p in store.all('providers')],
-                                      'bots': store.all('bots'), 'zapier': [zapier.public(r) for r in store.all('zapier')], 'browser_logins': store.all('browser_logins'), 'chats': store.all('chats'), 'schedules': store.all('schedules'),
-                                      'runs': store.all('runs')[:100], 'heartbeats': store.all('heartbeats'), 'reports': store.all('reports'), 'backgrounds': store.all('backgrounds'), 'coding_platforms': coding.inventory()})
+                                      'bots': [bots.public(store, b) for b in store.all('bots')], 'zapier': [zapier.public(r) for r in store.all('zapier')], 'browser_logins': store.all('browser_logins'), 'chats': [{k: v for k, v in c.items() if k != 'prompt_snapshot'} for c in store.all('chats')], 'schedules': store.all('schedules'),
+                                      'runs': [{k: v for k, v in r.items() if k not in ('system_prompt', 'working_context', 'task_prompt', 'prompt_files')} for r in store.all('runs')[:100]], 'heartbeats': store.all('heartbeats'), 'reports': store.all('reports'), 'backgrounds': store.all('backgrounds'), 'coding_platforms': coding.inventory()})
             if path == '/api/bot-context':
                 bot = store.get('bots', query.get('id', [''])[0])
                 if not bot: raise ValueError('Bot not found.')
@@ -194,6 +194,7 @@ def make_server(port, directory):
                 bot = store.get('bots', d['id'])
                 if not bot: raise ValueError('Bot not found.')
                 context.save_layers(store, bot, d.get('layers', {}))
+                if 'shared_layers' in d: context.save_shared(store, d['shared_layers'])
                 if 'skill_paths' in d: bots.save(store, {'id': bot['id'], 'skill_paths': d['skill_paths']})
                 return self.send_json(context.describe(store, bot))
             if path == '/api/autonomy':

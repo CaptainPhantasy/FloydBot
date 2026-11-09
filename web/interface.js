@@ -16,6 +16,7 @@ setInterface(document.documentElement.dataset.interface);
 const featureGuide = [
   ['models', 'Models & costs', 'Add providers and models. Set caching, prices, and your spending cap.'],
   ['bots', 'My bots', 'Create bots. Set their model, personality, memory, skills, team, and recurring work.'],
+  ['prompts', 'Prompt files', 'Edit each bot’s Markdown instructions, soul, memory, startup, and check-in files. Shared files apply to all bots.'],
   ['chat', 'Conversations', 'Give a bot a task. Attach text files, use tools, or run your chosen coding app.'],
   ['files', 'Files & drives', 'Browse, edit, create, upload, and download files on your Mac and drives.'],
   ['apps', 'Connected apps', 'Connect Zapier. Choose which connections each bot uses in its profile.'],
