@@ -7,7 +7,7 @@ The owner forbids adding access gates, login requirements, approval walls, or co
 
 ## PR #1 review repair assignment
 
-These are the exact review findings for Preview at 08e6ea37854fa64aecf675f4084edaa5b3b74e94. Repair the three functional defects with focused regression coverage. The security finding requires a separate owner decision; until that decision is recorded here, report it as pending and DO NOT add authentication, Origin/CSRF enforcement, or request-blocking rules.
+These are the exact review findings for Preview at 08e6ea37854fa64aecf675f4084edaa5b3b74e94. Repair the three functional defects with focused regression coverage. The owner has now explicitly approved the browser request check ("Allow the browser request check"). Validate browser commands against this instance's local and actual Tailscale origins before dispatch. Do not add a login, bot approvals, or local-user authentication; those remain outside this approval.
 
 ### floydbot/agent.py:175
 
@@ -69,4 +69,6 @@ The functional repair candidate was recovered from FATCHIN job `job_20261109T090
 
 For the next repair pass, inspect the existing fixes and run the configured checks. Only change code if an actual defect remains. The configured Python check creates an isolated environment inside FATCHIN's excluded dependency folder, so MCP fixture child processes can import the installed SDK without changing the app's environment or weakening any checks. Do not try to install packages repeatedly through the agent command tool.
 
-The access-control finding remains pending an explicit owner decision. Leave that finding open, accurately report it, and do not add access checks. The GitGuardian investigation is recorded at https://github.com/CaptainPhantasy/FloydBot/pull/1#issuecomment-6736421631 . Its historical test marker is not a credential. Do not alter unrelated app settings or attempt to make that historical warning disappear by changing current test data.
+The browser request component is now approved. Verify legitimate local/Tailscale writes and reject unrelated-page writes and MCP setup before dispatch. Leave the broader security finding open and accurately explain that local-user authentication has not been authorized. The GitGuardian investigation is recorded at https://github.com/CaptainPhantasy/FloydBot/pull/1#issuecomment-6736421631 . Its historical test marker is not a credential. Do not alter unrelated app settings or attempt to make that historical warning disappear by changing current test data.
+
+The owner also reported a rotated Google Maps key requiring remote cleanup. Treat that as a separate report; do not assume the previously investigated test marker explains it. Locate the exact affected repository and history before changing or claiming to clear that report. Never copy a key into comments, logs, evidence, or test fixtures.

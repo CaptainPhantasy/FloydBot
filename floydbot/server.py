@@ -3,6 +3,8 @@ import base64
 import json
 import mimetypes
 import os
+import shutil
+import subprocess
 import threading
 import time
 import urllib.parse
@@ -13,6 +15,59 @@ from .agent import Engine, execute
 from . import providers, coding, safari, logins, bots, context, autonomy, spending, cache, zapier, local_models, mcp_connections, skills, mcp_oauth, plugins
 
 WEB = Path(__file__).resolve().parent.parent / 'web'
+
+
+def _origin(value, *, referer=False):
+    """Normalize a browser's source without accepting opaque or partial origins."""
+    try:
+        if not value or any(c.isspace() for c in value): return None
+        url = urllib.parse.urlsplit(value)
+        if url.scheme not in ('http', 'https') or not url.hostname: return None
+        if url.username is not None or url.password is not None: return None
+        if not referer and (url.path or url.query or url.fragment): return None
+        port = url.port if url.port is not None else (443 if url.scheme == 'https' else 80)
+        if not 0 < port < 65536: return None
+        return url.scheme, url.hostname.lower(), port
+    except ValueError:
+        return None
+
+
+def browser_origins(port):
+    """Use this instance's local URLs and its actual Tailscale Serve route."""
+    origins = {_origin(f'http://{host}:{port}') for host in ('localhost', '127.0.0.1', '[::1]')}
+    command = shutil.which('tailscale')
+    if not command: return origins
+    try:
+        config = json.loads(subprocess.check_output(
+            [command, 'serve', 'status', '--json'], timeout=3, stderr=subprocess.DEVNULL))
+        for authority, site in config.get('Web', {}).items():
+            # Only routes to this instance count, not other apps on the same Mac.
+            proxy = urllib.parse.urlsplit(site.get('Handlers', {}).get('/', {}).get('Proxy', ''))
+            if proxy.scheme != 'http' or proxy.hostname not in ('127.0.0.1', 'localhost', '::1'): continue
+            if proxy.port != port or proxy.path not in ('', '/'): continue
+            target = _origin('https://' + authority)
+            if target and config.get('TCP', {}).get(str(target[2]), {}).get('HTTPS'):
+                origins.add(target)
+    except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
+        pass
+    return origins
+
+
+def browser_request_allowed(headers, origins):
+    """Check browser commands; headerless JSON API clients remain supported.
+
+    Origins come from server configuration, never Host or forwarded headers.
+    A cross-site browser cannot send headerless application/json without a
+    successful preflight, which this server does not grant.
+    """
+    if headers.get('Sec-Fetch-Site', '').lower() in ('cross-site', 'same-site'): return False
+    for name in ('Origin', 'Referer'):
+        values = headers.get_all(name, [])
+        if len(values) > 1: return False
+        if values:
+            return _origin(values[0], referer=name == 'Referer') in origins
+    if headers.get('Sec-Fetch-Site') is not None: return False
+    return headers.get('Content-Type', '').split(';', 1)[0].strip().lower() == 'application/json'
 
 
 def make_server(port, directory):
@@ -131,6 +186,9 @@ def make_server(port, directory):
         def do_POST(self):
             self.headers_in = self.headers
             try:
+                if not browser_request_allowed(self.headers, self.server.browser_origins):
+                    self.close_connection = True
+                    return self.send_json({'error': 'Open FloydBot and try this action from its own page.'}, 403)
                 data = json.loads(self.rfile.read(int(self.headers_in.get('Content-Length', 0))) or b'{}')
                 self.post(data)
             except (BrokenPipeError, ConnectionResetError): pass
@@ -276,6 +334,7 @@ def make_server(port, directory):
     server = WorkspaceServer(('127.0.0.1', port), Handler)
     server.daemon_threads = True
     server.store, server.engine = store, engine
+    server.browser_origins = browser_origins(server.server_port)
     return server
 
 
