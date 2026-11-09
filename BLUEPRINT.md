@@ -245,3 +245,14 @@ Each bot has its own name, PNG/JPEG avatar, provider/model assignment, instructi
 Orchestrators receive `list_team`, `delegate_tasks`, and `read_team_reports`. A delegation batch starts independent child runs before awaiting their reports, retaining each child's explicit provider/model and specialty instructions. The parent gets every success/error/cancellation report and can inspect real artifacts and run checks before the final deliverable. Owner Stop propagates to descendants. Direct work on an exclusive-reporting bot goes to its selected manager's report inbox while the owner retains conversation visibility. Ordinary direct conversations stay independent when exclusive reporting is off. Reporting destinations are fixed at run start; later team edits apply to new work.
 
 Avatar images remain in the local bot records, not the Git repository. The team tree and individual editor work on desktop and phone-sized Safari. Runtime and browser evidence is in `evidence/bot-controls.json`, `bot-hierarchy.json`, `hierarchy-execution.json`, `parallel-orchestration.json`, and `hierarchy-live.json`. Deterministic tests explicitly include a dishonest success report, failed artifact verification, specialist correction, and a subsequent real passing check; live selected-model proof is recorded separately.
+
+
+## Preview implementation update
+
+The Preview branch now adds the owner-directed visual workspace: office backgrounds, separate opacity/text controls, independently collapsible sidebars, compact custom bot cards and nine optional Drive-sourced personalities. The application retains per-bot owner-selected providers/models and reporting hierarchy.
+
+Per-bot Identity, Soul, User, Tools, Bootstrap, Boot, Heartbeat and Memory files are editable through Profile. Instructions remain in AGENTS.md, skills load on demand, and saved transcript references make earlier work available to fresh check-ins. Owner-enabled recurring work persists in SQLite under a dedicated Preview launchd service.
+
+Model-specific caching adapters preserve stable prefixes and actual provider usage. The owner supplies prices and chooses any cap or unlimited; simultaneous requests share reservations. Missing usage/prices remain unknown. The provider invoice, external applications and tool charges are outside this estimate.
+
+Current evidence: `evidence/preview-gui-review.json`, `evidence/preview-cards-mind-gui.json`, `evidence/preview-live-autonomy.json`, and the harness dossier. The live autonomy check used the existing Ollama cloud model twice across restart. OpenAI/Anthropic cache behavior was exercised against local protocol fixtures; no paid-provider cache-hit or24-hour endurance claim is made. Broader marketplace, messaging, native desktop-control and voice surfaces retain their original scope status.

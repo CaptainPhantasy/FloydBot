@@ -1,0 +1,52 @@
+{
+  "date_local": "2026-11-08",
+  "connection_name": "FloydBot \u00b7 My Zapier apps",
+  "connection_id": "37b5394eaf394a38a41ec50e0f93874d",
+  "available_tools": 42,
+  "enabled_apps_count": 29,
+  "enabled_apps": [
+    "Google AI Studio (Gemini)",
+    "Mistral AI",
+    "SignalWire",
+    "Zoom",
+    "CrewAI",
+    "Google Tasks",
+    "Stripe",
+    "HubSpot",
+    "Anthropic (Claude)",
+    "Google Meet",
+    "Amazon S3",
+    "OpenRouter",
+    "Google Docs",
+    "Transkriptor",
+    "Vercel",
+    "Google Workspace Admin",
+    "Google Business Profile",
+    "Gmail",
+    "Google Calendar",
+    "LinkedIn",
+    "GitHub",
+    "ChatGPT (OpenAI)",
+    "Google Drive",
+    "Notion",
+    "MCP Client by Zapier",
+    "Google Sheets",
+    "ElevenLabs",
+    "SMS by Zapier",
+    "Zapier Manager"
+  ],
+  "chat_id": "ac9bbca5a4a64b48ba2c3c485b67ae27",
+  "run_id": "8cef4cbe24324cdbb90c9205021c1134",
+  "status": "complete",
+  "model": "deepseek-v4.1-flash:cloud",
+  "provider": "Ollama \u00b7 DeepSeek cloud",
+  "remote_tools_called": [
+    "zapier_inspect_zapier_actions_25c4befd5498"
+  ],
+  "external_mutations": false,
+  "local_memory_writes": [
+    "/Users/floyd/.floydbot-preview/agents/floyd/MEMORY.md"
+  ],
+  "credential_returned_by_state_api": false,
+  "scope": "Live authentication, discovery, and one read-only Zapier inspection through FloydBot chat; individual app actions were not executed."
+}

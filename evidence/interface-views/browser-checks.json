@@ -1,0 +1,143 @@
+{
+  "date": "2026-11-08",
+  "url": "https://mac-mini.tail58d565.ts.net:8448/",
+  "method": "Real Chrome UI clicks, form edits without submitting, DOM comparisons, screenshots, and a 390 by 844 viewport check.",
+  "profileTabs": [
+    {
+      "tab": "Model & reporting",
+      "equal": true,
+      "fields": 5,
+      "actions": 1
+    },
+    {
+      "tab": "Instructions",
+      "equal": true,
+      "fields": 2,
+      "actions": 1
+    },
+    {
+      "tab": "Memory & routines",
+      "equal": true,
+      "fields": 12,
+      "actions": 13
+    },
+    {
+      "tab": "Connected apps",
+      "equal": true,
+      "fields": 2,
+      "actions": 2
+    },
+    {
+      "tab": "Conversations",
+      "equal": true,
+      "fields": 0,
+      "actions": 8
+    }
+  ],
+  "pages": [
+    {
+      "page": "chat-view",
+      "equal": true,
+      "fieldCount": 4,
+      "actionCount": 8
+    },
+    {
+      "page": "files-view",
+      "equal": true,
+      "fieldCount": 2,
+      "actionCount": 35
+    },
+    {
+      "page": "models-view",
+      "equal": true,
+      "fieldCount": 3,
+      "actionCount": 11
+    },
+    {
+      "page": "apps-view",
+      "equal": true,
+      "fieldCount": 0,
+      "actionCount": 10
+    },
+    {
+      "page": "logins-view",
+      "equal": true,
+      "fieldCount": 0,
+      "actionCount": 1
+    },
+    {
+      "page": "schedules-view",
+      "equal": true,
+      "fieldCount": 0,
+      "actionCount": 3
+    },
+    {
+      "page": "activity-view",
+      "equal": true,
+      "fieldCount": 0,
+      "actionCount": 16
+    },
+    {
+      "page": "settings-view",
+      "equal": true,
+      "fieldCount": 5,
+      "actionCount": 6
+    }
+  ],
+  "checks": [
+    {
+      "check": "Unsaved bot instructions survive mode switch",
+      "pass": true
+    },
+    {
+      "check": "Unsent chat draft survives mode switch",
+      "pass": true
+    },
+    {
+      "check": "Text view persists after reload",
+      "pass": true
+    },
+    {
+      "check": "Text view offers custom card preview",
+      "pass": true
+    },
+    {
+      "check": "Text phone layout fits 390px",
+      "pass": true
+    },
+    {
+      "check": "Both views expose every appearance control",
+      "pass": true
+    },
+    {
+      "check": "Phone navigation exposes all nine feature destinations",
+      "pass": true
+    },
+    {
+      "check": "Visual phone layout fits 390px",
+      "pass": true
+    },
+    {
+      "check": "Phone can open memory and recurring-work controls",
+      "pass": true
+    },
+    {
+      "check": "Text phone retains memory and recurring-work controls",
+      "pass": true
+    },
+    {
+      "check": "Text navigation collapses and reopens",
+      "pass": true
+    },
+    {
+      "check": "Visual view persists after reload",
+      "pass": true
+    },
+    {
+      "check": "Visual navigation retains all feature destinations",
+      "pass": true
+    }
+  ],
+  "consoleErrors": [],
+  "limitations": "Phone acceptance used Chrome at an iPhone-sized viewport, not physical iPhone Safari. Existing external actions were not repeated."
+}

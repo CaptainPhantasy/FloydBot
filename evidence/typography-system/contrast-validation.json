@@ -1,0 +1,387 @@
+{
+  "method": "Definitive contrast pass. For Visual, stop compositing at body because the fixed photograph paints above the body background. Bound that photograph with both black and white, then composite each actual ancestor surface and ink. Test stylesheet uses product defaults: 88% panel opacity, 100% text opacity, 100% or 200% text scale. This changes only the disposable test tab; owner settings remain unrestricted. Samples do not constitute a full-app WCAG audit.",
+  "observations": [
+    {
+      "case": "visual-default-100",
+      "avatarWidths": [
+        32,
+        32,
+        32,
+        32
+      ],
+      "contrastFailures": [],
+      "maxText": 28,
+      "minContrast": 5.660787483220521,
+      "minText": 14,
+      "overflow": [],
+      "root": 16,
+      "theme": "dark",
+      "view": "visual",
+      "viewport": 1859,
+      "words": [
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Safari verification bot",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Safari"
+            },
+            {
+              "lines": 1,
+              "word": "verification"
+            },
+            {
+              "lines": 1,
+              "word": "bot"
+            }
+          ]
+        },
+        {
+          "name": "Weekend planner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Weekend"
+            },
+            {
+              "lines": 1,
+              "word": "planner"
+            }
+          ]
+        },
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Floyd",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Floyd"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "visual-default-200",
+      "avatarWidths": [
+        64,
+        64,
+        64,
+        64
+      ],
+      "contrastFailures": [],
+      "maxText": 56,
+      "minContrast": 5.660787483220521,
+      "minText": 28,
+      "overflow": [],
+      "root": 32,
+      "theme": "dark",
+      "view": "visual",
+      "viewport": 1859,
+      "words": [
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Safari verification bot",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Safari"
+            },
+            {
+              "lines": 1,
+              "word": "verification"
+            },
+            {
+              "lines": 1,
+              "word": "bot"
+            }
+          ]
+        },
+        {
+          "name": "Weekend planner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Weekend"
+            },
+            {
+              "lines": 1,
+              "word": "planner"
+            }
+          ]
+        },
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Floyd",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Floyd"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "visual-default-spacing",
+      "avatarWidths": [
+        32,
+        32,
+        32,
+        32
+      ],
+      "contrastFailures": [],
+      "maxText": 28,
+      "minContrast": 5.660787483220521,
+      "minText": 14,
+      "overflow": [],
+      "root": 16,
+      "theme": "dark",
+      "view": "visual",
+      "viewport": 1859,
+      "words": [
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Safari verification bot",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Safari"
+            },
+            {
+              "lines": 1,
+              "word": "verification"
+            },
+            {
+              "lines": 1,
+              "word": "bot"
+            }
+          ]
+        },
+        {
+          "name": "Weekend planner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Weekend"
+            },
+            {
+              "lines": 1,
+              "word": "planner"
+            }
+          ]
+        },
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Floyd",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Floyd"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "visual-default-320",
+      "avatarWidths": [
+        32,
+        32,
+        32,
+        32
+      ],
+      "contrastFailures": [],
+      "maxText": 28,
+      "minContrast": 5.660787483220521,
+      "minText": 14,
+      "overflow": [],
+      "root": 16,
+      "theme": "dark",
+      "view": "visual",
+      "viewport": 320,
+      "words": [
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Safari verification bot",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Safari"
+            },
+            {
+              "lines": 1,
+              "word": "verification"
+            },
+            {
+              "lines": 1,
+              "word": "bot"
+            }
+          ]
+        },
+        {
+          "name": "Weekend planner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Weekend"
+            },
+            {
+              "lines": 1,
+              "word": "planner"
+            }
+          ]
+        },
+        {
+          "name": "Project partner",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Project"
+            },
+            {
+              "lines": 1,
+              "word": "partner"
+            }
+          ]
+        },
+        {
+          "name": "Floyd",
+          "words": [
+            {
+              "lines": 1,
+              "word": "Floyd"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case": "text-default-320",
+      "avatarWidths": [],
+      "contrastFailures": [],
+      "maxText": 28,
+      "minContrast": 11.02776814393217,
+      "minText": 14,
+      "overflow": [],
+      "root": 16,
+      "theme": "dark",
+      "view": "text",
+      "viewport": 320,
+      "words": []
+    },
+    {
+      "case": "text-default-200",
+      "avatarWidths": [],
+      "contrastFailures": [],
+      "maxText": 56,
+      "minContrast": 11.02776814393217,
+      "minText": 28,
+      "overflow": [],
+      "root": 32,
+      "theme": "dark",
+      "view": "text",
+      "viewport": 1859,
+      "words": []
+    },
+    {
+      "case": "text-default-spacing",
+      "avatarWidths": [],
+      "contrastFailures": [],
+      "maxText": 28,
+      "minContrast": 11.02776814393217,
+      "minText": 14,
+      "overflow": [],
+      "root": 16,
+      "theme": "dark",
+      "view": "text",
+      "viewport": 1859,
+      "words": []
+    }
+  ]
+}

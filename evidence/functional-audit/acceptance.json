@@ -1,0 +1,329 @@
+{
+  "captured_at": 1794212961.815538,
+  "human_workflows": {
+    "public_plugin": {
+      "id": "88f852cb620c4f7693500fe9b4bff7bf",
+      "bot_id": "9fac61b69ba94d34ac959fd54e7dec7c",
+      "parent_run_id": "",
+      "report_to": "",
+      "trigger": "owner",
+      "status": "complete",
+      "started": 1794209042.3446999,
+      "finished": 1794209087.654685,
+      "provider_id": "960f087565a04f6fb61705a678308cdd",
+      "model": "deepseek-v4.1-flash:cloud",
+      "usage": {
+        "input_tokens": 186421,
+        "output_tokens": 1217,
+        "unknown_cost_requests": 8
+      }
+    },
+    "background": {
+      "id": "25a0487a4fde44968b22fdb7a8e9b58a",
+      "bot_id": "d113ee9d434845bb8c3327a3442eb078",
+      "parent_run_id": "",
+      "report_to": "",
+      "trigger": "heartbeat",
+      "status": "complete",
+      "started": 1794209751.330462,
+      "finished": 1794209760.44539,
+      "provider_id": "960f087565a04f6fb61705a678308cdd",
+      "model": "deepseek-v4.1-flash:cloud",
+      "usage": {
+        "input_tokens": 158679,
+        "output_tokens": 1501,
+        "unknown_cost_requests": 8
+      }
+    },
+    "word_skill": {
+      "id": "081c816824e14ea0b2d26de9fc532523",
+      "bot_id": "d113ee9d434845bb8c3327a3442eb078",
+      "parent_run_id": "",
+      "report_to": "",
+      "trigger": "owner",
+      "status": "complete",
+      "started": 1794210319.164031,
+      "finished": 1794210425.847893,
+      "provider_id": "960f087565a04f6fb61705a678308cdd",
+      "model": "deepseek-v4.1-flash:cloud",
+      "usage": {
+        "input_tokens": 1140360,
+        "output_tokens": 8655,
+        "unknown_cost_requests": 37
+      }
+    },
+    "team": {
+      "id": "fe3e4d5fd61c4578bcb343f849be323b",
+      "bot_id": "d113ee9d434845bb8c3327a3442eb078",
+      "parent_run_id": "",
+      "report_to": "",
+      "trigger": "owner",
+      "status": "complete",
+      "started": 1794212001.194771,
+      "finished": 1794212051.934071,
+      "provider_id": "960f087565a04f6fb61705a678308cdd",
+      "model": "deepseek-v4.1-flash:cloud",
+      "usage": {
+        "input_tokens": 580730,
+        "output_tokens": 4971,
+        "unknown_cost_requests": 13
+      }
+    },
+    "shopping_worker": {
+      "id": "09558998998c4409a74b38fe750865c6",
+      "bot_id": "9fac61b69ba94d34ac959fd54e7dec7c",
+      "parent_run_id": "fe3e4d5fd61c4578bcb343f849be323b",
+      "report_to": "d113ee9d434845bb8c3327a3442eb078",
+      "trigger": "owner",
+      "status": "complete",
+      "started": 1794212005.684413,
+      "finished": 1794212010.609805,
+      "provider_id": "960f087565a04f6fb61705a678308cdd",
+      "model": "deepseek-v4.1-flash:cloud",
+      "usage": {
+        "input_tokens": 76920,
+        "output_tokens": 630,
+        "unknown_cost_requests": 4
+      }
+    },
+    "timeline_worker": {
+      "id": "1b4cc063a78b4a5abae825ed4594ab4b",
+      "bot_id": "f2d5bd0eb27b4d658ad8c479dd2c33a5",
+      "parent_run_id": "fe3e4d5fd61c4578bcb343f849be323b",
+      "report_to": "d113ee9d434845bb8c3327a3442eb078",
+      "trigger": "owner",
+      "status": "complete",
+      "started": 1794212005.701896,
+      "finished": 1794212020.235966,
+      "provider_id": "960f087565a04f6fb61705a678308cdd",
+      "model": "deepseek-v4.1-flash:cloud",
+      "usage": {
+        "input_tokens": 180198,
+        "output_tokens": 2352,
+        "unknown_cost_requests": 9
+      }
+    },
+    "human_correction": {
+      "id": "d2dd3582db5c4bd7b3cf7844bc3c0e51",
+      "bot_id": "d113ee9d434845bb8c3327a3442eb078",
+      "parent_run_id": "",
+      "report_to": "",
+      "trigger": "owner",
+      "status": "complete",
+      "started": 1794212208.660862,
+      "finished": 1794212240.648693,
+      "provider_id": "960f087565a04f6fb61705a678308cdd",
+      "model": "deepseek-v4.1-flash:cloud",
+      "usage": {
+        "input_tokens": 695487,
+        "output_tokens": 5494,
+        "unknown_cost_requests": 12
+      }
+    }
+  },
+  "heartbeat_prompt_files": [
+    {
+      "scope": "shared",
+      "key": "rules",
+      "filename": "RULES.md",
+      "path": "/Users/floyd/.floydbot-preview/global/RULES.md",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "timing": "Every bot \u00b7 new conversation",
+      "included": false
+    },
+    {
+      "scope": "shared",
+      "key": "user",
+      "filename": "USER.md",
+      "path": "/Users/floyd/.floydbot-preview/global/USER.md",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "timing": "Every bot \u00b7 new conversation",
+      "included": false
+    },
+    {
+      "scope": "shared",
+      "key": "tools",
+      "filename": "TOOLS.md",
+      "path": "/Users/floyd/.floydbot-preview/global/TOOLS.md",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "timing": "Every bot \u00b7 new conversation",
+      "included": false
+    },
+    {
+      "scope": "bot",
+      "key": "agent",
+      "filename": "AGENT.md",
+      "path": "/Users/floyd/.floydbot-preview/agents/d113ee9d434845bb8c3327a3442eb078/AGENT.md",
+      "sha256": "9dd15a175b11d650876e22d77ef3096e805e72eb9d6a390ffe9e6c7c40dc6db9",
+      "bytes": 125,
+      "timing": "New conversation",
+      "included": true
+    },
+    {
+      "scope": "bot",
+      "key": "instructions",
+      "filename": "AGENTS.md",
+      "path": "/Users/floyd/.floydbot-preview/agents/d113ee9d434845bb8c3327a3442eb078/AGENTS.md",
+      "sha256": "9c4815117766c5228357267ccbd130fdcf07e706f6b5540bc0cc0ff3872c2212",
+      "bytes": 1020,
+      "timing": "New conversation",
+      "included": true
+    },
+    {
+      "scope": "bot",
+      "key": "identity",
+      "filename": "IDENTITY.md",
+      "path": "/Users/floyd/.floydbot-preview/agents/d113ee9d434845bb8c3327a3442eb078/IDENTITY.md",
+      "sha256": "56fba9a9cb5474b969bd7134ab27ea6c28239308377032bd6b3f4dbb02d40b85",
+      "bytes": 93,
+      "timing": "New conversation",
+      "included": true
+    },
+    {
+      "scope": "bot",
+      "key": "soul",
+      "filename": "SOUL.md",
+      "path": "/Users/floyd/.floydbot-preview/agents/d113ee9d434845bb8c3327a3442eb078/SOUL.md",
+      "sha256": "7010be4fa367582a4a7634c7c0caf1dd613e7763cc7842ab8eaf2eb997fef913",
+      "bytes": 495,
+      "timing": "New conversation",
+      "included": true
+    },
+    {
+      "scope": "bot",
+      "key": "user",
+      "filename": "USER.md",
+      "path": "/Users/floyd/.floydbot-preview/agents/d113ee9d434845bb8c3327a3442eb078/USER.md",
+      "sha256": "590af07a8db554ce0fdff600fe7eaaf5e1b46165a82d48e71b284fe2135686ee",
+      "bytes": 295,
+      "timing": "New conversation",
+      "included": true
+    },
+    {
+      "scope": "bot",
+      "key": "tools",
+      "filename": "TOOLS.md",
+      "path": "/Users/floyd/.floydbot-preview/agents/d113ee9d434845bb8c3327a3442eb078/TOOLS.md",
+      "sha256": "0b414d84b54ed0888e55324446f6b9293b8a08de46a125b9084499c4b55f39f1",
+      "bytes": 267,
+      "timing": "New conversation",
+      "included": true
+    },
+    {
+      "scope": "bot",
+      "key": "bootstrap",
+      "filename": "BOOTSTRAP.md",
+      "path": "/Users/floyd/.floydbot-preview/agents/d113ee9d434845bb8c3327a3442eb078/BOOTSTRAP.md",
+      "sha256": "c297f5f4c88aa230ab7da39d89a37786e59d17c712c03655d50d7ea0282eb546",
+      "bytes": 272,
+      "timing": "Until first successful run",
+      "included": true
+    },
+    {
+      "scope": "bot",
+      "key": "boot",
+      "filename": "BOOT.md",
+      "path": "/Users/floyd/.floydbot-preview/agents/d113ee9d434845bb8c3327a3442eb078/BOOT.md",
+      "sha256": "517c9a2325c92e97beb0de7e138cc0cf0a331d5c525cc15dffaf08c17b5bef2e",
+      "bytes": 144,
+      "timing": "First run after service starts",
+      "included": true
+    },
+    {
+      "scope": "bot",
+      "key": "heartbeat",
+      "filename": "HEARTBEAT.md",
+      "path": "/Users/floyd/.floydbot-preview/agents/d113ee9d434845bb8c3327a3442eb078/HEARTBEAT.md",
+      "sha256": "4515d14601dfb41f2c57298f2d0dae89bc39f99cc3fe5e4c9ca9574923dba808",
+      "bytes": 368,
+      "timing": "Recurring check-in",
+      "included": true
+    },
+    {
+      "scope": "bot",
+      "key": "memory",
+      "filename": "MEMORY.md",
+      "path": "/Users/floyd/.floydbot-preview/agents/d113ee9d434845bb8c3327a3442eb078/MEMORY.md",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "timing": "Current working memory",
+      "included": false
+    }
+  ],
+  "editable_file_count_per_bot": 13,
+  "parallel_overlap_seconds": 4.907909,
+  "output_files": {
+    "pantry.txt": {
+      "bytes": 294,
+      "sha256": "d60f77c7e1d5f3475698cffcccc38db26069ca76ed4769099925b88a5b094c09"
+    },
+    "shopping-list.md": {
+      "bytes": 350,
+      "sha256": "afd49cc61d5fae8b5cfb9b0fbde38d2a130f250fe591fa20cdc2c8a2071db571"
+    },
+    "dinner-check-in.md": {
+      "bytes": 870,
+      "sha256": "fa9957f1e153e28225d65bc1464a551b05332b7c299e9aa25b5583b5b3cfd5db"
+    },
+    "dinner-checklist.docx": {
+      "bytes": 10593,
+      "sha256": "27156940e17d8e954b30269c37204a6a598ecfe0752caf5409ba66f42d15ca76"
+    },
+    "shopping-review.md": {
+      "bytes": 765,
+      "sha256": "8dd6bd845134aa52c6ff78e0ddf006835872827a34fe8f306b186dc9ca7970d1"
+    },
+    "cooking-timeline.md": {
+      "bytes": 3735,
+      "sha256": "c6c7bfbdb9f26543b884ef948c0dc9ae23f8fed25f462e0249a336f2a09b49c6"
+    },
+    "Saturday-dinner-plan.md": {
+      "bytes": 3533,
+      "sha256": "621b5b21d219df72a9586891b2a6ca49aca9efd895ed35b0d08109c1cbf7a9b6"
+    }
+  },
+  "restored_team": [
+    {
+      "id": "9fac61b69ba94d34ac959fd54e7dec7c",
+      "is_orchestrator": false,
+      "orchestrator_id": "",
+      "report_only_to_orchestrator": false,
+      "provider_id": "",
+      "model": ""
+    },
+    {
+      "id": "d113ee9d434845bb8c3327a3442eb078",
+      "is_orchestrator": false,
+      "orchestrator_id": "",
+      "report_only_to_orchestrator": false,
+      "provider_id": "",
+      "model": ""
+    },
+    {
+      "id": "f2d5bd0eb27b4d658ad8c479dd2c33a5",
+      "is_orchestrator": false,
+      "orchestrator_id": "",
+      "report_only_to_orchestrator": false,
+      "provider_id": "",
+      "model": ""
+    }
+  ],
+  "provider_model_preserved": true,
+  "coding_default_restored": true,
+  "routines_paused": true,
+  "kitchen_plugin_paused_and_unassigned": true,
+  "docx_skill_assigned_only_to_demo": true,
+  "provider_catalog_size": 27,
+  "model_import_complete": true,
+  "live_pid": 58938,
+  "limits": [
+    "Human review found and corrected model mistakes in the first dinner plan.",
+    "No claim of a 24-hour soak or physical iPhone acceptance.",
+    "OAuth was exercised with the actual SDK against a controlled service; no new third-party account was authorized.",
+    "The public filesystem server negotiated its older 2025-06-18 protocol; current 2026-07-28 negotiation and HTTP/SSE lifecycle were independently exercised in the SDK tests.",
+    "Cargo, NuGet and Docker package execution depend on their installed runtimes; no claim that every registry entry has been executed."
+  ]
+}

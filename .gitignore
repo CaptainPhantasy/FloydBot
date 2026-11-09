@@ -1,4 +1,5 @@
 node_modules/
+.venv/
 __pycache__/
 *.pyc
 .DS_Store
@@ -10,3 +11,5 @@ evidence/tailscale-serve-before.json
 evidence/screenshots/*failure*
 
 *.floydbot-backup-*
+
+.runtime-cache/

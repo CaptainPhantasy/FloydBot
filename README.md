@@ -6,25 +6,31 @@ The MVP includes streamed conversations, local file and command tools, a provide
 
 ## Open it
 
-On the configured Mac: **http://127.0.0.1:8795/**
+Preview on the configured Mac: **http://127.0.0.1:8815/**
 
-On a device connected to the existing Tailscale network: **https://mac-mini.tail58d565.ts.net:8446/**
+Original app: **http://127.0.0.1:8795/**
+
+Preview on your Tailscale devices: **https://mac-mini.tail58d565.ts.net:8448/**
+
+Original app: **https://mac-mini.tail58d565.ts.net:8446/**
 
 The Mac must be running and its drives mounted. The installed user service starts at login. The current model connection uses the owner's existing Ollama service and its DeepSeek **cloud** model. Choose your coding platform in **Settings & connections**; no coding default is forced.
 
 ## Run from source
 
-Requires Python 3.9 or newer. There are no Python dependencies or frontend build steps.
+Requires Python 3.10 or newer. The pinned Python dependencies provide the official MCP client and standard skill metadata parsing. No frontend build step is needed.
 
 ```sh
-python3 -m floydbot.server
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m floydbot.server
 ```
 
 Optional: `--port 8795 --data-dir /your/data/folder`. The default data directory is `~/.floydbot`; source control does not contain chats or credentials. On this Mac, `Start FLOYDBOT.command` opens the app. `tools/install_service.py` installs a persistent macOS user service if one does not already exist.
 
 ## Set it up
 
-1. Open **Models & providers** and add an OpenAI-compatible, Anthropic-compatible or Ollama connection. Supply its API address and key, then enter model names or use **Discover models**. Save any number of models per provider. API keys are stored in macOS Keychain; an environment-variable name can be used instead. Click **Use as default** on the model you want as your default.
+1. Open **Models & costs** and add an OpenAI-compatible, Anthropic-compatible or Ollama connection. Supply its API address and key. FloydBot imports its model catalog automatically; you can refresh or enter a model name manually if the service does not publish a catalog. API keys are stored in macOS Keychain; an environment-variable name can be used instead. Click **Use as default** on the model you want as your default.
 2. Choose a coding platform: built-in agent, Codex, Claude Code or a custom command. External coding programs use their own installed settings and account. Their arguments are editable.
 3. Set a working directory. **Files & drives** can browse other directories and mounted drives as well.
 4. In **My bots**, choose each bot’s provider and model, or explicitly use your default. Start a conversation, or use **Coding platform** mode to run your selected program. External coding programs retain their own provider configuration.
@@ -32,6 +38,28 @@ Optional: `--port 8795 --data-dir /your/data/folder`. The default data directory
 The built-in bot runtime uses exactly the assigned provider and model. Discovery, adding providers, and changing the default do not alter an explicitly assigned bot. Connection failures appear as errors; there is no model ranking or automatic provider/model fallback.
 
 File and command tools execute directly. There is no additional FLOYDBOT approval wall, account login or folder allowlist. Access follows the existing mesh and Mac account permissions. Saving an existing file preserves a timestamped copy of its old contents. The phone can upload files to the Mac and download files from it.
+
+**Find local models** discovers running local services and model files in a folder you choose. Browse the Mac and mounted drives, then import a GGUF file or an Ollama-compatible Safetensors model folder into Ollama. Importing adds the model to the library without selecting it for any bot. If Ollama does not support that model architecture, its import error appears with the saved import job.
+
+## Add plugins and skills
+
+Open **Connected apps → Browse plugins** to search the [official MCP Registry](https://registry.modelcontextprotocol.io/). Connect a publisher’s remote service or set up its npm, PyPI, OCI, NuGet, Cargo, or MCP bundle package. Setup shows the publisher’s required settings. Packages use their installed runtime: Node/npx, uv/uvx, Docker, .NET/dnx, or Cargo. **Import plugin bundle** also opens a `.mcpb` file on your Mac. A missing runtime produces an actionable setup error and keeps existing connections intact.
+
+**Add connection** accepts a remote address, a local program, or standard `mcpServers` JSON. Remote services can use an access key or **Sign in with the service**. Service sign-in uses the official SDK’s discovery, PKCE, issuer/state checks, and refresh; credentials remain in this Mac’s Keychain. **Choose bots** explicitly assigns each general connection. Bots receive its tools, readable resources, and reusable prompts. Refresh updates discovery; Pause prevents new calls. One connection is shared during overlapping work and closes afterward, including any local server it started.
+
+The MCP client negotiates the current core protocol (2026-07-28) and older servers using the official Python SDK. Stdio, Streamable HTTP, and older SSE are supported. Optional protocol extensions are not advertised as implemented. Registry entries are supplied by their publishers; availability, app accounts, package prerequisites, and any external service charges remain with them.
+
+Open **Skills library** to install standard [Agent Skills](https://agentskills.io/specification) from Anthropic’s or OpenAI’s public collection, a GitHub folder, or a local folder containing `SKILL.md`. Supporting scripts, references, and assets are retained. Choose which bots use each skill. Bots see a stable description and read the full instructions when needed. Update preserves assignments. Remove disables the skill and retains its files for Restore. Your bots’ model choices remain yours throughout.
+
+## Connect apps through Zapier
+
+Open **Connected apps → Connect Zapier**. In your Zapier MCP server's **Settings**, generate a connection token and paste it into FloydBot. A full connection URL also works. FloydBot uses Zapier's Streamable HTTP endpoint; app sign-ins remain with Zapier, and the connection credential is saved in this Mac's Keychain. Connection checks discover tools without executing app actions. The saved credential is never returned to the browser, model, or app database.
+
+Connected bots can inspect app actions, load Zapier skills, and run the tools provided by that server in ordinary conversations, delegated work, and recurring routines. Open **My bots → Profile → Connected apps** to choose each bot's servers. By default bots use all of your connected servers; clear that option to select individual connections or none. Provider, model, and hierarchy choices stay unchanged. External coding programs keep their own tool configuration.
+
+Use **Refresh tools** after changing a server's tool catalog. A failed replacement keeps the previous working configuration. **Disconnect** stops new calls and retains settings for reconnection; an action already sent may still finish. Tool errors appear in the conversation. FloydBot does not automatically replay failed or timed-out actions because a remote action might already have taken effect. Each run reuses its connection and releases its session afterward, with no additional app or helper process.
+
+Zapier tool definitions stay in a stable order for prompt caching. Agentic Zapier servers expose discovery tools rather than putting thousands of app actions into every model request. Actions use your existing Zapier plan's task allowance, separate from FloydBot's model-spending estimates. See [Zapier's connection guide](https://docs.zapier.com/mcp/get-started/connect/other).
 
 ## Build your bot teams
 
@@ -41,9 +69,39 @@ Turn on **Make this bot an orchestrator** for any bot that should manage work. T
 
 **Report only to the selected orchestrator** sends every completed, failed, or stopped work report to that manager, including tasks you give the specialist directly. You can still talk to the specialist and inspect its conversation. With the setting off, direct conversations stay independent; work delegated by its manager reports back to the manager. Choose **Independent · no orchestrator** to remove a bot from a team at any time.
 
-Talk to an orchestrator to request a deliverable. It can list its specialists and assign multiple tasks together; those tasks run in parallel using each specialist's own model and instructions. The orchestrator receives their reports and has file, command, and browser tools to inspect the actual work, run checks, and send corrections back before its final handoff. Reports are visible in **My bots → Work reports**, with links to inspect each conversation. **Stop** on an orchestrator also stops its active delegated work.
+Talk to an orchestrator to request a deliverable. It can list its specialists and assign multiple tasks together; those tasks run in parallel using each specialist's own model and instructions. The orchestrator receives their reports and has file, command, and browser tools to inspect the actual work, run checks, and send corrections back before its final handoff. Reports are visible in **My bots → Profile → Overview**, with links to inspect each conversation. **Stop** on an orchestrator also stops its active delegated work.
 
 The software supplies the team routing, parallel execution, report delivery, and verification tools. The quality and completeness of reasoning still depend on the models you select; a report of success is not itself a successful check.
+
+## Choose Visual or Text
+
+Use the **Visual / Text** selector at the top of every page. Visual uses backgrounds and bot cards; Text uses a plain background and compact lists. Both expose the same features and use the same bots, conversations, files, connections, and settings. Switching preserves drafts and unfinished form entries. Each browser remembers its choice.
+
+Use **Help** for a short guide with links to every feature area. **My bots → Profile** contains model and reporting choices, instructions, memory and routines, connected apps, and conversations. **Models & costs** contains providers, model caching, usage, and your spending cap. **Browser logins** is directly available in the menu.
+
+Appearance controls work in both views. Background images are displayed in Visual; text settings apply to both. The menu and team sidebar collapse. On a phone, the menu button opens navigation and bot settings wrap into visible rows.
+
+## Make the workspace yours
+
+**Appearance** selects an office image or your own uploaded background. Application opacity, background opacity, text opacity, text size, text color and blur are separate controls. Both sidebars collapse independently and restore your choices after reload. The staff view uses compact cards with Profile and Chat controls inside each card width.
+
+Every new bot gets its own card from its name, role, avatar, mission and skills. The optional staff collection contains nine editable starting personalities adapted from the owner’s Drive sources: Floyd, Maya, Ethan, Sofia, Amir, Claire, Larry, Grace and Nia. Selecting a preset never selects a model or appoints an orchestrator. Source links and adaptation notes are in `web/staff-presets.json`.
+
+## Give a bot memory and a routine
+
+Open **My bots → Profile → Memory & routines**. Edit Identity, Soul, About you, Tool notes, First-run setup, Startup routine, Recurring work and Memory. The bot’s Instructions are saved separately as AGENTS.md. These are ordinary Markdown files under the app data directory’s `agents/<bot-id>/` folder. Local skills are listed by name and description and read on demand. Saved conversation transcripts let a new check-in inspect prior work without loading every conversation into every request.
+
+Enable **Continuous work** and choose your interval and workspace to run check-ins with the page closed. **Pause** stops the recurring routine and its active check-in, including delegated work. **Check now** performs one check-in. A busy bot does not start an overlapping heartbeat. The routine survives a service restart and uses that bot’s owner-selected model. First-run setup ends after a successful run; startup notes are read again after restarting the service. Interrupted work is recorded honestly and the next check-in can inspect it before continuing.
+
+The Mac must remain awake, connected and logged into the service account. Preview has its own launchd service, `com.floyd.floydbot-preview`, using port 8815 and `~/.floydbot-preview`. This is a persistent scheduler; the acceptance test proves two unattended live check-ins across a restart, not an elapsed 24-hour soak.
+
+## Caching and spending
+
+Open **Models & costs → Caching & model costs** to configure each model independently. Official Anthropic connections use cache breakpoints; official OpenAI connections use model-specific chat or Responses controls. Other compatible providers default to their native automatic behavior without extra cache fields. Overrides support compatible endpoints. Lifetime and output allowance are editable per model. Stable identity, instructions and tool definitions precede changing working context; historical turn context stays unchanged. FLOYDBOT makes no paid cache-warming calls.
+
+Enter your model’s USD prices per million tokens to see estimated costs. Reported cache reads and writes are accounted for separately, including different short/long write prices. Missing prices or unreported cache counters remain unknown. Ollama’s current cloud response reports input/output tokens but does not report cache hits, so FLOYDBOT does not invent a savings figure.
+
+The cap is yours: any nonnegative USD amount, or blank for unlimited; daily, monthly, total tracked spending or per task including its team. When a cap is on, requests reserve a conservative input/output estimate under one shared lock before dispatch, then settle against reported usage. Uncertain requests keep their reservation. The maximum output allowance defaults to 8192 only when estimating a capped request and is owner-editable. This is an estimate for requests made through FLOYDBOT, not a provider billing guarantee; subscriptions, provider-hidden charges, outside applications and external tool costs are separate.
 
 ## Safari for agent browsing
 
@@ -71,7 +129,7 @@ Standard username/password forms are supported. Optional field selectors handle 
 ## Verification
 
 ```sh
-python3 -m unittest discover -s tests -v
+.venv/bin/python -m unittest discover -s tests -v
 python3 tests/safari_workflows.py
 python3 tests/test_hierarchy.py
 python3 tests/safari_hierarchy.py
@@ -85,6 +143,6 @@ See `evidence/proof-of-concept.json`, `evidence/browser-results.json`, `evidence
 
 ## Scope
 
-This is the local MVP. It does not yet reproduce GROKBOT's hosted marketplace, multi-user account administration, native desktop-control interface, messaging connectors, voice calls, payments or cloud-computer service. The blueprint inventories those surfaces and separates observed original contracts from proposed replacements.
+This is the local MVP. It does not yet reproduce GROKBOT's hosted marketplace, multi-user account administration, native desktop-control interface, direct iMessage integration, voice calls, payments or cloud-computer service. The blueprint inventories those surfaces and separates observed original contracts from proposed replacements.
 
 Schedules run while the Mac service is running. A missed interval is not replayed repeatedly. Text editing supports UTF-8; binary files support upload and download. Provider protocol checks cover three formats, while the live model test uses the configured Ollama connection. A custom coding program is exercised end to end; authenticated Codex and Claude model sessions are not claimed by that test.

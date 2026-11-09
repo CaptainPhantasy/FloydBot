@@ -1,0 +1,345 @@
+"""Owner-managed MCP connections, using the official SDK for protocol negotiation.
+
+One shared client per connection while runs overlap. Each client's entire async
+lifetime stays in one task; leaving it closes its HTTP session or local process.
+"""
+import asyncio
+import concurrent.futures
+import hashlib
+import json
+import re
+import threading
+import time
+import urllib.parse
+import urllib.request
+import contextlib
+import tempfile
+import os
+import signal
+from contextlib import AsyncExitStack
+from . import providers
+from .store import uid
+
+REGISTRY = 'https://registry.modelcontextprotocol.io/v0.1/servers'
+_pool, _pool_lock = {}, threading.RLock()
+
+
+def credentials(record):
+    return json.loads(providers.secret_get({'id': 'mcp-' + record['id'], 'has_key': True}))
+
+
+def redact(text, config):
+    values = [config.get('token', ''), config.get('url', ''), *config.get('headers', {}).values(),
+              *config.get('env', {}).values()]
+    # Ordinary arguments include workspace paths that tools must return intact.
+    args = config.get('args', [])
+    for index, argument in enumerate(args):
+        flag, separator, value = str(argument).partition('=')
+        if re.search(r'(?i)(token|password|secret|api[-_]?key|authorization)', flag) and flag.startswith('-'):
+            if separator: values.append(value)
+            elif index + 1 < len(args): values.append(args[index + 1])
+    for value in sorted((str(v) for v in values if v), key=len, reverse=True):
+        text = text.replace(value, '[redacted]')
+    return re.sub(r'(?i)(token=|Bearer\s+)[^\s"&<>]+', r'\1[redacted]', text)
+
+
+def public(record):
+    return {k: v for k, v in record.items() if k not in ('tools', 'resources', 'templates', 'prompts')} | {
+        'tool_count': len(record.get('tools', [])),
+        'actions': [{'name': t['name'], 'title': t.get('title') or t['name'],
+                     'description': t.get('description', '')} for t in record.get('tools', [])],
+        'resource_count': len(record.get('resources', [])) + len(record.get('templates', [])),
+        'prompt_count': len(record.get('prompts', []))}
+
+
+def catalog(search='', cursor=''):
+    query = {'limit': 30, 'version': 'latest'}
+    if search: query['search'] = search
+    if cursor: query['cursor'] = cursor
+    with urllib.request.urlopen(REGISTRY + '?' + urllib.parse.urlencode(query), timeout=20) as r:
+        return json.load(r)
+
+
+class Connection:
+    def __init__(self, config, authorization=None):
+        self.config, self.ready = config, threading.Event()
+        self.authorization = authorization
+        self.error, self.loop, self.task, self.queue = None, None, None, None
+        self.closed = threading.Event()
+        self.thread = threading.Thread(target=self._run, daemon=True, name='floydbot-mcp')
+        self.thread.start()
+
+    def _run(self):
+        with tempfile.TemporaryFile(mode='w+t') as log:
+            self.error_log = log
+            try: asyncio.run(self._serve())
+            except BaseException as e:
+                def messages(error):
+                    return '; '.join(messages(child) for child in error.exceptions) if isinstance(error, BaseExceptionGroup) else str(error) or type(error).__name__
+                log.seek(0)
+                detail = log.read()[-3000:].strip()
+                self.error = ValueError(redact(messages(e) + ('\n' + detail if detail else ''), self.config))
+                self.ready.set()
+
+    async def _serve(self):
+        import httpx2
+        from mcp import Client, StdioServerParameters
+        from mcp.client.streamable_http import streamable_http_client
+        from mcp.client.sse import sse_client
+        from mcp.client.stdio import stdio_client
+        from mcp.types import Implementation
+        self.loop, self.task = asyncio.get_running_loop(), asyncio.current_task()
+        self.queue = asyncio.Queue()
+        if self.closed.is_set(): raise ValueError('Connection was closed before startup.')
+        async with AsyncExitStack() as stack:
+            config = self.config
+            if config.get('managed_process'):
+                process = await asyncio.create_subprocess_exec(config['command'], *config.get('args', []),
+                    cwd=config.get('cwd') or None, env={**os.environ, **config.get('env', {})},
+                    stdin=asyncio.subprocess.DEVNULL, stdout=self.error_log, stderr=self.error_log, start_new_session=True)
+                self.process = process
+                async def stop_process():
+                    with contextlib.suppress(ProcessLookupError): os.killpg(process.pid, signal.SIGTERM)
+                    try: await asyncio.wait_for(process.wait(), 3)
+                    except asyncio.TimeoutError:
+                        with contextlib.suppress(ProcessLookupError): os.killpg(process.pid, signal.SIGKILL)
+                        await process.wait()
+                stack.push_async_callback(stop_process)
+                parsed = urllib.parse.urlsplit(config['url'])
+                deadline = time.monotonic() + 50
+                while True:
+                    if process.returncode is not None: raise ValueError('The plugin’s server stopped before it could connect.')
+                    try:
+                        _, writer = await asyncio.wait_for(asyncio.open_connection(parsed.hostname, parsed.port or (443 if parsed.scheme == 'https' else 80)), .5)
+                        writer.close(); await writer.wait_closed(); break
+                    except (OSError, asyncio.TimeoutError):
+                        if time.monotonic() >= deadline: raise ValueError('The plugin’s server did not open its configured address. Check the publisher’s port setting.')
+                        await asyncio.sleep(.1)
+            if config['transport'] == 'stdio':
+                target = stdio_client(StdioServerParameters(command=config['command'], args=config.get('args', []),
+                    env=config.get('env', {}), cwd=config.get('cwd') or None), errlog=self.error_log)
+            elif config['transport'] == 'sse':
+                from . import mcp_oauth
+                target = sse_client(config['url'], headers=config.get('headers') or {},
+                    auth=mcp_oauth.provider(config, self.authorization) if config.get('oauth') else None)
+            else:
+                from . import mcp_oauth
+                auth = mcp_oauth.provider(config, self.authorization) if config.get('oauth') else None
+                http = await stack.enter_async_context(httpx2.AsyncClient(
+                    headers=config.get('headers') or {}, auth=auth, timeout=httpx2.Timeout(30, read=300)))
+                target = streamable_http_client(config['url'], http_client=http)
+            client = await stack.enter_async_context(Client(target, mode='auto',
+                read_timeout_seconds=300,
+                client_info=Implementation(name='FLOYDBOT', version='1.0.0')))
+            self.client = client
+            self.ready.set()
+            while True:
+                method, args, future = await self.queue.get()
+                if method == 'close': break
+                if future.cancelled(): continue
+                try:
+                    operation = asyncio.create_task(self._dispatch(client, method, args))
+                    while not operation.done():
+                        await asyncio.wait({operation}, timeout=.1)
+                        if future.cancelled():
+                            operation.cancel()
+                            break
+                    result = await operation
+                    if not future.done(): future.set_result(result)
+                except asyncio.CancelledError:
+                    if not future.done(): future.cancel()
+                    if asyncio.current_task().cancelling(): raise
+                except Exception as e:
+                    if not future.done(): future.set_exception(ValueError(redact(str(e), config)))
+                finally:
+                    if not operation.done():
+                        operation.cancel()
+                        with contextlib.suppress(asyncio.CancelledError): await operation
+
+    async def _dispatch(self, client, method, args):
+        if method == 'discover':
+            found = {'protocol': client.protocol_version,
+                     'capabilities': client.server_capabilities.model_dump(by_alias=True, exclude_none=True)}
+            for label, verb, attr, capability in (
+                ('tools', 'list_tools', 'tools', 'tools'), ('resources', 'list_resources', 'resources', 'resources'),
+                ('templates', 'list_resource_templates', 'resource_templates', 'resources'),
+                ('prompts', 'list_prompts', 'prompts', 'prompts')):
+                found[label], cursor, seen = [], None, set()
+                if getattr(client.server_capabilities, capability, None) is None: continue
+                while True:
+                    try: page = await getattr(client, verb)(cursor=cursor)
+                    except Exception as error:
+                        # A resource server may offer concrete resources without templates.
+                        if label == 'templates' and getattr(getattr(error, 'error', None), 'code', None) == -32601: break
+                        raise
+                    found[label].extend(x.model_dump(by_alias=True, exclude_none=True) for x in getattr(page, attr))
+                    cursor = page.next_cursor
+                    if not cursor: break
+                    if cursor in seen: raise ValueError('The server repeated a catalog page.')
+                    seen.add(cursor)
+            return found
+        if method == 'tool': result = await client.call_tool(args['name'], args.get('arguments', {}))
+        elif method == 'resource': result = await client.read_resource(args['uri'])
+        elif method == 'prompt': result = await client.get_prompt(args['name'], args.get('arguments', {}))
+        else: raise ValueError('Unknown MCP operation.')
+        return result.model_dump(by_alias=True, exclude_none=True)
+
+    def request(self, method, args=None, cancel=None):
+        deadline = time.monotonic() + (600 if self.authorization else self.config.get('startup_timeout', 60))
+        while not self.ready.wait(.1):
+            if self.authorization and self.authorization.get('cancelled'): self.close(); raise ValueError('Sign-in cancelled.')
+            if cancel and cancel.is_set(): self.close(); raise ValueError('Connection cancelled.')
+            if not self.thread.is_alive(): break
+            if time.monotonic() >= deadline:
+                self.close()
+                raise ValueError('The connection did not finish starting. Check its setup and try again. No app actions were run.')
+        if self.error: raise self.error
+        if not self.loop or not self.thread.is_alive(): raise ValueError('Connection is closed. Refresh its setup.')
+        future = concurrent.futures.Future()
+        self.loop.call_soon_threadsafe(self.queue.put_nowait, (method, args or {}, future))
+        while True:
+            try: return future.result(timeout=.1)
+            except concurrent.futures.TimeoutError:
+                if cancel and cancel.is_set(): future.cancel(); raise ValueError('Tool cancelled; check its outcome before retrying.')
+                if not self.thread.is_alive(): raise self.error or ValueError('Connection closed during the request.')
+
+    def close(self):
+        # A connection can be closed while it is still starting.
+        self.closed.set()
+        self.ready.wait(.1)
+        if self.loop and self.thread.is_alive():
+            with contextlib.suppress(RuntimeError): self.loop.call_soon_threadsafe(self.task.cancel)
+            self.thread.join(timeout=5)
+
+
+def normalize(data, old=None):
+    config = dict(old or {})
+    if data.get('authentication') == 'key': config.pop('oauth', None)
+    for key in ('transport', 'command', 'args', 'env', 'cwd', 'url', 'headers', 'oauth', 'managed_process'):
+        if key in data: config[key] = data[key]
+    config.setdefault('transport', 'http')
+    for key in ('args',):
+        if isinstance(config.get(key), str): config[key] = json.loads(config[key] or '[]')
+    for key in ('env', 'headers'):
+        if isinstance(config.get(key), str): config[key] = json.loads(config[key] or '{}')
+        if not isinstance(config.get(key, {}), dict): raise ValueError(key + ' must contain name/value pairs.')
+        config[key] = {str(k): str(v) for k, v in config.get(key, {}).items()}
+    if config['transport'] == 'stdio':
+        if not str(config.get('command', '')).strip(): raise ValueError('Choose the program to run.')
+        if not isinstance(config.get('args', []), list) or not all(isinstance(a, str) for a in config.get('args', [])):
+            raise ValueError('Program arguments must be a list of strings.')
+    elif config['transport'] in ('http', 'sse'):
+        url = urllib.parse.urlsplit(config.get('url', '').strip())
+        if url.scheme not in ('http', 'https') or not url.hostname or url.username:
+            raise ValueError('Enter the server’s complete HTTP or HTTPS address.')
+        config['url'] = urllib.parse.urlunsplit(url)
+        if data.get('token'): config['headers']['Authorization'] = 'Bearer ' + data['token'].strip().removeprefix('Bearer ')
+    else: raise ValueError('Choose a remote server or a local program.')
+    return config
+
+
+def save(store, data, authorization=None):
+    identity = data.get('id') or uid()
+    old = store.get('mcp_connections', identity) or {}
+    config = normalize(data, credentials(old) if old else None)
+    connection = Connection(config, authorization)
+    try: discovered = connection.request('discover')
+    finally: connection.close()
+    providers.secret_save('mcp-' + identity, json.dumps(config))
+    disconnect(store, identity)
+    record = {**old, **discovered, 'id': identity, 'name': str(data.get('name') or old.get('name') or 'My connection'),
+        'authentication': 'oauth' if config.get('oauth') else 'key',
+        'transport': config['transport'], 'host': urllib.parse.urlsplit(config.get('url', '')).hostname or config.get('command'),
+        'enabled': data.get('enabled', old.get('enabled', True)) is True, 'checked_at': time.time(), 'error': '',
+        'source': data.get('source') or old.get('source', {})}
+    store.put('mcp_connections', record)
+    return public(record)
+
+
+def disconnect(store, identity):
+    with _pool_lock:
+        entry = _pool.pop((str(store.directory), identity), None)
+    if entry: entry['client'].close()
+
+
+def check(store, identity):
+    try: return save(store, {'id': identity})
+    except Exception as e:
+        old = store.get('mcp_connections', identity)
+        if old: store.put('mcp_connections', {**old, 'error': str(e)})
+        raise
+
+
+def toggle(store, identity, enabled):
+    record = store.get('mcp_connections', identity)
+    if not record: raise ValueError('Connection not found.')
+    if not enabled: disconnect(store, identity)
+    return public(store.put('mcp_connections', {**record, 'enabled': enabled is True}))
+
+
+def selected(bot, record):
+    return record.get('enabled') and record['id'] in (bot.get('mcp_connection_ids') or [])
+
+
+class Runtime:
+    def __init__(self, store, bot, cancel):
+        self.store, self.bot, self.cancel = store, bot, cancel
+        self.routes, self.clients = {}, {}
+
+    def tools(self):
+        definitions = []
+        for record in sorted(self.store.all('mcp_connections'), key=lambda r: r['id']):
+            if not selected(self.bot, record): continue
+            operations = [('tool', t['name'], t.get('description') or t['name'], t['inputSchema']) for t in record.get('tools', [])]
+            if record.get('resources') or record.get('templates'):
+                operations.append(('resource', 'read_resource', 'Read a resource from this connection. Available resources and templates: ' + json.dumps(record.get('resources', []) + record.get('templates', [])),
+                    {'type':'object', 'properties':{'uri':{'type':'string'}}, 'required':['uri']}))
+            for prompt in record.get('prompts', []):
+                arguments = prompt.get('arguments', [])
+                operations.append(('prompt', prompt['name'], 'Load instructions: ' + prompt.get('description', prompt['name']),
+                    {'type':'object', 'properties':{a['name']:{'type':'string','description':a.get('description','')} for a in arguments},
+                     'required':[a['name'] for a in arguments if a.get('required')]}))
+            for kind, remote, description, schema in operations:
+                suffix = hashlib.sha256((record['id'] + ':' + kind + ':' + remote).encode()).hexdigest()[:12]
+                name = 'mcp_' + re.sub('[^a-zA-Z0-9_]', '_', remote)[:40] + '_' + suffix
+                self.routes[name] = (record['id'], kind, remote)
+                definitions.append({'type':'function','function':{'name':name,'description':record['name'] + ': ' + description,'parameters':schema}})
+        return definitions
+
+    def call(self, name, args):
+        if self.cancel.is_set(): raise ValueError('Tool cancelled.')
+        identity, kind, remote = self.routes[name]
+        record = self.store.get('mcp_connections', identity)
+        bot = self.store.get('bots', self.bot['id']) or self.bot
+        if not record or not selected(bot, record): raise ValueError('This connection is no longer assigned to the bot.')
+        if identity not in self.clients:
+            key = (str(self.store.directory), identity)
+            with _pool_lock:
+                entry = _pool.get(key)
+                if not entry:
+                    entry = {'client': Connection(credentials(record)), 'users':0}
+                    _pool[key] = entry
+                entry['users'] += 1
+                self.clients[identity] = entry
+        client = self.clients[identity]['client']
+        params = {'uri':args['uri']} if kind == 'resource' else {'name':remote,'arguments':args}
+        result = client.request(kind, params, self.cancel)
+        return redact(json.dumps(result, ensure_ascii=False), client.config)
+
+    def close(self):
+        for identity, entry in self.clients.items():
+            key = (str(self.store.directory), identity)
+            close = False
+            with _pool_lock:
+                entry['users'] -= 1
+                if entry['users'] == 0:
+                    if _pool.get(key) is entry: _pool.pop(key)
+                    close = True
+            if close: entry['client'].close()
+        self.clients.clear()
+
+
+def shutdown():
+    with _pool_lock:
+        entries = list(_pool.values()); _pool.clear()
+    for entry in entries: entry['client'].close()

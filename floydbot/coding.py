@@ -15,7 +15,7 @@ PRESETS = {
 
 
 def inventory():
-    return [{**v, 'id': k, 'available': k == 'builtin' or bool(shutil.which(v['command']))}
+    return [{**v, 'command': shutil.which(v['command']) or v['command'], 'id': k, 'available': k == 'builtin' or bool(shutil.which(v['command']))}
             for k, v in PRESETS.items()]
 
 

@@ -1,0 +1,31 @@
+{
+  "run": {
+    "id": "4417cd48a03241ca80c05b32eff9bc43",
+    "chat_id": "1ddc0282b119489184d0752531b44e56",
+    "status": "complete",
+    "mode": "code",
+    "started": 1794206144.6762502,
+    "provider": "Custom command",
+    "model": "",
+    "provider_id": "",
+    "selection_source": "coding_program",
+    "coding": "custom",
+    "workspace": "/Users/floyd/.grokbot",
+    "usage": {
+      "exit_code": 0
+    },
+    "trigger": "owner",
+    "bot_id": "floyd",
+    "parent_run_id": "",
+    "report_to": "",
+    "finished": 1794206144.9357498
+  },
+  "program_output": {
+    "received_task": true,
+    "prompt_sha256": "18747ae47c69303e12338121c3122548a2990e20552f0cd07e95a1f6482ae602",
+    "cwd": "/Users/floyd/.grokbot",
+    "literal_argument_count": 1
+  },
+  "owner_coding_restored": true,
+  "restart_pid": 3403
+}

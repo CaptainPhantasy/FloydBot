@@ -1,5 +1,6 @@
 """Owner-defined bot identities and reporting relationships."""
 import base64
+from . import context
 from .store import uid
 
 
@@ -25,7 +26,18 @@ def save(store, data):
         old = store.get('bots', identity) or {}
         bot = {**old, **{k: data[k] for k in ('name', 'instructions', 'knowledge', 'color',
                'provider_id', 'model', 'avatar', 'is_orchestrator', 'orchestrator_id',
-               'report_only_to_orchestrator') if k in data}, 'id': identity}
+               'report_only_to_orchestrator', 'role', 'card_mission', 'card_skills',
+               'preset_key', 'skill_paths', 'skill_ids', 'zapier_connection_ids', 'mcp_connection_ids') if k in data}, 'id': identity}
+        if 'skill_ids' in bot:
+            if not isinstance(bot['skill_ids'], list): raise ValueError('Choose skills from the library.')
+            bot['skill_ids'] = list(dict.fromkeys(str(x) for x in bot['skill_ids']))
+        if 'mcp_connection_ids' in bot:
+            if not isinstance(bot['mcp_connection_ids'], list): raise ValueError('Choose connections from Connected apps.')
+            bot['mcp_connection_ids'] = list(dict.fromkeys(str(x) for x in bot['mcp_connection_ids']))
+        if bot.get('zapier_connection_ids') is not None:
+            if not isinstance(bot['zapier_connection_ids'], list):
+                raise ValueError('Choose Zapier connections from Connected apps.')
+            bot['zapier_connection_ids'] = list(dict.fromkeys(str(x) for x in bot['zapier_connection_ids']))
         bot['name'] = str(bot.get('name', '')).strip()
         if not bot['name']:
             raise ValueError('Give your bot a name.')
@@ -51,6 +63,17 @@ def save(store, data):
                 selected = store.get('bots', selected.get('orchestrator_id', ''))
         else:
             bot['report_only_to_orchestrator'] = False
+        if isinstance(bot.get('skill_paths'), str):
+            bot['skill_paths'] = [p.strip() for p in bot['skill_paths'].splitlines() if p.strip()]
+        root = context.ensure(store, bot)
+        if old and (root / 'IDENTITY.md').read_text() == old['name'] + '\n' + old.get('role', ''):
+            context.atomic_write(root / 'IDENTITY.md', bot['name'] + '\n' + bot.get('role', ''))
+        # A profile/model save must not overwrite a Markdown edit using its old DB mirror.
+        if 'instructions' in data and (not old or data['instructions'] != old.get('instructions', '')):
+            context.save_file(root / 'AGENTS.md', bot.get('instructions', ''))
+        bot['instructions'] = (root / 'AGENTS.md').read_text()
+        if 'prompt_layers' in data: context.save_layers(store, bot, data['prompt_layers'])
+        if 'prompt_layers' in data: bot['instructions'] = (root / 'AGENTS.md').read_text()
         store.put('bots', bot)
         if old.get('is_orchestrator') and not bot['is_orchestrator']:
             # The editor explains that removing this role makes its team independent.
@@ -58,6 +81,10 @@ def save(store, data):
                 if child.get('orchestrator_id') == identity:
                     store.put('bots', {**child, 'orchestrator_id': '', 'report_only_to_orchestrator': False})
         return bot
+
+
+def public(store, bot):
+    return {**bot, 'instructions': (context.ensure(store, bot) / 'AGENTS.md').read_text()}
 
 
 def team(store, bot_id):
