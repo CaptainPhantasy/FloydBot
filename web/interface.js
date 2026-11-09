@@ -19,7 +19,7 @@ const featureGuide = [
   ['prompts', 'Prompt files', 'Edit each bot’s Markdown instructions, soul, memory, startup, and check-in files. Shared files apply to all bots.'],
   ['chat', 'Conversations', 'Give a bot a task. Attach text files, use tools, or run your chosen coding app.'],
   ['files', 'Files & drives', 'Browse, edit, create, upload, and download files on your Mac and drives.'],
-  ['apps', 'Connected apps', 'Connect Zapier. Choose which connections each bot uses in its profile.'],
+  ['apps', 'Connected apps', 'Browse plugins, connect apps or local tools, and choose which bots use them.'],
   ['logins', 'Browser logins', 'Choose the website logins your bots can use in their separate Safari session.'],
   ['schedules', 'Scheduled tasks', 'Run a task once or repeatedly. Your Mac must be awake and FloydBot running.'],
   ['activity', 'Activity', 'See progress, results, errors, and usage. Open any run’s conversation.'],

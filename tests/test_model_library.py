@@ -86,6 +86,24 @@ class LibraryTest(unittest.TestCase):
         other=Store(self.root/'data')
         try:self.assertEqual(other.get('providers',p['id'])['models'],saved['models'])
         finally:other.db.close()
+    def test_new_connections_import_catalog_and_refresh_preserves_choices(self):
+        for kind in ('openai','anthropic','ollama'):
+            prefix='/'+kind+('' if kind=='ollama' else '/v1')
+            p=self.call('providers',{'name':kind,'kind':kind,'base_url':f'http://127.0.0.1:{self.fixture.server_port}'+prefix})
+            self.assertGreaterEqual(len(p['models']),2)
+            self.assertFalse(p['catalog_error'])
+            self.assertEqual(self.call('state')['settings']['provider_id'],'')
+            bot=self.bot(p,p['models'][-1]);before=self.call('state')
+            synced=self.call('provider-sync',{'id':p['id'],'force':True})['providers'][0]
+            self.assertEqual(synced['models'],p['models'])
+            after=self.call('state')
+            self.assertEqual(before['settings'],after['settings'])
+            self.assertEqual(before['bots'],after['bots'])
+    def test_catalog_failure_keeps_models_and_allows_manual_connection(self):
+        p=self.call('providers',{'name':'Offline','kind':'openai','base_url':'http://127.0.0.1:1/v1','models':['owner-custom']})
+        self.assertEqual(p['models'],['owner-custom'])
+        self.assertTrue(p['catalog_error'])
+        self.assertEqual(self.call('state')['settings']['provider_id'],'')
     def test_independent_bots_use_exact_provider_model_and_key(self):
         for kind,model in [('openai','writer-b'),('anthropic','planner-b'),('ollama','local-b')]:
             p=self.provider(kind);b=self.bot(p,model);r=self.run_bot(b)

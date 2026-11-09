@@ -2,6 +2,7 @@
 import json
 import os
 import subprocess
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -87,11 +88,11 @@ def request(profile, path, body=None, timeout=180):
         raise ValueError(f'Provider returned HTTP {e.code}: {detail}') from None
 
 
-def models(profile):
+def models(profile, timeout=20):
     path = '/api/tags' if profile['kind'] == 'ollama' else '/models'
     result, cursors = [], set()
     while True:
-        with request(profile, path, timeout=20) as r:
+        with request(profile, path, timeout=timeout) as r:
             data = json.load(r)
         if profile['kind'] == 'ollama':
             return [{'id': x['name'], 'remote': bool(x.get('remote_host'))} for x in data.get('models', [])]
@@ -102,6 +103,51 @@ def models(profile):
             raise ValueError('Provider returned an incomplete model list. Add model names manually or retry discovery.')
         cursors.add(cursor)
         path = '/models?after_id=' + urllib.parse.quote(cursor, safe='')
+
+
+def cloud_enabled(profile):
+    url = urllib.parse.urlsplit(profile.get('base_url', ''))
+    return profile.get('include_cloud', url.hostname in ('localhost', '127.0.0.1', '::1') and url.port == 11434 and url.path in ('', '/'))
+
+
+def catalog(profile):
+    """Import available names, never select a model or send prompts to it."""
+    found = models(profile)
+    warning = ''
+    if profile['kind'] == 'ollama' and cloud_enabled(profile):
+        try:
+            # The public catalog needs no credentials from the configured local service.
+            remote = models({'kind': 'ollama', 'base_url': 'https://ollama.com'})
+            for item in remote:
+                name = item['id']
+                alias = name + ('-cloud' if ':' in name else ':cloud')
+                found.append({'id': alias, 'remote': True, 'source': 'Ollama cloud'})
+        except Exception as e:
+            warning = 'Local models loaded. Ollama cloud catalog could not refresh: ' + str(e)
+    return list({m['id']: m for m in found}.values()), warning
+
+
+def sync(store, identity, force=False):
+    profile = store.get('providers', identity)
+    if not profile: raise ValueError('Provider not found.')
+    if not force and time.time() - profile.get('catalog_checked', 0) < 3600:
+        return profile
+    connection = tuple(profile.get(k) for k in ('kind', 'base_url', 'key_env', 'has_key', 'include_cloud'))
+    try:
+        found, warning = catalog(profile)
+        update = {'catalog': found, 'catalog_error': '', 'catalog_warning': warning,
+                  'catalog_checked': time.time(), 'catalog_updated': time.time()}
+    except Exception as e:
+        update = {'catalog_error': str(e), 'catalog_checked': time.time()}
+        found = []
+    with store.lock:
+        current = store.get('providers', identity)
+        if not current: raise ValueError('Provider not found.')
+        if connection != tuple(current.get(k) for k in ('kind', 'base_url', 'key_env', 'has_key', 'include_cloud')):
+            return current  # A newer owner connection edit takes precedence over this request.
+        current.update(update)
+        current['models'] = list(dict.fromkeys(saved_models(current) + [m['id'] for m in found]))
+        return store.put('providers', current)
 
 
 def _anthropic_messages(messages):

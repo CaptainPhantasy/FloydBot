@@ -27,7 +27,13 @@ def save(store, data):
         bot = {**old, **{k: data[k] for k in ('name', 'instructions', 'knowledge', 'color',
                'provider_id', 'model', 'avatar', 'is_orchestrator', 'orchestrator_id',
                'report_only_to_orchestrator', 'role', 'card_mission', 'card_skills',
-               'preset_key', 'skill_paths', 'zapier_connection_ids') if k in data}, 'id': identity}
+               'preset_key', 'skill_paths', 'skill_ids', 'zapier_connection_ids', 'mcp_connection_ids') if k in data}, 'id': identity}
+        if 'skill_ids' in bot:
+            if not isinstance(bot['skill_ids'], list): raise ValueError('Choose skills from the library.')
+            bot['skill_ids'] = list(dict.fromkeys(str(x) for x in bot['skill_ids']))
+        if 'mcp_connection_ids' in bot:
+            if not isinstance(bot['mcp_connection_ids'], list): raise ValueError('Choose connections from Connected apps.')
+            bot['mcp_connection_ids'] = list(dict.fromkeys(str(x) for x in bot['mcp_connection_ids']))
         if bot.get('zapier_connection_ids') is not None:
             if not isinstance(bot['zapier_connection_ids'], list):
                 raise ValueError('Choose Zapier connections from Connected apps.')

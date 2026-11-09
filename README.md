@@ -18,17 +18,19 @@ The Mac must be running and its drives mounted. The installed user service start
 
 ## Run from source
 
-Requires Python 3.9 or newer. There are no Python dependencies or frontend build steps.
+Requires Python 3.10 or newer. The pinned Python dependencies provide the official MCP client and standard skill metadata parsing. No frontend build step is needed.
 
 ```sh
-python3 -m floydbot.server
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m floydbot.server
 ```
 
 Optional: `--port 8795 --data-dir /your/data/folder`. The default data directory is `~/.floydbot`; source control does not contain chats or credentials. On this Mac, `Start FLOYDBOT.command` opens the app. `tools/install_service.py` installs a persistent macOS user service if one does not already exist.
 
 ## Set it up
 
-1. Open **Models & providers** and add an OpenAI-compatible, Anthropic-compatible or Ollama connection. Supply its API address and key, then enter model names or use **Discover models**. Save any number of models per provider. API keys are stored in macOS Keychain; an environment-variable name can be used instead. Click **Use as default** on the model you want as your default.
+1. Open **Models & costs** and add an OpenAI-compatible, Anthropic-compatible or Ollama connection. Supply its API address and key. FloydBot imports its model catalog automatically; you can refresh or enter a model name manually if the service does not publish a catalog. API keys are stored in macOS Keychain; an environment-variable name can be used instead. Click **Use as default** on the model you want as your default.
 2. Choose a coding platform: built-in agent, Codex, Claude Code or a custom command. External coding programs use their own installed settings and account. Their arguments are editable.
 3. Set a working directory. **Files & drives** can browse other directories and mounted drives as well.
 4. In **My bots**, choose each bot’s provider and model, or explicitly use your default. Start a conversation, or use **Coding platform** mode to run your selected program. External coding programs retain their own provider configuration.
@@ -36,6 +38,18 @@ Optional: `--port 8795 --data-dir /your/data/folder`. The default data directory
 The built-in bot runtime uses exactly the assigned provider and model. Discovery, adding providers, and changing the default do not alter an explicitly assigned bot. Connection failures appear as errors; there is no model ranking or automatic provider/model fallback.
 
 File and command tools execute directly. There is no additional FLOYDBOT approval wall, account login or folder allowlist. Access follows the existing mesh and Mac account permissions. Saving an existing file preserves a timestamped copy of its old contents. The phone can upload files to the Mac and download files from it.
+
+**Find local models** discovers running local services and model files in a folder you choose. Browse the Mac and mounted drives, then import a GGUF file or an Ollama-compatible Safetensors model folder into Ollama. Importing adds the model to the library without selecting it for any bot. If Ollama does not support that model architecture, its import error appears with the saved import job.
+
+## Add plugins and skills
+
+Open **Connected apps → Browse plugins** to search the [official MCP Registry](https://registry.modelcontextprotocol.io/). Connect a publisher’s remote service or set up its npm, PyPI, OCI, NuGet, Cargo, or MCP bundle package. Setup shows the publisher’s required settings. Packages use their installed runtime: Node/npx, uv/uvx, Docker, .NET/dnx, or Cargo. **Import plugin bundle** also opens a `.mcpb` file on your Mac. A missing runtime produces an actionable setup error and keeps existing connections intact.
+
+**Add connection** accepts a remote address, a local program, or standard `mcpServers` JSON. Remote services can use an access key or **Sign in with the service**. Service sign-in uses the official SDK’s discovery, PKCE, issuer/state checks, and refresh; credentials remain in this Mac’s Keychain. **Choose bots** explicitly assigns each general connection. Bots receive its tools, readable resources, and reusable prompts. Refresh updates discovery; Pause prevents new calls. One connection is shared during overlapping work and closes afterward, including any local server it started.
+
+The MCP client negotiates the current core protocol (2026-07-28) and older servers using the official Python SDK. Stdio, Streamable HTTP, and older SSE are supported. Optional protocol extensions are not advertised as implemented. Registry entries are supplied by their publishers; availability, app accounts, package prerequisites, and any external service charges remain with them.
+
+Open **Skills library** to install standard [Agent Skills](https://agentskills.io/specification) from Anthropic’s or OpenAI’s public collection, a GitHub folder, or a local folder containing `SKILL.md`. Supporting scripts, references, and assets are retained. Choose which bots use each skill. Bots see a stable description and read the full instructions when needed. Update preserves assignments. Remove disables the skill and retains its files for Restore. Your bots’ model choices remain yours throughout.
 
 ## Connect apps through Zapier
 
@@ -115,7 +129,7 @@ Standard username/password forms are supported. Optional field selectors handle 
 ## Verification
 
 ```sh
-python3 -m unittest discover -s tests -v
+.venv/bin/python -m unittest discover -s tests -v
 python3 tests/safari_workflows.py
 python3 tests/test_hierarchy.py
 python3 tests/safari_hierarchy.py

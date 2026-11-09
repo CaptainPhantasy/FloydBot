@@ -169,3 +169,12 @@ main>header{height:auto;min-height:4.75rem;flex-shrink:0}
  [data-interface=text] .card-controls{display:flex;flex-direction:column}
  [data-interface=text] .staff-card-footer{align-self:start}
 }
+
+/* The Mac file picker shares the same readable controls in both presentations. */
+#mac-path-picker{width:min(52rem,calc(100vw - 1rem));max-height:90dvh;padding:1rem;background:var(--reading-surface);color:var(--text);border:1px solid var(--line);border-radius:var(--radius)}
+#mac-path-picker .mac-picker{min-width:0}#mac-path-picker .file-list{max-height:52dvh;overflow:auto;margin-top:1rem}
+#mac-path-picker .file-row{width:100%;text-align:left;display:flex;justify-content:space-between;gap:1rem}
+#mac-path-picker .file-row span{overflow-wrap:anywhere}#mac-path-picker .drive-shortcuts{flex-wrap:wrap}
+#mode-label{cursor:pointer;text-decoration:underline;text-underline-offset:.2em}
+#model-import-output{max-height:14rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.startup-status{position:fixed;inset:auto 1rem 1rem;z-index:10000;max-width:36rem;margin:auto;padding:1rem;display:grid;gap:.65rem;background:#18211b;color:#f3ebdb;border:1px solid #b69c68;border-radius:.75rem;font-size:1rem;line-height:1.5;box-shadow:0 .5rem 2rem #0008}

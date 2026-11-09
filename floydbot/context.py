@@ -6,6 +6,7 @@ import re
 import time
 from datetime import datetime
 from pathlib import Path
+from . import skills
 
 FILES = {'agent': 'AGENT.md', 'instructions': 'AGENTS.md', 'identity': 'IDENTITY.md', 'soul': 'SOUL.md', 'user': 'USER.md',
          'tools': 'TOOLS.md', 'bootstrap': 'BOOTSTRAP.md', 'boot': 'BOOT.md',
@@ -101,10 +102,15 @@ def save_layers(store, bot, values):
 
 def skill_catalog(store, bot):
     roots = [ensure(store, bot) / 'skills'] + [Path(p).expanduser() for p in bot.get('skill_paths', [])]
-    result = []
+    result = [{'name': r['name'], 'description': r['description'], 'path': r['path']} for r in skills.assigned(store, bot)]
     for root in roots:
         if not root.is_dir(): continue
         for p in sorted(set(root.glob('*/SKILL.md')) | set(root.glob('*.md'))):
+            if p.name == 'SKILL.md':
+                try:
+                    result.append({**skills.metadata(p), 'path': str(p)})
+                    continue
+                except (ValueError, OSError): pass
             try: head = p.read_text(errors='replace')[:1800]
             except OSError as e:
                 result.append({'name': p.parent.name, 'path': str(p), 'error': str(e)})

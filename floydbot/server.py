@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from .store import Store, uid
 from .agent import Engine, execute
-from . import providers, coding, safari, logins, bots, context, autonomy, spending, cache, zapier
+from . import providers, coding, safari, logins, bots, context, autonomy, spending, cache, zapier, local_models, mcp_connections, skills, mcp_oauth, plugins
 
 WEB = Path(__file__).resolve().parent.parent / 'web'
 
@@ -22,17 +22,19 @@ def make_server(port, directory):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args): pass
 
-        def response_headers(self, code, typ='application/json', cookie=False):
+        def response_headers(self, code, typ='application/json', cookie=False, length=None):
             self.send_response(code)
             self.send_header('Content-Type', typ)
             self.send_header('Cache-Control', 'no-store')
+            if length is not None: self.send_header('Content-Length', str(length))
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
             self.end_headers()
 
         def send_json(self, data, code=200):
-            self.response_headers(code)
-            self.wfile.write(json.dumps(data).encode())
+            body = json.dumps(data).encode()
+            self.response_headers(code, length=len(body))
+            self.wfile.write(body)
 
         def do_GET(self):
             self.headers_in = self.headers
@@ -45,6 +47,14 @@ def make_server(port, directory):
             parsed = urllib.parse.urlsplit(self.path)
             path = parsed.path
             query = urllib.parse.parse_qs(parsed.query)
+            if path == '/api/mcp-oauth-status':
+                return self.send_json(mcp_oauth.status(query.get('id', [''])[0]))
+            if path == '/api/mcp-oauth-callback':
+                mcp_oauth.complete(query)
+                body = b'<html><head><meta name="viewport" content="width=device-width"></head><body><h1>Sign-in returned to FloydBot.</h1><p>Return to your FloydBot tab to finish connecting. You can close this tab.</p></body></html>'
+                self.response_headers(200, 'text/html', length=len(body))
+                self.wfile.write(body)
+                return
             if path.startswith('/backgrounds/'):
                 name = path.removeprefix('/backgrounds/')
                 record = next((b for b in store.all('backgrounds') if b['filename'] == name), None)
@@ -57,13 +67,14 @@ def make_server(port, directory):
                 name = 'index.html' if path == '/' else path.lstrip('/')
                 p = (WEB / name).resolve()
                 if not p.is_relative_to(WEB) or not p.is_file(): return self.send_json({'error': 'Not found'}, 404)
-                self.response_headers(200, mimetypes.guess_type(str(p))[0] or 'text/plain', cookie=True)
-                self.wfile.write(p.read_bytes())
+                body = p.read_bytes()
+                self.response_headers(200, mimetypes.guess_type(str(p))[0] or 'text/plain', cookie=True, length=len(body))
+                self.wfile.write(body)
                 return
             if path == '/api/state':
-                return self.send_json({'settings': store.get('settings', 'main'), 'providers': [{**p, 'models': providers.saved_models(p)} for p in store.all('providers')],
+                return self.send_json({'skills': store.all('skills'), 'mcp_connections': [mcp_connections.public(r) for r in store.all('mcp_connections')], 'settings': store.get('settings', 'main'), 'providers': [{**p, 'models': providers.saved_models(p)} for p in store.all('providers')],
                                       'bots': [bots.public(store, b) for b in store.all('bots')], 'zapier': [zapier.public(r) for r in store.all('zapier')], 'browser_logins': store.all('browser_logins'), 'chats': [{k: v for k, v in c.items() if k != 'prompt_snapshot'} for c in store.all('chats')], 'schedules': store.all('schedules'),
-                                      'runs': [{k: v for k, v in r.items() if k not in ('system_prompt', 'working_context', 'task_prompt', 'prompt_files')} for r in store.all('runs')[:100]], 'heartbeats': store.all('heartbeats'), 'reports': store.all('reports'), 'backgrounds': store.all('backgrounds'), 'coding_platforms': coding.inventory()})
+                                      'runs': [{k: v for k, v in r.items() if k not in ('system_prompt', 'working_context', 'task_prompt', 'prompt_files')} for r in store.all('runs')[:100]], 'heartbeats': store.all('heartbeats'), 'reports': store.all('reports'), 'backgrounds': store.all('backgrounds'), 'coding_platforms': coding.inventory(), 'model_imports': store.all('model_imports')})
             if path == '/api/bot-context':
                 bot = store.get('bots', query.get('id', [''])[0])
                 if not bot: raise ValueError('Bot not found.')
@@ -74,16 +85,24 @@ def make_server(port, directory):
                 return self.send_json({'app': 'FLOYDBOT', 'version': '1.0.0', 'status': 'running', 'pid': os.getpid(), 'scheduler_last_tick': engine.scheduler_last_tick, 'active_runs': len(engine.active), 'autonomous_bots': sum(bool(j.get('enabled')) for j in store.all('heartbeats'))})
             if path == '/api/browser-status':
                 return self.send_json(safari.status())
+            if path == '/api/local-models':
+                return self.send_json(local_models.find(query.get('path', [''])[0]))
+            if path == '/api/skill-catalog':
+                return self.send_json(skills.catalog(query.get('repo', ['anthropics/skills'])[0], query.get('folder', ['skills'])[0]))
+            if path == '/api/plugin-catalog':
+                return self.send_json(mcp_connections.catalog(query.get('search', [''])[0], query.get('cursor', [''])[0]))
+            if path == '/api/model-import':
+                return self.send_json(store.get('model_imports', query.get('id', [''])[0]))
             if path == '/api/files':
                 p = Path(query.get('path', [store.get('settings', 'main')['workspace']])[0]).expanduser().resolve()
                 entries = []
                 for child in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
                     try:
                         stat = child.stat()
-                        entries.append({'name': child.name, 'path': str(child), 'directory': child.is_dir(), 'bytes': stat.st_size})
+                        entries.append({'name': child.name, 'path': str(child), 'directory': child.is_dir(), 'executable': child.is_file() and os.access(child, os.X_OK), 'bytes': stat.st_size})
                     except OSError:
                         entries.append({'name': child.name, 'path': str(child), 'directory': False, 'bytes': None})
-                return self.send_json({'path': str(p), 'parent': str(p.parent), 'entries': entries,
+                return self.send_json({'path': str(p), 'parent': str(p.parent), 'home': str(Path.home()), 'entries': entries,
                                        'drives': [{'name': x.name, 'path': str(x)} for x in Path('/Volumes').iterdir() if x.is_dir()]})
             if path == '/api/file':
                 p = Path(query['path'][0]).expanduser().resolve()
@@ -119,6 +138,26 @@ def make_server(port, directory):
 
         def post(self, d):
             path = urllib.parse.urlsplit(self.path).path
+            if path == '/api/plugin-prepare':
+                return self.send_json(plugins.prepare_bundle(store, d['package']))
+            if path == '/api/plugin-connect':
+                return self.send_json(plugins.connect(store, d))
+            if path == '/api/mcp-oauth-start':
+                origin = self.headers.get('Origin') or 'http://' + self.headers.get('Host', '127.0.0.1:' + str(port))
+                return self.send_json(mcp_oauth.begin(store, d, origin))
+            if path == '/api/mcp-oauth-cancel':
+                mcp_oauth.cancel(d['id'])
+                return self.send_json({'cancelled': True})
+            if path == '/api/skill-install':
+                return self.send_json(skills.install(store, d))
+            if path == '/api/skill-toggle':
+                return self.send_json(skills.toggle(store, d['id'], d.get('enabled')))
+            if path == '/api/mcp-connection':
+                return self.send_json(mcp_connections.save(store, d))
+            if path == '/api/mcp-check':
+                return self.send_json(mcp_connections.check(store, d['id']))
+            if path == '/api/mcp-toggle':
+                return self.send_json(mcp_connections.toggle(store, d['id'], d.get('enabled')))
             if path == '/api/zapier':
                 return self.send_json(zapier.save(store, d))
             if path == '/api/zapier-check':
@@ -168,7 +207,7 @@ def make_server(port, directory):
             if path == '/api/providers':
                 identity = d.get('id') or uid()
                 old = store.get('providers', identity) or {}
-                profile = {**old, **{k: d[k] for k in ('name', 'kind', 'base_url', 'model', 'models', 'key_env', 'max_tokens', 'timeout', 'model_options') if k in d}}
+                profile = {**old, **{k: d[k] for k in ('name', 'kind', 'base_url', 'model', 'models', 'key_env', 'max_tokens', 'timeout', 'model_options', 'include_cloud') if k in d}}
                 profile.update(id=identity, has_key=old.get('has_key', False))
                 if profile.get('kind') not in providers.KINDS: raise ValueError('Choose OpenAI-compatible, Anthropic, or Ollama.')
                 profile['models'] = providers.saved_models(profile)
@@ -176,7 +215,16 @@ def make_server(port, directory):
                 if d.get('api_key'):
                     providers.secret_save(identity, d['api_key'])
                     profile['has_key'] = True
-                return self.send_json(store.put('providers', profile))
+                store.put('providers', profile)
+                changed = not old or d.get('api_key') or any(profile.get(k) != old.get(k) for k in ('kind', 'base_url', 'key_env', 'include_cloud'))
+                return self.send_json(providers.sync(store, identity, force=True) if changed else profile)
+            if path == '/api/provider-sync':
+                ids = [d['id']] if d.get('id') else [p['id'] for p in store.all('providers')]
+                return self.send_json({'providers': [providers.sync(store, i, d.get('force', False)) for i in ids]})
+            if path == '/api/model-import':
+                return self.send_json(local_models.start(store, d))
+            if path == '/api/model-import-stop':
+                return self.send_json(local_models.stop(d['id']))
             if path == '/api/default-model':
                 p = store.get('providers', d.get('provider_id'))
                 model = d.get('model', '').strip()
@@ -223,7 +271,9 @@ def make_server(port, directory):
                 return self.send_json(store.put('schedules', job))
             return self.send_json({'error': 'Not found'}, 404)
 
-    server = ThreadingHTTPServer(('127.0.0.1', port), Handler)
+    class WorkspaceServer(ThreadingHTTPServer):
+        request_queue_size = 128
+    server = WorkspaceServer(('127.0.0.1', port), Handler)
     server.daemon_threads = True
     server.store, server.engine = store, engine
     return server
@@ -240,6 +290,8 @@ def main():
     try: server.serve_forever()
     except KeyboardInterrupt: pass
     finally:
+        local_models.shutdown()
+        mcp_connections.shutdown()
         server.engine.shutdown.set()
         for cancel in list(server.engine.active.values()): cancel.set()
         server.server_close()
