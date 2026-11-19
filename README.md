@@ -119,7 +119,9 @@ Standard username/password forms are supported. Optional field selectors handle 
 
 | Path | Purpose |
 |---|---|
-| `floydbot/` | Server, SQLite storage, provider adapters, local tools and coding runner |
+| `floydbot/` | Server, versioned SQLite storage, durable run engine, provider adapters, tools, native bridge and coding runner |
+| `floydbot/native_helper.swift` | Compiled on demand for Accessibility/CGEvent, EventKit, Contacts, Vision OCR, PDF text, ScreenCaptureKit and Apple Speech |
+| `web/core.js` | Routing, drafts, SSE, message actions, library, tasks and notifications |
 | `web/` | Responsive browser interface |
 | `tests/` | Provider/runtime checks and actual browser workflows |
 | `tools/` | Source inspection and persistent-service setup |
@@ -130,6 +132,7 @@ Standard username/password forms are supported. Optional field selectors handle 
 
 ```sh
 .venv/bin/python -m unittest discover -s tests -v
+node tests/e2e_preview.mjs
 python3 tests/safari_workflows.py
 python3 tests/test_hierarchy.py
 python3 tests/safari_hierarchy.py
@@ -141,8 +144,18 @@ python3 tests/safari_hierarchy.py
 
 See `evidence/proof-of-concept.json`, `evidence/browser-results.json`, `evidence/file-workflows.json`, and `evidence/mvp-verification.json` for the actual checks and limits.
 
+## Preview refactor status
+
+Preview now uses a versioned schema (`PRAGMA user_version`), typed run/step/artifact/memory/task tables, FTS5 search, pagination, file-backed media, event retention and pre-migration backups. Runs are a persisted state machine with checkpoints, resume, step/time/token limits, loop detection, parallel-safe tools, per-tool timeouts and output caps, and artifact offload. The context compiler enforces a model token budget, keeps the cached system prefix byte-stable, rolls older turns into a saved summary, retrieves accepted memories and knowledge chunks, and carries image/file parts through the provider adapters.
+
+The browser has URL routes and deep links, per-chat drafts, SSE with polling fallback, background/unread state, sticky scrolling, retry/edit/fork, a dedicated live region, full-text search, a PWA manifest/service worker, safe-area and keyboard handling, a notification center, per-bot Library, durable Tasks, and owner-reviewed Memory & knowledge. Native tools cover Spotlight, clipboard, Shortcuts, screenshots, notifications, Mail, Messages, Calendar, Reminders, Contacts, Notes, speech, local transcription, OCR, PDF text and Accessibility/CGEvent computer control behind a Capabilities & permissions page with an audit log and stop switch. Completion alerts can use macOS notifications, iMessage or Mail.
+
+The per-install API token described in the assessment remains **not implemented** because it restricts local API access and needs the owner's explicit approval. The existing same-origin browser check remains in force.
+
 ## Scope
 
-This is the local MVP. It does not yet reproduce GROKBOT's hosted marketplace, multi-user account administration, native desktop-control interface, direct iMessage integration, voice calls, payments or cloud-computer service. The blueprint inventories those surfaces and separates observed original contracts from proposed replacements.
+This is the local personal build. It does not reproduce GROKBOT's hosted marketplace, multi-user account administration, payments, virtual cards, travel/commerce, cloud-computer sandboxes or telephony. Those remain explicitly out of scope rather than simulated. Voice chat, meeting recording, public sharing and multi-tenant teams are also not claimed.
+
+Restart the Preview launchd service after upgrading so the new schema and runtime load. The migration backs up the database first. On first native use, `swiftc` compiles the helper into `~/Library/Application Support/FloydBOT/FloydBotNative.app`; macOS permission prompts are the only gate and are shown on the Capabilities page.
 
 Schedules run while the Mac service is running. A missed interval is not replayed repeatedly. Text editing supports UTF-8; binary files support upload and download. Provider protocol checks cover three formats, while the live model test uses the configured Ollama connection. A custom coding program is exercised end to end; authenticated Codex and Claude model sessions are not claimed by that test.

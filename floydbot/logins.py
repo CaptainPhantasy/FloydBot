@@ -1,6 +1,7 @@
 """Owner-selected browser logins. Personal Safari/Passwords data is never imported."""
 import json
 import subprocess
+from . import redact
 import urllib.parse
 from .store import uid
 
@@ -19,7 +20,9 @@ def save_secret(identity,value):
 def get_secret(identity):
     p=subprocess.run(['/usr/bin/security','find-generic-password','-s',SERVICE,'-a',identity,'-w'],capture_output=True,text=True)
     if p.returncode:raise ValueError('This login has no readable saved password. Edit it in Browser logins.')
-    return p.stdout.rstrip('\n')
+    value = p.stdout.rstrip('\n')
+    redact.register(value)
+    return value
 
 def save(store,data):
     identity=data.get('id') or uid();old=store.get('browser_logins',identity) or {}

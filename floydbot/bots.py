@@ -6,7 +6,9 @@ from .store import uid
 
 def avatar(value):
     if not value:
-        return ''
+        return '', None
+    if str(value).startswith('/media/'):
+        return str(value), None
     try:
         header, encoded = value.split(',', 1)
         data = base64.b64decode(encoded, validate=True)
@@ -16,7 +18,7 @@ def avatar(value):
             raise ValueError()
     except (ValueError, TypeError, AttributeError):
         raise ValueError('Choose a PNG or JPEG image for the avatar.') from None
-    return value
+    return value, (header.split(';')[0].removeprefix('data:'), data)
 
 
 def save(store, data):
@@ -47,7 +49,14 @@ def save(store, data):
             raise ValueError('Choose the provider and model you want this bot to use.')
         if not bot['provider_id']:
             bot['model'] = ''
-        bot['avatar'] = avatar(bot.get('avatar', ''))
+        stored_avatar, media = avatar(bot.get('avatar', ''))
+        if media:
+            saved = store.media_save(media[1], media[0], owner_kind='bot', owner_id=identity)
+            stored_avatar = saved['url']
+            bot['avatar_media'] = saved['id']
+        elif not stored_avatar:
+            bot.pop('avatar_media', None)
+        bot['avatar'] = stored_avatar
         for key in ('is_orchestrator', 'report_only_to_orchestrator'):
             bot[key] = bot.get(key, False) is True
         parent = bot['orchestrator_id'] = bot.get('orchestrator_id') or ''

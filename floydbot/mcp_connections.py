@@ -17,7 +17,7 @@ import tempfile
 import os
 import signal
 from contextlib import AsyncExitStack
-from . import providers
+from . import providers, redact as secret_redact
 from .store import uid
 
 REGISTRY = 'https://registry.modelcontextprotocol.io/v0.1/servers'
@@ -25,7 +25,10 @@ _pool, _pool_lock = {}, threading.RLock()
 
 
 def credentials(record):
-    return json.loads(providers.secret_get({'id': 'mcp-' + record['id'], 'has_key': True}))
+    value = json.loads(providers.secret_get({'id': 'mcp-' + record['id'], 'has_key': True}))
+    for item in (value.get('token'), value.get('url'), *(value.get('headers') or {}).values(), *(value.get('env') or {}).values()):
+        secret_redact.register(item)
+    return value
 
 
 def redact(text, config):

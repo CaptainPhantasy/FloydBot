@@ -50,7 +50,7 @@ def execute(engine, run, bot, name, args, cancel):
         if not str(task.get('task', '')).strip():
             raise ValueError('Give each specialist a task.')
         chosen.append((worker, task['task']))
-    children, failed = [], []
+    children, failed, task_ids = [], [], []
     for worker, prompt in chosen:
         if cancel.is_set():
             break
@@ -59,23 +59,37 @@ def execute(engine, run, bot, name, args, cancel):
                 'created': time.time(), 'updated': time.time(), 'parent_run_id': run['id'],
                 'orchestrator_id': bot['id']}
         store.put('chats', chat)
+        task = store.task_add(prompt, instructions=prompt, bot_id=bot['id'], assignee_id=worker['id'],
+                              chat_id=chat['id'], parent_id=run.get('task_id', ''), status='running', data={'run_id': run['id']})
+        task_ids.append(task['id'])
         try:
             child = engine.start(chat['id'], prompt, delegation={'parent_run_id': run['id'], 'orchestrator_id': bot['id']})
             children.append(child['id'])
-            store.event(run['id'], 'delegated', {'run_id': child['id'], 'bot_id': worker['id'], 'name': worker['name'], 'chat_id': chat['id']})
+            store.task_update(task['id'], run_id=child['id'], status='running')
+            store.event(run['id'], 'delegated', {'run_id': child['id'], 'bot_id': worker['id'], 'name': worker['name'], 'chat_id': chat['id'], 'task_id': task['id']})
         except Exception as error:
+            store.task_update(task['id'], status='error', result=str(error))
             failed.append({'bot_id': worker['id'], 'chat_id': chat['id'], 'status': 'error', 'error': str(error)})
-    while any(store.get('runs', identity)['status'] == 'running' for identity in children):
-        if cancel.is_set():
-            for identity in children:
-                engine.stop(identity)
-        time.sleep(.05)
+    if engine_wait := getattr(engine, 'wait_for_runs', None): engine_wait(children, cancel, timeout=1800)
+    else:
+        while any(store.get('runs', identity)['status'] in ('queued', 'running', 'waiting') for identity in children):
+            if cancel.is_set():
+                for identity in children: engine.stop(identity)
+            time.sleep(.05)
     result = []
-    for identity in children:
+    for index, identity in enumerate(children):
         child = store.get('runs', identity)
         report = store.get('reports', identity)
-        result.append(report or {'run_id': identity, 'status': child['status'], 'error': child.get('error', 'No report was produced.')})
-    return json.dumps({'reports': result, 'failed_to_start': failed,
+        if report:
+            result.append(report)
+        else:
+            result.append({'run_id': identity, 'status': child['status'], 'error': child.get('error', 'No report was produced.')})
+        if index < len(task_ids):
+            artifacts = store.artifacts(run_id=identity, limit=50)
+            store.task_update(task_ids[index], status='complete' if child['status'] == 'complete' else child['status'],
+                              result=(report or {}).get('content', child.get('error', '')),
+                              data={'artifacts': [{k: a[k] for k in ('id', 'title', 'path', 'mime')} for a in artifacts]})
+    return json.dumps({'reports': result, 'failed_to_start': failed, 'task_ids': task_ids,
                        'next_step': 'Inspect the actual deliverables and run appropriate checks. Fix or reassign incomplete work before final handoff.'})
 
 

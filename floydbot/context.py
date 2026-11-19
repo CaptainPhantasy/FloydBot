@@ -166,7 +166,7 @@ def working_context(store, bot, boot=False):
         entries = p.read_text().splitlines()[-10:]
         parts.append('Recent activity, ' + p.name + ':\n' + '\n'.join(entries))
     conversations = []
-    chats = sorted((c for c in store.all('chats') if c.get('bot_id') == bot['id']), key=lambda c: c.get('updated', c.get('created', 0)), reverse=True)
+    chats = sorted((c for c in store.chats_page(limit=500) if c.get('bot_id') == bot['id']), key=lambda c: c.get('updated', c.get('created', 0)), reverse=True)
     for chat in chats[:5]:
         path = root / 'conversations' / (chat['id'] + '.json')
         if path.exists(): conversations.append({'title': chat.get('title', ''), 'path': str(path)})
@@ -183,7 +183,14 @@ def finish(store, bot, run):
     # Runtime observations only. Model prose is kept in its conversation, not promoted to verified memory.
     with store.lock:
         chat = store.get('chats', run['chat_id']) or {}
-        atomic_write(root / 'conversations' / (run['chat_id'] + '.json'), json.dumps({'chat': chat, 'last_run': record, 'messages': store.messages(run['chat_id'])}, ensure_ascii=False, indent=2))
+        # Keep the local transcript useful without rewriting an ever-growing
+        # history on every run. The database remains the complete record.
+        all_messages = store.messages(run['chat_id'])
+        recent = all_messages[-200:]
+        atomic_write(root / 'conversations' / (run['chat_id'] + '.json'),
+                     json.dumps({'chat': chat, 'last_run': record, 'messages': recent,
+                                 'truncated': len(all_messages) > len(recent)},
+                                ensure_ascii=False, indent=2))
         with (root / 'memory' / (datetime.now().astimezone().date().isoformat() + '.jsonl')).open('a') as f:
             f.write(json.dumps(record) + '\n')
         if run['status'] == 'complete':
@@ -198,8 +205,7 @@ def finish(store, bot, run):
 
 
 def describe(store, bot):
-    recent = sorted((r for r in store.all('runs') if r.get('bot_id') == bot['id'] and r.get('prompt_files')),
-                    key=lambda r: r.get('started', 0), reverse=True)
+    recent = [r for r in store.runs_page(bot_id=bot['id'], limit=20) if r.get('prompt_files')]
     last = recent[0] if recent else None
     return {'layers': layers(store, bot), 'shared_layers': shared_layers(store),
             'files': file_records(store, bot), 'directory': str(directory(store, bot['id'])),

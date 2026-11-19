@@ -165,4 +165,5 @@ def connect(store, data):
             config.update(transport='sse' if transport['type'] == 'sse' else 'http',
                           url=re.sub(r'\{([^}]+)\}', replace, transport['url']), managed_process=True)
     return mcp_connections.save(store, {**config, 'name': data.get('name') or server.get('title') or server['name'],
-        'source': {'name': server['name'], 'version': server.get('version', ''), 'package': package}})
+        'source': {'name': server['name'], 'version': server.get('version', ''), 'package': package,
+                   'registry_type': package.get('registryType'), 'sha256': (prepared or {}).get('sha256', '')}})

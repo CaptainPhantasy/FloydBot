@@ -3,18 +3,26 @@ import base64
 import json
 import mimetypes
 import os
+import re
 import shutil
 import subprocess
 import threading
 import time
+import urllib.error
 import urllib.parse
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from .store import Store, uid
 from .agent import Engine, execute
-from . import providers, coding, safari, logins, bots, context, autonomy, spending, cache, zapier, local_models, mcp_connections, skills, mcp_oauth, plugins
+from . import (providers, coding, safari, logins, bots, context, autonomy, spending, cache, zapier,
+               local_models, mcp_connections, skills, mcp_oauth, plugins, tools, media, backup)
 
 WEB = Path(__file__).resolve().parent.parent / 'web'
+VERSION = '1.1.0'
+JSON_LIMIT = 32 * 1024 * 1024
+UPLOAD_LIMIT = 100 * 1024 * 1024
+INTERNAL_RUN_FIELDS = ('system_prompt', 'working_context', 'live_context', 'task_prompt', 'prompt_files')
 
 
 def _origin(value, *, referer=False):
@@ -34,14 +42,13 @@ def _origin(value, *, referer=False):
 
 def browser_origins(port):
     """Use this instance's local URLs and its actual Tailscale Serve route."""
-    origins = {_origin(f'http://{host}:{port}') for host in ('localhost', '127.0.0.1', '[::1]')}
+    origins = {_origin('http://%s:%s' % (host, port)) for host in ('localhost', '127.0.0.1', '[::1]')}
     command = shutil.which('tailscale')
     if not command: return origins
     try:
         config = json.loads(subprocess.check_output(
             [command, 'serve', 'status', '--json'], timeout=3, stderr=subprocess.DEVNULL))
         for authority, site in config.get('Web', {}).items():
-            # Only routes to this instance count, not other apps on the same Mac.
             proxy = urllib.parse.urlsplit(site.get('Handlers', {}).get('/', {}).get('Proxy', ''))
             if proxy.scheme != 'http' or proxy.hostname not in ('127.0.0.1', 'localhost', '::1'): continue
             if proxy.port != port or proxy.path not in ('', '/'): continue
@@ -54,12 +61,6 @@ def browser_origins(port):
 
 
 def browser_request_allowed(headers, origins):
-    """Check browser commands; headerless JSON API clients remain supported.
-
-    Origins come from server configuration, never Host or forwarded headers.
-    A cross-site browser cannot send headerless application/json without a
-    successful preflight, which this server does not grant.
-    """
     if headers.get('Sec-Fetch-Site', '').lower() in ('cross-site', 'same-site'): return False
     for name in ('Origin', 'Referer'):
         values = headers.get_all(name, [])
@@ -70,30 +71,96 @@ def browser_request_allowed(headers, origins):
     return headers.get('Content-Type', '').split(';', 1)[0].strip().lower() == 'application/json'
 
 
+def _safe_name(value, fallback='file'):
+    value = Path(str(value or fallback)).name
+    value = re.sub(r'[^\w .()\[\]-]+', '_', value).strip(' .')
+    return value[:180] or fallback
+
+
+def _clean_run(run):
+    return {k: v for k, v in run.items() if k not in INTERNAL_RUN_FIELDS}
+
+
+def _chat_attachments(store, chat_id):
+    safe = re.sub(r'[^\w-]', '_', str(chat_id or ''))[:64] or 'unfiled'
+    folder = store.directory / 'attachments' / safe
+    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return folder
+
+
+def _artifact_dict(store, record):
+    item = dict(record)
+    item['url'] = '/api/file-download?path=' + urllib.parse.quote(record.get('path', ''))
+    if record.get('thumbnail'):
+        item['thumb_url'] = '/api/artifact-thumb?id=' + record['id']
+    return item
+
+
+def _ingest_url(url):
+    parsed = urllib.parse.urlsplit(str(url))
+    if parsed.scheme not in ('http', 'https') or not parsed.hostname:
+        raise ValueError('Enter a complete http:// or https:// address.')
+    request = urllib.request.Request(str(url), headers={'User-Agent': 'FLOYDBOT/1.1'})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        data = response.read(4 * 1024 * 1024)
+        mime = response.headers.get('Content-Type', 'text/html').split(';')[0]
+    if 'html' in mime:
+        text = data.decode('utf-8', errors='replace')
+        text = re.sub(r'(?is)<(script|style).*?</\1>', ' ', text)
+        text = re.sub(r'(?s)<[^>]+>', ' ', text)
+        text = re.sub(r'\s+', ' ', text).strip()
+    else:
+        text = data.decode('utf-8', errors='replace')
+    return text[:2 * 1024 * 1024], mime
+
+
+def rotate_logs(directory):
+    for name in ('server.log', 'server-error.log'):
+        path = Path(directory) / name
+        try:
+            if path.is_file() and path.stat().st_size > 10 * 1024 * 1024:
+                target = path.with_name(name + '.1')
+                if target.exists(): target.unlink()
+                path.rename(target)
+        except OSError:
+            pass
+
+
 def make_server(port, directory):
     store = Store(directory)
     engine = Engine(store)
 
     class Handler(BaseHTTPRequestHandler):
+        protocol_version = 'HTTP/1.1'
+
         def log_message(self, *args): pass
 
-        def response_headers(self, code, typ='application/json', cookie=False, length=None):
+        def response_headers(self, code, typ='application/json', length=None, cache=False):
             self.send_response(code)
             self.send_header('Content-Type', typ)
-            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Cache-Control', 'public, max-age=31536000, immutable' if cache else 'no-store')
             if length is not None: self.send_header('Content-Length', str(length))
             self.send_header('X-Content-Type-Options', 'nosniff')
-            self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'")
+            self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; frame-ancestors 'none'")
             self.end_headers()
 
         def send_json(self, data, code=200):
-            body = json.dumps(data).encode()
+            body = json.dumps(data, ensure_ascii=False).encode()
             self.response_headers(code, length=len(body))
             self.wfile.write(body)
 
+        def send_bytes(self, data, typ, download=None, cache=False):
+            self.send_response(200)
+            self.send_header('Content-Type', typ)
+            self.send_header('Content-Length', str(len(data)))
+            self.send_header('Cache-Control', 'public, max-age=86400' if cache else 'no-store')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            if download:
+                self.send_header('Content-Disposition', "attachment; filename*=UTF-8''" + urllib.parse.quote(download))
+            self.end_headers()
+            self.wfile.write(data)
+
         def do_GET(self):
-            self.headers_in = self.headers
-            # BaseHTTPRequestHandler stores request headers on the instance; use a distinct response helper.
             try: self.get()
             except (BrokenPipeError, ConnectionResetError): pass
             except Exception as e: self.send_json({'error': str(e)}, 400)
@@ -108,38 +175,75 @@ def make_server(port, directory):
                 mcp_oauth.complete(query)
                 body = b'<html><head><meta name="viewport" content="width=device-width"></head><body><h1>Sign-in returned to FloydBot.</h1><p>Return to your FloydBot tab to finish connecting. You can close this tab.</p></body></html>'
                 self.response_headers(200, 'text/html', length=len(body))
-                self.wfile.write(body)
-                return
+                self.wfile.write(body); return
             if path.startswith('/backgrounds/'):
                 name = path.removeprefix('/backgrounds/')
                 record = next((b for b in store.all('backgrounds') if b['filename'] == name), None)
                 if not record: return self.send_json({'error': 'Background not found'}, 404)
-                image = store.directory / 'backgrounds' / record['filename']
-                self.response_headers(200, record['mime'])
-                self.wfile.write(image.read_bytes())
-                return
+                return self.send_bytes((store.directory / 'backgrounds' / record['filename']).read_bytes(), record['mime'], cache=True)
+            if path.startswith('/media/'):
+                record = store.media(path.removeprefix('/media/'))
+                if not record or not record['path'].is_file(): return self.send_json({'error': 'Media not found'}, 404)
+                return self.send_bytes(record['path'].read_bytes(), record['mime'], cache=True)
+            if path.startswith('/api/runs/') and path.endswith('/stream'):
+                return self.stream(path.split('/')[3], query)
             if not path.startswith('/api/'):
                 name = 'index.html' if path == '/' else path.lstrip('/')
                 p = (WEB / name).resolve()
                 if not p.is_relative_to(WEB) or not p.is_file(): return self.send_json({'error': 'Not found'}, 404)
-                body = p.read_bytes()
-                self.response_headers(200, mimetypes.guess_type(str(p))[0] or 'text/plain', cookie=True, length=len(body))
-                self.wfile.write(body)
-                return
+                mime = 'application/manifest+json' if name.endswith('.webmanifest') else (mimetypes.guess_type(str(p))[0] or 'text/plain')
+                cache = name.startswith(('assets/', 'vendor/')) or name.endswith('.css')
+                return self.send_bytes(p.read_bytes(), mime, cache=cache)
             if path == '/api/state':
-                return self.send_json({'skills': store.all('skills'), 'mcp_connections': [mcp_connections.public(r) for r in store.all('mcp_connections')], 'settings': store.get('settings', 'main'), 'providers': [{**p, 'models': providers.saved_models(p)} for p in store.all('providers')],
-                                      'bots': [bots.public(store, b) for b in store.all('bots')], 'zapier': [zapier.public(r) for r in store.all('zapier')], 'browser_logins': store.all('browser_logins'), 'chats': [{k: v for k, v in c.items() if k != 'prompt_snapshot'} for c in store.all('chats')], 'schedules': store.all('schedules'),
-                                      'runs': [{k: v for k, v in r.items() if k not in ('system_prompt', 'working_context', 'task_prompt', 'prompt_files')} for r in store.all('runs')[:100]], 'heartbeats': store.all('heartbeats'), 'reports': store.all('reports'), 'backgrounds': store.all('backgrounds'), 'coding_platforms': coding.inventory(), 'model_imports': store.all('model_imports')})
+                chats = store.all('chats')
+                runs = store.runs_page(limit=60)
+                return self.send_json({
+                    'version': VERSION, 'skills': store.all('skills'),
+                    'mcp_connections': [mcp_connections.public(r) for r in store.all('mcp_connections')],
+                    'settings': store.get('settings', 'main'),
+                    'providers': [{**p, 'models': providers.saved_models(p)} for p in store.all('providers')],
+                    'bots': [bots.public(store, b) for b in store.all('bots')],
+                    'zapier': [zapier.public(r) for r in store.all('zapier')],
+                    'browser_logins': store.all('browser_logins'),
+                    'chats': [{k: v for k, v in c.items() if k != 'prompt_snapshot'} for c in chats[:500]],
+                    'chats_total': len(chats),
+                    'schedules': store.all('schedules'),
+                    'runs': [_clean_run(r) for r in runs],
+                    'runs_total': store.count('runs'),
+                    'heartbeats': store.all('heartbeats'), 'reports': store.all('reports')[:100],
+                    'backgrounds': store.all('backgrounds'), 'coding_platforms': coding.inventory(),
+                    'model_imports': store.all('model_imports')[:30],
+                    'notifications_unread': store.unread_notifications(),
+                    'computer_state': store.get('computer_state', 'main') or {},
+                    'tasks': store.tasks(limit=100),
+                    'stats': store.stats()})
+            if path == '/api/health':
+                return self.send_json({'app': 'FLOYDBOT', 'version': VERSION, 'status': 'running',
+                                       'pid': os.getpid(), 'scheduler_last_tick': engine.scheduler_last_tick,
+                                       'active_runs': len(engine.active),
+                                       'autonomous_bots': sum(bool(j.get('enabled')) for j in store.all('heartbeats'))})
+            if path == '/api/diagnostics':
+                return self.send_json(self.diagnostics())
             if path == '/api/bot-context':
                 bot = store.get('bots', query.get('id', [''])[0])
                 if not bot: raise ValueError('Bot not found.')
-                return self.send_json(context.describe(store, bot))
+                data = context.describe(store, bot)
+                data.update(memories=store.memories(bot['id'], limit=100),
+                            knowledge=store.knowledge_docs(bot_id=bot['id'], limit=100),
+                            tasks=store.tasks(assignee_id=bot['id'], limit=100))
+                return self.send_json(data)
             if path == '/api/spending':
                 return self.send_json(spending.summary(store))
-            if path == '/api/health':
-                return self.send_json({'app': 'FLOYDBOT', 'version': '1.0.0', 'status': 'running', 'pid': os.getpid(), 'scheduler_last_tick': engine.scheduler_last_tick, 'active_runs': len(engine.active), 'autonomous_bots': sum(bool(j.get('enabled')) for j in store.all('heartbeats'))})
             if path == '/api/browser-status':
                 return self.send_json(safari.status())
+            if path == '/api/native-status':
+                from . import native
+                return self.send_json(native.status())
+            if path == '/api/computer-status':
+                from . import native
+                return self.send_json({'state': store.get('computer_state', 'main') or {},
+                                       'stop': (store.directory / 'COMPUTER_STOP').exists(),
+                                       'permissions': native.status().get('permissions', {})})
             if path == '/api/local-models':
                 return self.send_json(local_models.find(query.get('path', [''])[0]))
             if path == '/api/skill-catalog':
@@ -148,51 +252,230 @@ def make_server(port, directory):
                 return self.send_json(mcp_connections.catalog(query.get('search', [''])[0], query.get('cursor', [''])[0]))
             if path == '/api/model-import':
                 return self.send_json(store.get('model_imports', query.get('id', [''])[0]))
+            if path == '/api/model-capabilities':
+                selected = query.get('provider_id', [''])[0]
+                result = {}
+                for profile in store.all('providers'):
+                    if selected and profile['id'] != selected: continue
+                    result[profile['id']] = {model: providers.capabilities({**profile, 'model': model})
+                                             for model in providers.saved_models(profile)}
+                return self.send_json(result)
             if path == '/api/files':
                 p = Path(query.get('path', [store.get('settings', 'main')['workspace']])[0]).expanduser().resolve()
                 entries = []
-                for child in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
+                for child in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower()))[:3000]:
+                    if child.name.startswith('.floydbot-backup-') or '.backup-' in child.name: continue
                     try:
                         stat = child.stat()
-                        entries.append({'name': child.name, 'path': str(child), 'directory': child.is_dir(), 'executable': child.is_file() and os.access(child, os.X_OK), 'bytes': stat.st_size})
+                        entries.append({'name': child.name, 'path': str(child), 'directory': child.is_dir(),
+                                        'executable': child.is_file() and os.access(child, os.X_OK),
+                                        'bytes': stat.st_size, 'mime': mimetypes.guess_type(child.name)[0] or ''})
                     except OSError:
                         entries.append({'name': child.name, 'path': str(child), 'directory': False, 'bytes': None})
-                return self.send_json({'path': str(p), 'parent': str(p.parent), 'home': str(Path.home()), 'entries': entries,
+                return self.send_json({'path': str(p), 'parent': str(p.parent), 'home': str(Path.home()),
+                                       'entries': entries,
                                        'drives': [{'name': x.name, 'path': str(x)} for x in Path('/Volumes').iterdir() if x.is_dir()]})
             if path == '/api/file':
                 p = Path(query['path'][0]).expanduser().resolve()
-                return self.send_json({'path': str(p), 'content': p.read_text(), 'bytes': p.stat().st_size})
+                data = p.read_bytes()
+                mime = mimetypes.guess_type(str(p))[0] or 'application/octet-stream'
+                binary = media.kind_for(p, mime) != 'text' and not mime.startswith('text/')
+                if binary or b'\x00' in data[:8192]:
+                    return self.send_json({'path': str(p), 'bytes': len(data), 'mime': mime, 'binary': True,
+                                           'download': '/api/file-download?path=' + urllib.parse.quote(str(p))})
+                try: content = data.decode('utf-8')
+                except UnicodeDecodeError: content = data.decode('utf-8', errors='replace')
+                if len(data) > 2 * 1024 * 1024:
+                    return self.send_json({'path': str(p), 'bytes': len(data), 'mime': mime, 'binary': True,
+                                           'too_large': True, 'download': '/api/file-download?path=' + urllib.parse.quote(str(p))})
+                return self.send_json({'path': str(p), 'content': content, 'bytes': len(data), 'mime': mime, 'binary': False})
             if path == '/api/file-download':
                 p = Path(query['path'][0]).expanduser().resolve()
+                mime = mimetypes.guess_type(str(p))[0] or 'application/octet-stream'
                 self.send_response(200)
-                self.send_header('Content-Type', 'application/octet-stream')
+                self.send_header('Content-Type', mime)
                 self.send_header('Content-Disposition', "attachment; filename*=UTF-8''" + urllib.parse.quote(p.name))
                 self.send_header('Content-Length', str(p.stat().st_size))
                 self.end_headers()
                 with p.open('rb') as f:
                     while block := f.read(1024 * 1024): self.wfile.write(block)
                 return
+            if path == '/api/versions':
+                return self.send_json({'versions': store.versions(query.get('path', [''])[0])})
+            if path == '/api/artifact-thumb':
+                record = store.artifact_get(query.get('id', [''])[0])
+                if not record: return self.send_json({'error': 'Artifact not found'}, 404)
+                source = record.get('thumbnail') or record.get('path')
+                target = store.directory / 'thumbs' / (record['id'] + '.png')
+                if not target.is_file():
+                    made = media.thumbnail(source, target)
+                    if not made: return self.send_json({'error': 'No preview is available for this artifact.'}, 404)
+                return self.send_bytes(target.read_bytes(), 'image/png', cache=True)
+            if path == '/api/artifacts':
+                tag = query.get('kind', [''])[0]
+                found = store.artifacts(chat_id=query.get('chat_id', [''])[0] or None,
+                                        bot_id=query.get('bot_id', [''])[0] or None,
+                                        kind=tag or None, limit=int(query.get('limit', ['100'])[0]))
+                return self.send_json({'artifacts': [_artifact_dict(store, a) for a in found]})
+            if path == '/api/library':
+                bot_id = query.get('bot_id', [''])[0]
+                found = store.artifacts(bot_id=bot_id or None, limit=300)
+                groups = {'pages': [], 'media': [], 'all': [_artifact_dict(store, a) for a in found]}
+                for item in found:
+                    kind = item.get('kind', '')
+                    if kind in ('image', 'audio', 'video') or (item.get('mime') or '').startswith(('image/', 'audio/', 'video/')):
+                        groups['media'].append(_artifact_dict(store, item))
+                    elif (item.get('mime') or '').startswith(('text/', 'application/pdf')) or kind in ('text', 'pdf', 'document'):
+                        groups['pages'].append(_artifact_dict(store, item))
+                return self.send_json(groups)
+            if path == '/api/memories':
+                bot_id = query.get('bot_id', [''])[0]; q = query.get('q', [''])[0]
+                found = store.search_memories(q, bot_id or None) if q else store.memories(
+                    bot_id=bot_id or None, scope=query.get('scope', [''])[0] or None,
+                    status=query.get('status', [''])[0] or None)
+                return self.send_json({'memories': found})
+            if path == '/api/knowledge':
+                bot_id = query.get('bot_id', [''])[0]; q = query.get('q', [''])[0]
+                if q: return self.send_json({'chunks': store.search_knowledge(q, bot_id or None)})
+                return self.send_json({'documents': store.knowledge_docs(bot_id=bot_id or None)})
+            if path == '/api/tasks':
+                return self.send_json({'tasks': store.tasks(status=query.get('status', [''])[0] or None,
+                    assignee_id=query.get('assignee_id', [''])[0] or None, bot_id=query.get('bot_id', [''])[0] or None,
+                    limit=int(query.get('limit', ['200'])[0]))})
+            if path == '/api/notifications':
+                return self.send_json({'notifications': store.notifications(limit=int(query.get('limit', ['100'])[0]),
+                    unread_only=query.get('unread', [''])[0] in ('1', 'true')),
+                    'unread': store.unread_notifications()})
+            if path == '/api/audit':
+                return self.send_json({'audit': store.audit_log(limit=int(query.get('limit', ['200'])[0]))})
+            if path == '/api/search':
+                q = query.get('q', [''])[0]
+                artifacts = store.search_artifacts(q, limit=30)
+                if not artifacts:
+                    needle = str(q).lower()
+                    artifacts = [a for a in store.artifacts(limit=500)
+                                 if needle and (needle in (a.get('title') or '').lower() or needle in (a.get('path') or '').lower())]
+                return self.send_json({'messages': store.search_messages(q, query.get('chat_id', [''])[0] or None),
+                                       'artifacts': [_artifact_dict(store, a) for a in artifacts]})
+            if path == '/api/drafts':
+                chat_id = query.get('chat_id', [''])[0]
+                return self.send_json({'draft': store.draft_get(chat_id) if chat_id else None})
+            if path == '/api/questions':
+                return self.send_json({'questions': [q for q in store.all('questions') if q.get('status') == 'waiting']})
+            if path == '/api/backup-download':
+                name = _safe_name(query.get('name', [''])[0])
+                p = (store.directory / 'backups' / name).resolve()
+                if not p.is_relative_to((store.directory / 'backups').resolve()) or not p.is_file():
+                    return self.send_json({'error': 'Backup not found'}, 404)
+                return self.send_bytes(p.read_bytes(), 'application/zip', download=name)
+            if path == '/api/chats':
+                archived = query.get('archived', [None])[0]
+                archived = None if archived is None else archived in ('1', 'true')
+                before = query.get('before', [None])[0]
+                return self.send_json({'chats': store.chats_page(limit=int(query.get('limit', ['50'])[0]),
+                                                                 before=float(before) if before else None,
+                                                                 archived=archived)})
+            if path == '/api/runs':
+                return self.send_json({'runs': [_clean_run(r) for r in store.runs_page(
+                    chat_id=query.get('chat_id', [''])[0] or None, status=query.get('status', [''])[0] or None,
+                    limit=int(query.get('limit', ['50'])[0]),
+                    before=float(query.get('before', ['0'])[0]) if query.get('before', ['0'])[0] not in ('', '0') else None)]})
             if path.startswith('/api/chats/'):
                 identity = path.split('/')[3]
                 chat = store.get('chats', identity)
                 if not chat: return self.send_json({'error': 'Chat not found'}, 404)
-                return self.send_json({'chat': chat, 'messages': store.messages(identity), 'runs': [r for r in store.all('runs') if r['chat_id'] == identity]})
+                limit = int(query.get('limit', ['500'])[0]); before = query.get('before', [None])[0]
+                page = store.messages_page(identity, limit=limit, before=float(before) if before else None)
+                runs = store.runs_page(chat_id=identity, limit=50)
+                return self.send_json({'chat': chat, 'messages': page['messages'], 'has_more': page['has_more'],
+                                       'before': page['before'], 'runs': [_clean_run(r) for r in runs],
+                                       'draft': store.draft_get(identity),
+                                       'artifacts': [_artifact_dict(store, a) for a in store.artifacts(chat_id=identity, limit=100)]})
             if path.startswith('/api/events/'):
                 run_id = path.split('/')[-1]
-                after = int(urllib.parse.parse_qs(parsed.query).get('after', ['0'])[0])
+                after = int(query.get('after', ['0'])[0])
                 return self.send_json({'events': store.events(run_id, after), 'run': store.get('runs', run_id)})
             return self.send_json({'error': 'Not found'}, 404)
 
+        def stream(self, run_id, query):
+            after = int(query.get('after', ['0'])[0])
+            header = self.headers.get('Last-Event-ID', '')
+            if header.isdigit(): after = int(header)
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/event-stream')
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Connection', 'keep-alive')
+            self.send_header('X-Accel-Buffering', 'no')
+            self.end_headers()
+            self.wfile.write(b'retry: 2000\n\n'); self.wfile.flush()
+            try:
+                while True:
+                    events = store.events(run_id, after, limit=500)
+                    for event in events:
+                        after = event['seq']
+                        payload = json.dumps(event, ensure_ascii=False)
+                        self.wfile.write(('id: %s\nevent: %s\ndata: %s\n\n' % (event['seq'], event['type'], payload)).encode())
+                    run = store.get('runs', run_id)
+                    if run:
+                        self.wfile.write(('event: run\ndata: %s\n\n' % json.dumps(_clean_run(run), ensure_ascii=False)).encode())
+                    self.wfile.flush()
+                    if run and run.get('status') in ('complete', 'error', 'cancelled', 'interrupted'):
+                        if not events: break
+                    if not events:
+                        store.wait_event(run_id, after, timeout=1.0)
+                        self.wfile.write(b': ping\n\n'); self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
         def do_POST(self):
-            self.headers_in = self.headers
+            path = urllib.parse.urlsplit(self.path).path
+            if path == '/api/upload':
+                try: self.upload()
+                except (BrokenPipeError, ConnectionResetError): pass
+                except Exception as e: self.send_json({'error': str(e)}, 400)
+                return
             try:
                 if not browser_request_allowed(self.headers, self.server.browser_origins):
                     self.close_connection = True
                     return self.send_json({'error': 'Open FloydBot and try this action from its own page.'}, 403)
-                data = json.loads(self.rfile.read(int(self.headers_in.get('Content-Length', 0))) or b'{}')
+                length = int(self.headers.get('Content-Length', 0))
+                if length > JSON_LIMIT: return self.send_json({'error': 'This request is too large.'}, 413)
+                data = json.loads(self.rfile.read(length) or b'{}')
                 self.post(data)
             except (BrokenPipeError, ConnectionResetError): pass
             except Exception as e: self.send_json({'error': str(e)}, 400)
+
+        def upload(self):
+            if not browser_request_allowed(self.headers, self.server.browser_origins):
+                self.close_connection = True
+                return self.send_json({'error': 'Open FloydBot and try this action from its own page.'}, 403)
+            length = int(self.headers.get('Content-Length', 0))
+            if length <= 0: raise ValueError('Choose a file to upload.')
+            if length > UPLOAD_LIMIT: raise ValueError('Files larger than 100 MB are not supported.')
+            name = _safe_name(urllib.parse.unquote(self.headers.get('X-Filename', 'upload.bin')))
+            chat_id = self.headers.get('X-Chat-Id', '') or 'unfiled'
+            folder = _chat_attachments(store, chat_id)
+            target = folder / (uid() + '-' + name)
+            temporary = target.with_suffix(target.suffix + '.part')
+            remaining = length
+            with temporary.open('wb') as output:
+                while remaining:
+                    block = self.rfile.read(min(1024 * 1024, remaining))
+                    if not block: break
+                    output.write(block); remaining -= len(block)
+            if remaining:
+                temporary.unlink(missing_ok=True)
+                raise ValueError('The upload ended before all bytes arrived. Try again.')
+            os.chmod(temporary, 0o600)
+            os.replace(temporary, target)
+            chat = store.get('chats', chat_id) or {}
+            mime = self.headers.get('Content-Type', '') or mimetypes.guess_type(name)[0] or 'application/octet-stream'
+            artifact = store.artifact(run_id='', chat_id=chat_id if chat else '', bot_id=chat.get('bot_id', ''),
+                                      path=str(target), kind=media.kind_for(target, mime), title=name, mime=mime)
+            store.audit('file.upload', str(target), detail={'bytes': target.stat().st_size})
+            return self.send_json({'name': name, 'path': str(target), 'bytes': target.stat().st_size,
+                                   'mime': mime, 'kind': media.kind_for(target, mime),
+                                   'artifact': _artifact_dict(store, artifact)})
 
         def post(self, d):
             path = urllib.parse.urlsplit(self.path).path
@@ -204,8 +487,7 @@ def make_server(port, directory):
                 origin = self.headers.get('Origin') or 'http://' + self.headers.get('Host', '127.0.0.1:' + str(port))
                 return self.send_json(mcp_oauth.begin(store, d, origin))
             if path == '/api/mcp-oauth-cancel':
-                mcp_oauth.cancel(d['id'])
-                return self.send_json({'cancelled': True})
+                mcp_oauth.cancel(d['id']); return self.send_json({'cancelled': True})
             if path == '/api/skill-install':
                 return self.send_json(skills.install(store, d))
             if path == '/api/skill-toggle':
@@ -228,34 +510,46 @@ def make_server(port, directory):
                 elif data.startswith(b'\xff\xd8\xff'): ext, mime = 'jpg', 'image/jpeg'
                 elif data[:4] == b'RIFF' and data[8:12] == b'WEBP': ext, mime = 'webp', 'image/webp'
                 else: raise ValueError('Choose a PNG, JPEG, or WebP background image.')
-                identity = uid()
-                folder = store.directory / 'backgrounds'
-                folder.mkdir(exist_ok=True, mode=0o700)
+                identity = uid(); folder = store.directory / 'backgrounds'; folder.mkdir(exist_ok=True, mode=0o700)
                 filename = identity + '.' + ext
-                (folder / filename).write_bytes(data)
-                os.chmod(folder / filename, 0o600)
-                return self.send_json(store.put('backgrounds', {'id': identity, 'name': str(d.get('name') or 'My background'), 'filename': filename, 'mime': mime, 'url': '/backgrounds/' + filename}))
+                (folder / filename).write_bytes(data); os.chmod(folder / filename, 0o600)
+                return self.send_json(store.put('backgrounds', {'id': identity, 'name': str(d.get('name') or 'My background'),
+                    'filename': filename, 'mime': mime, 'url': '/backgrounds/' + filename}))
             if path == '/api/file-save':
-                return self.send_json(json.loads(execute('write_file', {'path': d['path'], 'content': d['content']}, store.get('settings', 'main')['workspace'], threading.Event())))
+                ctx = tools.ToolContext(store, workspace=store.get('settings', 'main')['workspace'], cancel=threading.Event())
+                result = tools.execute_registered('write_file', {'path': d['path'], 'content': d['content']}, ctx)
+                if not result['ok']: raise ValueError(result['error'])
+                return self.send_json(json.loads(result['output']))
             if path == '/api/file-upload':
+                data = base64.b64decode(d['base64'], validate=True)
+                if len(data) > UPLOAD_LIMIT: raise ValueError('Files larger than 100 MB are not supported.')
                 p = Path(d['path']).expanduser().resolve()
                 p.parent.mkdir(parents=True, exist_ok=True)
-                backup = None
+                prior = None
                 if p.exists():
-                    backup = str(p) + '.floydbot-backup-' + str(time.time_ns())
-                    Path(backup).write_bytes(p.read_bytes())
-                p.write_bytes(base64.b64decode(d['base64'], validate=True))
-                return self.send_json({'written': str(p), 'bytes': p.stat().st_size, 'backup': backup})
+                    versions = store.directory / 'versions' / 'manual'
+                    versions.mkdir(parents=True, exist_ok=True, mode=0o700)
+                    prior = versions / (p.name + '.' + str(time.time_ns()))
+                    prior.write_bytes(p.read_bytes())
+                    store.version_add(str(p), str(prior), bytes=p.stat().st_size)
+                p.write_bytes(data); os.chmod(p, 0o600)
+                artifact = store.artifact(path=str(p), kind=media.kind_for(p), title=p.name)
+                return self.send_json({'written': str(p), 'bytes': p.stat().st_size,
+                                       'backup': str(prior) if prior else None, 'artifact_id': artifact['id']})
             if path == '/api/folder':
-                p = Path(d['path']).expanduser().resolve()
-                p.mkdir(parents=True, exist_ok=True)
+                p = Path(d['path']).expanduser().resolve(); p.mkdir(parents=True, exist_ok=True)
                 return self.send_json({'path': str(p)})
             if path == '/api/settings':
                 settings = store.get('settings', 'main')
-                if 'provider_id' in d and d['provider_id'] != settings.get('provider_id'):
-                    settings['model'] = ''
+                if 'provider_id' in d and d['provider_id'] != settings.get('provider_id'): settings['model'] = ''
                 if 'budget' in d: d['budget'] = spending.validate_budget(d['budget'])
-                for k in ('provider_id', 'workspace', 'theme', 'coding', 'appearance', 'budget'):
+                if 'run_limits' in d:
+                    limits = d['run_limits'] or {}
+                    d['run_limits'] = {'max_steps': max(1, int(limits.get('max_steps') or 60)),
+                                       'max_seconds': max(10, int(limits.get('max_seconds') or 1800)),
+                                       'max_tokens': max(0, int(limits.get('max_tokens') or 0))}
+                for k in ('provider_id', 'workspace', 'theme', 'coding', 'appearance', 'budget', 'run_limits',
+                          'coding_worktree', 'notify_macos', 'notify_imessage', 'notify_imessage_enabled', 'notify_email', 'notify_email_enabled'):
                     if k in d: settings[k] = d[k]
                 if d.get('coding', {}).get('id') not in (None, '', 'builtin'):
                     coding.argv_for(d['coding'], 'configuration check')
@@ -263,16 +557,14 @@ def make_server(port, directory):
             if path == '/api/browser-logins':
                 return self.send_json(logins.save(store, d))
             if path == '/api/providers':
-                identity = d.get('id') or uid()
-                old = store.get('providers', identity) or {}
-                profile = {**old, **{k: d[k] for k in ('name', 'kind', 'base_url', 'model', 'models', 'key_env', 'max_tokens', 'timeout', 'model_options', 'include_cloud') if k in d}}
+                identity = d.get('id') or uid(); old = store.get('providers', identity) or {}
+                profile = {**old, **{k: d[k] for k in ('name', 'kind', 'base_url', 'model', 'models', 'key_env', 'max_tokens', 'timeout', 'model_options', 'include_cloud', 'context_window') if k in d}}
                 profile.update(id=identity, has_key=old.get('has_key', False))
                 if profile.get('kind') not in providers.KINDS: raise ValueError('Choose OpenAI-compatible, Anthropic, or Ollama.')
                 profile['models'] = providers.saved_models(profile)
                 if 'model_options' in profile: profile['model_options'] = cache.validate_model_options(profile['model_options'])
                 if d.get('api_key'):
-                    providers.secret_save(identity, d['api_key'])
-                    profile['has_key'] = True
+                    providers.secret_save(identity, d['api_key']); profile['has_key'] = True
                 store.put('providers', profile)
                 changed = not old or d.get('api_key') or any(profile.get(k) != old.get(k) for k in ('kind', 'base_url', 'key_env', 'include_cloud'))
                 return self.send_json(providers.sync(store, identity, force=True) if changed else profile)
@@ -284,11 +576,9 @@ def make_server(port, directory):
             if path == '/api/model-import-stop':
                 return self.send_json(local_models.stop(d['id']))
             if path == '/api/default-model':
-                p = store.get('providers', d.get('provider_id'))
-                model = d.get('model', '').strip()
+                p = store.get('providers', d.get('provider_id')); model = d.get('model', '').strip()
                 if not p or not model: raise ValueError('Choose a provider and model for your default.')
-                settings = store.get('settings', 'main')
-                settings.update(provider_id=p['id'], model=model)
+                settings = store.get('settings', 'main'); settings.update(provider_id=p['id'], model=model)
                 return self.send_json(store.put('settings', settings))
             if path == '/api/models':
                 p = store.get('providers', d.get('id')) if d.get('id') else d
@@ -302,35 +592,201 @@ def make_server(port, directory):
                 context.save_layers(store, bot, d.get('layers', {}))
                 if 'shared_layers' in d: context.save_shared(store, d['shared_layers'])
                 if 'skill_paths' in d: bots.save(store, {'id': bot['id'], 'skill_paths': d['skill_paths']})
-                return self.send_json(context.describe(store, bot))
+                data = context.describe(store, bot)
+                data.update(memories=store.memories(bot['id'], limit=100),
+                            knowledge=store.knowledge_docs(bot_id=bot['id'], limit=100),
+                            tasks=store.tasks(assignee_id=bot['id'], limit=100))
+                return self.send_json(data)
             if path == '/api/autonomy':
                 return self.send_json(autonomy.configure(engine, d))
             if path == '/api/heartbeat-run':
                 return self.send_json(autonomy.launch(engine, d['bot_id'], manual=True) or {'waiting': True})
             if path == '/api/chats':
                 chat = {'id': uid(), 'title': d.get('title') or 'New chat', 'bot_id': d.get('bot_id', 'floyd'),
-                        'workspace': d.get('workspace', ''), 'provider_id': d.get('provider_id', ''), 'model': d.get('model', ''),
-                        'archived': False, 'created': time.time(), 'updated': time.time()}
+                        'workspace': d.get('workspace', ''), 'provider_id': d.get('provider_id', ''),
+                        'model': d.get('model', ''), 'archived': False, 'created': time.time(), 'updated': time.time()}
                 return self.send_json(store.put('chats', chat))
             if path == '/api/chat-update':
                 chat = store.get('chats', d['id'])
                 if not chat: raise ValueError('Chat not found.')
+                if 'bot_id' in d and d['bot_id'] != chat.get('bot_id') and store.messages(chat['id']):
+                    raise ValueError('Start a new conversation to change the bot; existing history keeps its original model.')
                 for k in ('title', 'archived', 'provider_id', 'model', 'workspace', 'bot_id'):
                     if k in d: chat[k] = d[k]
+                chat['updated'] = time.time()
                 return self.send_json(store.put('chats', chat))
-            if path == '/api/run': return self.send_json(engine.start(d['chat_id'], d['prompt'], d.get('mode', 'chat'), d.get('attachments')))
+            if path == '/api/run':
+                return self.send_json(engine.start(d['chat_id'], d['prompt'], d.get('mode', 'chat'), d.get('attachments')))
             if path == '/api/stop':
-                engine.stop(d['id'])
-                return self.send_json({'stopping': d['id']})
+                engine.stop(d['id']); return self.send_json({'stopping': d['id']})
+            if path == '/api/resume':
+                return self.send_json(engine.resume(d['id']))
+            if path == '/api/answer':
+                return self.send_json(engine.answer(d['id'], d['answer']))
+            if path == '/api/retry':
+                run = store.get('runs', d['id'])
+                if not run: raise ValueError('Run not found.')
+                chat = store.get('chats', run['chat_id'])
+                if not chat: raise ValueError('Chat not found.')
+                user = next((m for m in reversed(store.messages(chat['id'])) if m.get('role') == 'user' and m.get('run_id') == run['id']), None)
+                if not user: raise ValueError('This run has no owner message to retry.')
+                engine.stop(run['id'])
+                store.delete_messages_after(chat['id'], user['created'])
+                return self.send_json(engine.start(chat['id'], user['content'], run.get('mode', 'chat')))
+            if path == '/api/message-edit':
+                message = store.message_get(d['message_id'])
+                if not message: raise ValueError('Message not found.')
+                chat = store.get('chats', message['chat_id'])
+                if not chat: raise ValueError('Chat not found.')
+                for run in store.all('runs'):
+                    if run['chat_id'] == chat['id'] and run['status'] in ('running', 'queued', 'waiting'): engine.stop(run['id'])
+                store.delete_messages_after(chat['id'], message['created'])
+                return self.send_json(engine.start(chat['id'], d['content'], d.get('mode', 'chat')))
+            if path == '/api/fork':
+                chat = store.get('chats', d['chat_id']); message = store.message_get(d['message_id'])
+                if not chat or not message: raise ValueError('Chat or message not found.')
+                fork = {'id': uid(), 'title': (chat.get('title') or 'Conversation') + ' · fork',
+                        'bot_id': chat.get('bot_id', 'floyd'), 'workspace': chat.get('workspace', ''),
+                        'provider_id': chat.get('provider_id', ''), 'model': chat.get('model', ''),
+                        'archived': False, 'created': time.time(), 'updated': time.time(),
+                        'forked_from': chat['id'], 'fork_message_id': message['id']}
+                store.put('chats', fork)
+                for item in store.messages(chat['id']):
+                    if item['created'] > message['created']: break
+                    body = {k: v for k, v in item.items() if k not in ('id', 'created', 'run_id')}
+                    store.message(fork['id'], body)
+                return self.send_json(fork)
+            if path == '/api/chat-delete':
+                for run in store.all('runs'):
+                    if run['chat_id'] == d['id'] and run['status'] in ('running', 'queued', 'waiting'): engine.stop(run['id'])
+                store.delete_chat(d['id']); return self.send_json({'deleted': d['id']})
+            if path == '/api/message-delete':
+                store.delete_message(d['id']); return self.send_json({'deleted': d['id']})
+            if path == '/api/drafts':
+                if d.get('delete'):
+                    store.draft_delete(d['chat_id']); return self.send_json({'deleted': d['chat_id']})
+                return self.send_json(store.draft_save(d['chat_id'], d.get('body', ''), d.get('attachments') or []))
+            if path == '/api/memories':
+                if d.get('id'):
+                    return self.send_json(store.memory_update(d['id'], **{k: d[k] for k in ('text', 'scope', 'status', 'confidence') if k in d}))
+                return self.send_json(store.memory_add(d.get('bot_id', ''), d['text'], scope=d.get('scope', 'bot'),
+                    source_type=d.get('source_type', 'owner'), source_id=d.get('source_id', ''),
+                    status=d.get('status', 'accepted'), confidence=float(d.get('confidence') or 1)))
+            if path == '/api/memory-delete':
+                store.memory_delete(d['id']); return self.send_json({'deleted': d['id']})
+            if path == '/api/memory-promote':
+                memory = store.memory_update(d['id'], scope=d.get('scope', 'team'), status='accepted')
+                return self.send_json(memory)
+            if path == '/api/knowledge':
+                bot_id = d.get('bot_id', ''); scope = d.get('scope', 'bot')
+                if d.get('text'):
+                    return self.send_json(store.knowledge_doc(bot_id, d.get('title') or 'Pasted note',
+                                                              d.get('source') or 'owner', d['text'], scope=scope))
+                if d.get('url'):
+                    text, mime = _ingest_url(d['url'])
+                    return self.send_json(store.knowledge_doc(bot_id, d.get('title') or d['url'], d['url'], text,
+                                                              scope=scope, mime=mime, data={'url': d['url']}))
+                target = Path(d.get('path', '')).expanduser().resolve()
+                if not target.exists(): raise ValueError('Choose a file or folder that exists.')
+                files = [target] if target.is_file() else [p for p in target.rglob('*') if p.is_file()][:200]
+                docs = []
+                for file in files:
+                    extracted = media.extract(file)
+                    if not extracted.get('text'): continue
+                    docs.append(store.knowledge_doc(bot_id, file.name, str(file), extracted['text'],
+                                                    scope=scope, mime=extracted.get('mime', '')))
+                return self.send_json({'documents': docs})
+            if path == '/api/knowledge-delete':
+                store.knowledge_delete(d['id']); return self.send_json({'deleted': d['id']})
+            if path == '/api/tasks':
+                if d.get('id'):
+                    return self.send_json(store.task_update(d['id'], **{k: d[k] for k in
+                        ('title', 'instructions', 'status', 'priority', 'assignee_id', 'chat_id', 'run_id', 'result', 'dependencies', 'budget', 'due') if k in d}))
+                return self.send_json(store.task_add(d['title'], instructions=d.get('instructions', ''),
+                    bot_id=d.get('bot_id', ''), assignee_id=d.get('assignee_id', ''), chat_id=d.get('chat_id', ''),
+                    run_id=d.get('run_id', ''), parent_id=d.get('parent_id', ''), status=d.get('status', 'queued'),
+                    priority=d.get('priority', 0), dependencies=d.get('dependencies') or [],
+                    budget=d.get('budget') or {}, due=d.get('due')))
+            if path == '/api/notifications':
+                if d.get('all'): store.mark_all_notifications()
+                elif d.get('id'): store.mark_notification(d['id'], d.get('read', True))
+                return self.send_json({'unread': store.unread_notifications(), 'notifications': store.notifications()})
+            if path == '/api/restore-version':
+                return self.send_json(store.restore_version(d['id']))
+            if path == '/api/native-request':
+                from . import native
+                return self.send_json(native.request_accessibility())
+            if path == '/api/native-test':
+                from . import native
+                allowed = {'mac_screenshot', 'mac_screen_capture', 'computer_permissions', 'computer_state'}
+                tool_name = str(d.get('tool') or '')
+                if tool_name not in allowed: raise ValueError('Choose a safe native check.')
+                ctx = tools.ToolContext(store, workspace=store.get('settings', 'main')['workspace'], cancel=threading.Event())
+                return self.send_json(native.execute(tool_name, {}, ctx))
+            if path == '/api/native-warmup':
+                from . import native
+                ctx = tools.ToolContext(store, workspace=store.get('settings', 'main')['workspace'], cancel=threading.Event())
+                checks = [('mac_mail_read', {'limit': 1}), ('mac_notes_read', {'limit': 1}),
+                          ('mac_calendar_list', {}), ('mac_reminders_list', {}),
+                          ('mac_contacts_search', {'query': 'a'}), ('mac_messages_read', {'limit': 1})]
+                results = {}
+                for name, args in checks:
+                    result = native.execute(name, args, ctx)
+                    results[name] = {'ok': bool(result.get('ok')), 'error': result.get('error', '')}
+                return self.send_json({'checks': results,
+                                       'note': 'Read-only checks only. macOS prompts may appear; approve the ones you want to grant, then restart the service.'})
+            if path == '/api/computer-stop':
+                (store.directory / 'COMPUTER_STOP').write_text(str(time.time()))
+                state = store.get('computer_state', 'main') or {'id': 'main'}
+                state.update(active=False, action='stopped', updated=time.time())
+                store.put('computer_state', state)
+                store.audit('computer.stop', 'owner')
+                return self.send_json({'stopped': True, 'state': state})
+            if path == '/api/computer-start':
+                try: (store.directory / 'COMPUTER_STOP').unlink()
+                except FileNotFoundError: pass
+                state = store.get('computer_state', 'main') or {'id': 'main'}
+                state.update(active=False, action='cleared', updated=time.time())
+                store.put('computer_state', state)
+                store.audit('computer.start', 'owner')
+                return self.send_json({'started': True, 'state': state})
+            if path == '/api/backup':
+                return self.send_json(backup.create(store))
+            if path == '/api/restore':
+                if engine.active: raise ValueError('Stop active runs before restoring a backup.')
+                archive = store.directory / 'backups' / _safe_name(d.get('name', ''))
+                return self.send_json(backup.restore(store, archive, d.get('confirm')))
             if path == '/api/schedules':
                 job = {k: d.get(k, '') for k in ('name', 'prompt', 'bot_id', 'workspace', 'provider_id', 'mode')}
-                job.update(id=d.get('id') or uid(), enabled=bool(d.get('enabled', True)), next_run=float(d['next_run']), interval_minutes=float(d.get('interval_minutes', 0)))
+                job.update(id=d.get('id') or uid(), enabled=bool(d.get('enabled', True)), next_run=float(d['next_run']),
+                           interval_minutes=float(d.get('interval_minutes', 0)))
                 if not job['prompt'].strip(): raise ValueError('Enter the scheduled task.')
                 return self.send_json(store.put('schedules', job))
             return self.send_json({'error': 'Not found'}, 404)
 
+        def diagnostics(self):
+            data = {'app': 'FLOYDBOT', 'version': VERSION, 'pid': os.getpid(),
+                    'scheduler_last_tick': engine.scheduler_last_tick, 'active_runs': len(engine.active),
+                    'stats': store.stats(), 'computer_active': dict(engine.computer_active),
+                    'providers': [{k: p.get(k) for k in ('id', 'name', 'kind', 'base_url', 'has_key', 'catalog_error')}
+                                  for p in store.all('providers')],
+                    'disk_free': shutil.disk_usage(store.directory).free}
+            try:
+                from . import native
+                data['native'] = native.status()
+            except Exception as error:
+                data['native'] = {'available': False, 'error': str(error)}
+            return data
+
     class WorkspaceServer(ThreadingHTTPServer):
         request_queue_size = 128
+
+        def handle_error(self, request, client_address):
+            import sys
+            if isinstance(sys.exc_info()[1], (ConnectionResetError, BrokenPipeError)):
+                return
+            super().handle_error(request, client_address)
+
     server = WorkspaceServer(('127.0.0.1', port), Handler)
     server.daemon_threads = True
     server.store, server.engine = store, engine
@@ -343,14 +799,14 @@ def main():
     parser.add_argument('--port', type=int, default=8795)
     parser.add_argument('--data-dir', default=os.environ.get('FLOYDBOT_DATA', str(Path.home() / '.floydbot')))
     args = parser.parse_args()
+    rotate_logs(args.data_dir)
     server = make_server(args.port, args.data_dir)
     threading.Thread(target=server.engine.scheduler, daemon=True).start()
     print(f'FLOYDBOT http://127.0.0.1:{server.server_port}', flush=True)
     try: server.serve_forever()
     except KeyboardInterrupt: pass
     finally:
-        local_models.shutdown()
-        mcp_connections.shutdown()
+        local_models.shutdown(); mcp_connections.shutdown()
         server.engine.shutdown.set()
         for cancel in list(server.engine.active.values()): cancel.set()
         server.server_close()

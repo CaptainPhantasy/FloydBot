@@ -1,13 +1,40 @@
+"""Versioned local store: SQLite documents plus typed runtime tables and FTS."""
+import base64
+import hashlib
 import json
 import os
+import shutil
 import sqlite3
 import threading
 import time
 import uuid
 from pathlib import Path
+from . import redact
+
+SCHEMA_VERSION = 6
+TERMINAL_RUN_STATES = ('complete', 'error', 'cancelled', 'interrupted')
 
 
 def uid(): return uuid.uuid4().hex
+
+
+def _json(value, default=None):
+    if value is None: return default
+    if isinstance(value, (dict, list)): return value
+    try: return json.loads(value)
+    except (TypeError, ValueError): return default
+
+
+def fts_query(query):
+    """Keep arbitrary user text from becoming FTS operators."""
+    import re as _re
+    words = _re.findall(r"[\w']{2,}", str(query or ''))
+    return ' OR '.join('"' + word.replace('"', '') + '"' for word in words[:16])
+
+
+def _text(value, limit=None):
+    value = '' if value is None else str(value)
+    return value[:limit] if limit else value
 
 
 class Store:
@@ -15,10 +42,47 @@ class Store:
         self.directory = Path(directory).expanduser().resolve()
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.lock = threading.RLock()
-        self.db = sqlite3.connect(self.directory / 'floydbot.sqlite3', check_same_thread=False)
+        self.cond = threading.Condition(self.lock)
+        self.db = sqlite3.connect(self.directory / 'floydbot.sqlite3', check_same_thread=False, timeout=30)
         self.db.row_factory = sqlite3.Row
+        self.db.execute('PRAGMA journal_mode=WAL')
+        self.db.execute('PRAGMA synchronous=NORMAL')
+        self.db.execute('PRAGMA busy_timeout=30000')
+        self._base_tables()
+        self._migrate()
+        os.chmod(self.directory / 'floydbot.sqlite3', 0o600)
+        if not self.get('settings', 'main'):
+            self.put('settings', {'id': 'main', 'provider_id': '', 'coding': {}, 'workspace': str(Path.home()), 'theme': 'dark'})
+        if not self.all('bots'):
+            self.put('bots', {'id': 'floyd', 'name': 'Floyd', 'instructions': 'Be direct, useful, and complete the user\'s request. Use tools when needed. Never claim an action happened without its result.', 'knowledge': '', 'color': '#c4eb86'})
+        self._media_avatars()
+        # A process that has ended cannot still own running work. Keep enough
+        # state to offer an honest resume without replaying uncertain effects.
+        for run in self.all('runs'):
+            if run.get('status') == 'running':
+                run.update(status='interrupted', resumable=True, finished=time.time(),
+                           error='FLOYDBOT restarted while this run was active.')
+                self.put('runs', run)
+        self.retention()
+
+    def _media_avatars(self):
+        # Older records embedded full data URLs. Move them to file-backed media
+        # so /api/state stays small and avatars are cacheable.
+        for bot in self.all('bots'):
+            avatar = str(bot.get('avatar') or '')
+            if not avatar.startswith('data:image/'): continue
+            try:
+                header, encoded = avatar.split(',', 1)
+                mime = header[5:].split(';', 1)[0]
+                saved = self.media_save(base64.b64decode(encoded), mime, owner_kind='bot', owner_id=bot['id'])
+                bot.update(avatar=saved['url'], avatar_media=saved['id'])
+                self.put('bots', bot)
+            except (ValueError, TypeError, OSError):
+                pass
+
+    # ---------------------------------------------------------------- schema
+    def _base_tables(self):
         self.db.executescript('''
-            PRAGMA journal_mode=WAL;
             CREATE TABLE IF NOT EXISTS documents (kind TEXT, id TEXT, body TEXT NOT NULL, PRIMARY KEY(kind,id));
             CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, body TEXT NOT NULL, created REAL NOT NULL);
             CREATE INDEX IF NOT EXISTS messages_chat ON messages(chat_id,created);
@@ -26,52 +90,822 @@ class Store:
             CREATE INDEX IF NOT EXISTS events_run ON events(run_id,seq);
         ''')
         self.db.commit()
-        os.chmod(self.directory / 'floydbot.sqlite3', 0o600)
-        if not self.get('settings', 'main'):
-            self.put('settings', {'id': 'main', 'provider_id': '', 'coding': {}, 'workspace': str(Path.home()), 'theme': 'dark'})
-        if not self.all('bots'):
-            self.put('bots', {'id': 'floyd', 'name': 'Floyd', 'instructions': 'Be direct, useful, and complete the user\'s request. Use tools when needed. Never claim an action happened without its result.', 'knowledge': '', 'color': '#c4eb86'})
-        # A process that has ended cannot still own running work. Preserve partial messages.
-        for run in self.all('runs'):
-            if run['status'] == 'running':
-                run.update(status='interrupted', error='FLOYDBOT restarted while this run was active.', finished=time.time())
-                self.put('runs', run)
 
+    def _version(self):
+        return int(self.db.execute('PRAGMA user_version').fetchone()[0] or 0)
+
+    def _backup_before_migration(self):
+        target = self.directory / 'backups'
+        target.mkdir(exist_ok=True, mode=0o700)
+        destination = target / ('pre-migration-%s.sqlite3' % time.strftime('%Y%m%dT%H%M%S'))
+        with sqlite3.connect(destination) as backup:
+            self.db.backup(backup)
+        os.chmod(destination, 0o600)
+        return destination
+
+    def _ensure_column(self, table, name, declaration):
+        columns = {row[1] for row in self.db.execute('PRAGMA table_info(' + table + ')')}
+        if name not in columns:
+            self.db.execute('ALTER TABLE ' + table + ' ADD COLUMN ' + name + ' ' + declaration)
+
+    def _migrate(self):
+        version = self._version()
+        if version >= SCHEMA_VERSION:
+            return
+        existing = False
+        try:
+            existing = (self.db.execute('SELECT COUNT(*) FROM documents').fetchone()[0] > 0 or
+                        self.db.execute('SELECT COUNT(*) FROM messages').fetchone()[0] > 0)
+        except sqlite3.Error:
+            pass
+        if version or existing:
+            try: self._backup_before_migration()
+            except (OSError, sqlite3.Error): pass
+        self.db.executescript('''
+            CREATE TABLE IF NOT EXISTS schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS runs (
+                id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, bot_id TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL, mode TEXT NOT NULL DEFAULT 'chat',
+                parent_run_id TEXT NOT NULL DEFAULT '', report_to TEXT NOT NULL DEFAULT '',
+                provider_id TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '',
+                started REAL NOT NULL DEFAULT 0, finished REAL,
+                step_count INTEGER NOT NULL DEFAULT 0, resumable INTEGER NOT NULL DEFAULT 0,
+                data TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS runs_chat ON runs(chat_id,started);
+            CREATE INDEX IF NOT EXISTS runs_status ON runs(status,started);
+            CREATE INDEX IF NOT EXISTS runs_bot ON runs(bot_id,started);
+            CREATE TABLE IF NOT EXISTS message_parts (
+                id TEXT PRIMARY KEY, message_id TEXT NOT NULL, ordinal INTEGER NOT NULL,
+                type TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', data TEXT NOT NULL DEFAULT '{}',
+                created REAL NOT NULL);
+            CREATE INDEX IF NOT EXISTS message_parts_message ON message_parts(message_id,ordinal);
+            CREATE TABLE IF NOT EXISTS run_steps (
+                id TEXT PRIMARY KEY, run_id TEXT NOT NULL, seq INTEGER NOT NULL,
+                kind TEXT NOT NULL, data TEXT NOT NULL, created REAL NOT NULL,
+                UNIQUE(run_id,seq));
+            CREATE INDEX IF NOT EXISTS run_steps_run ON run_steps(run_id,seq);
+            CREATE TABLE IF NOT EXISTS artifacts (
+                id TEXT PRIMARY KEY, run_id TEXT NOT NULL DEFAULT '', chat_id TEXT NOT NULL DEFAULT '',
+                bot_id TEXT NOT NULL DEFAULT '', path TEXT NOT NULL DEFAULT '', mime TEXT NOT NULL DEFAULT '',
+                bytes INTEGER, sha256 TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'file',
+                title TEXT NOT NULL DEFAULT '', thumbnail TEXT NOT NULL DEFAULT '',
+                created REAL NOT NULL, data TEXT NOT NULL DEFAULT '{}');
+            CREATE INDEX IF NOT EXISTS artifacts_chat ON artifacts(chat_id,created);
+            CREATE INDEX IF NOT EXISTS artifacts_bot ON artifacts(bot_id,created);
+            CREATE INDEX IF NOT EXISTS artifacts_run ON artifacts(run_id,created);
+            CREATE INDEX IF NOT EXISTS artifacts_path ON artifacts(path);
+            CREATE TABLE IF NOT EXISTS memories (
+                id TEXT PRIMARY KEY, bot_id TEXT NOT NULL DEFAULT '', scope TEXT NOT NULL DEFAULT 'bot',
+                text TEXT NOT NULL, source_type TEXT NOT NULL DEFAULT 'owner',
+                source_id TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'accepted',
+                confidence REAL NOT NULL DEFAULT 1, dedupe TEXT NOT NULL DEFAULT '',
+                created REAL NOT NULL, updated REAL NOT NULL, data TEXT NOT NULL DEFAULT '{}');
+            CREATE INDEX IF NOT EXISTS memories_bot ON memories(bot_id,scope,status);
+            CREATE INDEX IF NOT EXISTS memories_dedupe ON memories(dedupe);
+            CREATE TABLE IF NOT EXISTS knowledge_docs (
+                id TEXT PRIMARY KEY, scope TEXT NOT NULL DEFAULT 'bot', bot_id TEXT NOT NULL DEFAULT '',
+                title TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', mime TEXT NOT NULL DEFAULT '',
+                bytes INTEGER, sha256 TEXT NOT NULL DEFAULT '', created REAL NOT NULL, updated REAL NOT NULL,
+                data TEXT NOT NULL DEFAULT '{}');
+            CREATE INDEX IF NOT EXISTS knowledge_docs_bot ON knowledge_docs(bot_id,scope);
+            CREATE TABLE IF NOT EXISTS knowledge_chunks (
+                id TEXT PRIMARY KEY, doc_id TEXT NOT NULL, ordinal INTEGER NOT NULL,
+                text TEXT NOT NULL, created REAL NOT NULL);
+            CREATE INDEX IF NOT EXISTS knowledge_chunks_doc ON knowledge_chunks(doc_id,ordinal);
+            CREATE TABLE IF NOT EXISTS tasks (
+                id TEXT PRIMARY KEY, parent_id TEXT NOT NULL DEFAULT '', bot_id TEXT NOT NULL DEFAULT '',
+                assignee_id TEXT NOT NULL DEFAULT '', chat_id TEXT NOT NULL DEFAULT '', run_id TEXT NOT NULL DEFAULT '',
+                title TEXT NOT NULL, instructions TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'queued',
+                priority INTEGER NOT NULL DEFAULT 0, dependencies TEXT NOT NULL DEFAULT '[]',
+                result TEXT NOT NULL DEFAULT '', budget TEXT NOT NULL DEFAULT '{}',
+                created REAL NOT NULL, updated REAL NOT NULL, due REAL, data TEXT NOT NULL DEFAULT '{}');
+            CREATE INDEX IF NOT EXISTS tasks_status ON tasks(status,created);
+            CREATE INDEX IF NOT EXISTS tasks_assignee ON tasks(assignee_id,status);
+            CREATE INDEX IF NOT EXISTS tasks_parent ON tasks(parent_id);
+            CREATE TABLE IF NOT EXISTS notifications (
+                id TEXT PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'info', title TEXT NOT NULL DEFAULT '',
+                body TEXT NOT NULL DEFAULT '', chat_id TEXT NOT NULL DEFAULT '', run_id TEXT NOT NULL DEFAULT '',
+                read INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL, data TEXT NOT NULL DEFAULT '{}');
+            CREATE INDEX IF NOT EXISTS notifications_read ON notifications(read,created);
+            CREATE TABLE IF NOT EXISTS drafts (
+                id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, body TEXT NOT NULL DEFAULT '',
+                attachments TEXT NOT NULL DEFAULT '[]', updated REAL NOT NULL);
+            CREATE TABLE IF NOT EXISTS chat_summaries (
+                id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, through_message_id TEXT NOT NULL DEFAULT '',
+                summary TEXT NOT NULL, tokens INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL);
+            CREATE INDEX IF NOT EXISTS summaries_chat ON chat_summaries(chat_id,created);
+            CREATE TABLE IF NOT EXISTS audit (
+                id TEXT PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'action', action TEXT NOT NULL DEFAULT '',
+                target TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '{}', created REAL NOT NULL);
+            CREATE INDEX IF NOT EXISTS audit_created ON audit(created);
+            CREATE TABLE IF NOT EXISTS file_versions (
+                id TEXT PRIMARY KEY, path TEXT NOT NULL, backup_path TEXT NOT NULL,
+                run_id TEXT NOT NULL DEFAULT '', bytes INTEGER, created REAL NOT NULL);
+            CREATE INDEX IF NOT EXISTS file_versions_path ON file_versions(path,created);
+            CREATE TABLE IF NOT EXISTS media (
+                id TEXT PRIMARY KEY, owner_kind TEXT NOT NULL DEFAULT '', owner_id TEXT NOT NULL DEFAULT '',
+                filename TEXT NOT NULL, mime TEXT NOT NULL DEFAULT '', bytes INTEGER,
+                sha256 TEXT NOT NULL DEFAULT '', created REAL NOT NULL);
+            CREATE INDEX IF NOT EXISTS media_owner ON media(owner_kind,owner_id);
+        ''')
+        # Existing message rows predate role/run columns. Keep body as the
+        # compatibility payload; add queryable mirrors.
+        for name, declaration in (('role', "TEXT NOT NULL DEFAULT ''"), ('run_id', "TEXT NOT NULL DEFAULT ''"),
+                                  ('partial', 'INTEGER NOT NULL DEFAULT 0'), ('content_text', "TEXT NOT NULL DEFAULT ''")):
+            self._ensure_column('messages', name, declaration)
+        self.db.execute('CREATE INDEX IF NOT EXISTS messages_run ON messages(run_id,created)')
+        # FTS content is maintained explicitly; ids are returned to callers.
+        for table in ('messages_fts', 'artifacts_fts', 'memories_fts', 'knowledge_fts'):
+            self.db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS " + table + " USING fts5(key UNINDEXED, owner UNINDEXED, text, tokenize='unicode61 remove_diacritics 2')")
+        self._copy_legacy_runs()
+        self._rebuild_search()
+        self.db.execute('PRAGMA user_version=%d' % SCHEMA_VERSION)
+        self.db.commit()
+
+    def _copy_legacy_runs(self):
+        rows = self.db.execute("SELECT body FROM documents WHERE kind='runs'").fetchall()
+        for row in rows:
+            run = _json(row[0], {})
+            if run.get('id'): self._put_run(run)
+
+    def _rebuild_search(self):
+        for row in self.db.execute('SELECT id,chat_id,body,role,content_text FROM messages').fetchall():
+            body = _json(row['body'], {})
+            text = row['content_text'] or _text(body.get('content'))[:200000]
+            self.db.execute('DELETE FROM messages_fts WHERE key=?', (row['id'],))
+            self.db.execute('INSERT INTO messages_fts(key,owner,text) VALUES(?,?,?)', (row['id'], row['chat_id'], (row['role'] or body.get('role', '')) + '\n' + text))
+
+    # ------------------------------------------------------------- documents
     def put(self, kind, obj):
+        if kind == 'runs': return self._put_run(obj)
         with self.lock:
             self.db.execute('INSERT OR REPLACE INTO documents VALUES (?,?,?)', (kind, obj['id'], json.dumps(obj)))
             self.db.commit()
+            self.cond.notify_all()
         return obj
 
     def get(self, kind, identity):
+        if kind == 'runs': return self._get_run(identity)
         with self.lock:
             row = self.db.execute('SELECT body FROM documents WHERE kind=? AND id=?', (kind, identity)).fetchone()
-        return json.loads(row[0]) if row else None
+        return _json(row[0]) if row else None
 
     def all(self, kind):
+        if kind == 'runs': return self._all_runs()
         with self.lock:
             rows = self.db.execute('SELECT body FROM documents WHERE kind=? ORDER BY rowid DESC', (kind,)).fetchall()
-        return [json.loads(r[0]) for r in rows]
+        return [_json(r[0]) for r in rows]
 
+    def chats_page(self, limit=50, before=None, archived=None):
+        clauses, values = [], []
+        if archived is not None: clauses.append("json_extract(body,'$.archived')=?"); values.append(1 if archived else 0)
+        if before is not None: clauses.append("json_extract(body,'$.updated')<?"); values.append(float(before))
+        where = (' WHERE ' + ' AND '.join(clauses)) if clauses else ''
+        values.append(max(1, min(int(limit), 500)))
+        with self.lock:
+            rows = self.db.execute("SELECT body FROM documents WHERE kind='chats'" + where +
+                                   " ORDER BY json_extract(body,'$.updated') DESC LIMIT ?", values).fetchall()
+        return [{'id': c['id'], **{k: v for k, v in c.items() if k != 'prompt_snapshot'}} for c in (_json(r[0], {}) for r in rows)]
+
+    def count(self, kind):
+        with self.lock:
+            return self.db.execute('SELECT COUNT(*) FROM documents WHERE kind=?', (kind,)).fetchone()[0]
+
+    # ------------------------------------------------------------------ runs
+    def _put_run(self, run):
+        run = dict(run)
+        run.setdefault('id', uid())
+        with self.lock:
+            self.db.execute('''INSERT OR REPLACE INTO runs
+                (id,chat_id,bot_id,status,mode,parent_run_id,report_to,provider_id,model,started,finished,step_count,resumable,data)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)''', (
+                run['id'], run.get('chat_id', ''), run.get('bot_id', ''), run.get('status', 'queued'),
+                run.get('mode', 'chat'), run.get('parent_run_id', ''), run.get('report_to', ''),
+                run.get('provider_id', ''), run.get('model', ''), float(run.get('started') or 0),
+                run.get('finished'), int(run.get('step_count') or 0), 1 if run.get('resumable') else 0,
+                json.dumps(run)))
+            self.db.commit()
+            self.cond.notify_all()
+        return run
+
+    def _row_run(self, row):
+        run = _json(row['data'], {})
+        run.update(id=row['id'], chat_id=row['chat_id'], bot_id=row['bot_id'], status=row['status'],
+                   mode=row['mode'], parent_run_id=row['parent_run_id'], report_to=row['report_to'],
+                   provider_id=row['provider_id'], model=row['model'], started=row['started'],
+                   finished=row['finished'], step_count=row['step_count'])
+        if row['resumable']: run['resumable'] = True
+        return run
+
+    def _get_run(self, identity):
+        with self.lock:
+            row = self.db.execute('SELECT * FROM runs WHERE id=?', (identity,)).fetchone()
+        return self._row_run(row) if row else None
+
+    def _all_runs(self):
+        with self.lock:
+            rows = self.db.execute('SELECT * FROM runs ORDER BY started DESC, rowid DESC').fetchall()
+        return [self._row_run(r) for r in rows]
+
+    def runs_page(self, chat_id=None, status=None, limit=50, before=None, bot_id=None, parent_run_id=None):
+        clauses, values = [], []
+        if chat_id: clauses.append('chat_id=?'); values.append(chat_id)
+        if status: clauses.append('status=?'); values.append(status)
+        if bot_id: clauses.append('bot_id=?'); values.append(bot_id)
+        if parent_run_id: clauses.append('parent_run_id=?'); values.append(parent_run_id)
+        if before is not None: clauses.append('started<?'); values.append(float(before))
+        where = (' WHERE ' + ' AND '.join(clauses)) if clauses else ''
+        values.append(max(1, min(int(limit), 500)))
+        with self.lock:
+            rows = self.db.execute('SELECT * FROM runs' + where + ' ORDER BY started DESC, rowid DESC LIMIT ?', values).fetchall()
+        return [self._row_run(r) for r in rows]
+
+    def active_for_chat(self, chat_id):
+        with self.lock:
+            rows = self.db.execute("SELECT * FROM runs WHERE chat_id=? AND status IN ('queued','running','waiting')", (chat_id,)).fetchall()
+        return [self._row_run(r) for r in rows]
+
+    def active_runs(self):
+        with self.lock:
+            rows = self.db.execute("SELECT * FROM runs WHERE status IN ('queued','running','waiting') ORDER BY started").fetchall()
+        return [self._row_run(r) for r in rows]
+
+    # -------------------------------------------------------------- messages
     def message(self, chat_id, body):
         identity = uid()
+        body = redact.scrub_obj(dict(body))
+        now = time.time()
+        role = str(body.get('role', ''))
+        content = _text(body.get('content'))
         with self.lock:
-            self.db.execute('INSERT INTO messages VALUES (?,?,?,?)', (identity, chat_id, json.dumps(body), time.time()))
+            self.db.execute('INSERT INTO messages(id,chat_id,body,created,role,run_id,partial,content_text) VALUES(?,?,?,?,?,?,?,?)',
+                            (identity, chat_id, json.dumps(body), now, role, body.get('run_id', ''),
+                             1 if body.get('partial') else 0, content[:200000]))
+            self._insert_parts(identity, body, now)
+            self.db.execute('INSERT INTO messages_fts(key,owner,text) VALUES(?,?,?)',
+                            (identity, chat_id, (role + '\n' + content)[:200000]))
+            self.db.commit()
+            self.cond.notify_all()
+        return identity
+
+    def _insert_parts(self, message_id, body, created):
+        ordinal = 0
+        def part(kind, text='', data=None):
+            nonlocal ordinal
+            self.db.execute('INSERT INTO message_parts VALUES(?,?,?,?,?,?,?)',
+                            (uid(), message_id, ordinal, kind, _text(text)[:200000], json.dumps(data or {}), created))
+            ordinal += 1
+        if body.get('reasoning'): part('reasoning', body['reasoning'])
+        if body.get('content'): part('text', body['content'])
+        for call in body.get('tool_calls') or []:
+            part('tool_call', call.get('function', {}).get('name', ''), call)
+        if body.get('role') == 'tool':
+            part('tool_result', body.get('content', ''), {'name': body.get('name', ''), 'tool_call_id': body.get('tool_call_id', '')})
+        for attachment in body.get('attachments') or []:
+            part('attachment', attachment.get('name', ''), attachment)
+        for block in body.get('content_parts') or []:
+            if block.get('type') in ('text', 'image', 'file', 'audio', 'citation', 'artifact', 'reasoning'):
+                part(block['type'], block.get('text', ''), block)
+        if body.get('response_items'): part('provider_meta', '', {'response_items': body['response_items']})
+
+    def messages(self, chat_id, limit=None, before=None):
+        query, values = 'SELECT id,body,created FROM messages WHERE chat_id=?', [chat_id]
+        if before is not None: query += ' AND created<?'; values.append(float(before))
+        query += ' ORDER BY created,rowid'
+        if limit: query += ' LIMIT ?'; values.append(int(limit))
+        with self.lock:
+            rows = self.db.execute(query, values).fetchall()
+        return [{'id': r['id'], 'created': r['created'], **_json(r['body'], {})} for r in rows]
+
+    def message_get(self, identity):
+        with self.lock:
+            row = self.db.execute('SELECT id,chat_id,body,created FROM messages WHERE id=?', (identity,)).fetchone()
+        return {'id': row['id'], 'chat_id': row['chat_id'], 'created': row['created'],
+                **_json(row['body'], {})} if row else None
+
+    def messages_page(self, chat_id, limit=100, before=None):
+        # Newest page in chronological order. `before` is a message created time.
+        query, values = 'SELECT id,body,created FROM messages WHERE chat_id=?', [chat_id]
+        if before is not None: query += ' AND created<?'; values.append(float(before))
+        query += ' ORDER BY created DESC,rowid DESC LIMIT ?'; values.append(max(1, min(int(limit), 500)))
+        with self.lock:
+            rows = self.db.execute(query, values).fetchall()
+        items = [{'id': r['id'], 'created': r['created'], **_json(r['body'], {})} for r in rows]
+        items.reverse()
+        return {'messages': items, 'has_more': len(items) == max(1, min(int(limit), 500)),
+                'before': items[0]['created'] if items else None}
+
+    def message_parts(self, message_id):
+        with self.lock:
+            rows = self.db.execute('SELECT id,ordinal,type,text,data,created FROM message_parts WHERE message_id=? ORDER BY ordinal', (message_id,)).fetchall()
+        return [{**dict(r), 'data': _json(r['data'], {})} for r in rows]
+
+    def search_messages(self, query, chat_id=None, limit=50):
+        if not str(query).strip(): return []
+        clauses, values = ['messages_fts MATCH ?'], [fts_query(query)]
+        if chat_id: clauses.append('owner=?'); values.append(chat_id)
+        values.append(max(1, min(int(limit), 200)))
+        sql = 'SELECT f.key AS id, f.owner AS chat_id, snippet(messages_fts,2,"","", "…",12) AS snippet FROM messages_fts f WHERE ' + ' AND '.join(clauses) + ' ORDER BY rank LIMIT ?'
+        with self.lock:
+            try: rows = self.db.execute(sql, values).fetchall()
+            except sqlite3.OperationalError: return []
+        return [dict(r) for r in rows]
+
+    def delete_chat(self, chat_id):
+        with self.lock:
+            ids = [r[0] for r in self.db.execute('SELECT id FROM messages WHERE chat_id=?', (chat_id,))]
+            for identity in ids:
+                self.db.execute('DELETE FROM message_parts WHERE message_id=?', (identity,))
+                self.db.execute('DELETE FROM messages_fts WHERE key=?', (identity,))
+            self.db.execute('DELETE FROM messages WHERE chat_id=?', (chat_id,))
+            self.db.execute('DELETE FROM drafts WHERE chat_id=?', (chat_id,))
+            self.db.execute('DELETE FROM chat_summaries WHERE chat_id=?', (chat_id,))
+            self.db.execute("DELETE FROM documents WHERE kind='chats' AND id=?", (chat_id,))
+            self.db.commit()
+        return len(ids)
+
+    def delete_message(self, identity):
+        with self.lock:
+            self.db.execute('DELETE FROM message_parts WHERE message_id=?', (identity,))
+            self.db.execute('DELETE FROM messages_fts WHERE key=?', (identity,))
+            self.db.execute('DELETE FROM messages WHERE id=?', (identity,))
+            self.db.commit()
+
+    def delete_messages_after(self, chat_id, created):
+        with self.lock:
+            ids = [r[0] for r in self.db.execute('SELECT id FROM messages WHERE chat_id=? AND created>=?', (chat_id, created))]
+            for identity in ids:
+                self.db.execute('DELETE FROM message_parts WHERE message_id=?', (identity,))
+                self.db.execute('DELETE FROM messages_fts WHERE key=?', (identity,))
+            self.db.execute('DELETE FROM messages WHERE chat_id=? AND created>=?', (chat_id, created))
+            self.db.commit()
+        return len(ids)
+
+    # ----------------------------------------------------------------- steps
+    def step(self, run_id, kind, data):
+        with self.lock:
+            seq = self.db.execute('SELECT COALESCE(MAX(seq),0)+1 FROM run_steps WHERE run_id=?', (run_id,)).fetchone()[0]
+            self.db.execute('INSERT INTO run_steps VALUES(?,?,?,?,?,?)', (uid(), run_id, seq, kind, json.dumps(data), time.time()))
+            self.db.commit()
+            self.cond.notify_all()
+        return seq
+
+    def steps(self, run_id):
+        with self.lock:
+            rows = self.db.execute('SELECT seq,kind,data,created FROM run_steps WHERE run_id=? ORDER BY seq', (run_id,)).fetchall()
+        return [{**dict(r), 'data': _json(r['data'], {})} for r in rows]
+
+    def last_step(self, run_id):
+        with self.lock:
+            row = self.db.execute('SELECT seq,kind,data,created FROM run_steps WHERE run_id=? ORDER BY seq DESC LIMIT 1', (run_id,)).fetchone()
+        return {**dict(row), 'data': _json(row['data'], {})} if row else None
+
+    # ---------------------------------------------------------------- events
+    def event(self, run_id, kind, data):
+        with self.lock:
+            c = self.db.execute('INSERT INTO events(run_id,type,body) VALUES(?,?,?)', (run_id, kind, redact.scrub_json(data)))
+            self.db.commit()
+            self.cond.notify_all()
+            return c.lastrowid
+
+    def events(self, run_id, after=0, limit=1000):
+        with self.lock:
+            rows = self.db.execute('SELECT seq,type,body FROM events WHERE run_id=? AND seq>? ORDER BY seq LIMIT ?',
+                                   (run_id, int(after), max(1, min(int(limit), 5000)))).fetchall()
+        return [{'seq': r['seq'], 'type': r['type'], 'data': _json(r['body'], {})} for r in rows]
+
+    def wait_event(self, run_id, after=0, timeout=1.0):
+        """Wait for an event after `after`; returns as soon as one exists."""
+        deadline = time.monotonic() + max(0.05, float(timeout))
+        with self.cond:
+            while True:
+                row = self.db.execute('SELECT seq,type,body FROM events WHERE run_id=? AND seq>? ORDER BY seq LIMIT 1', (run_id, after)).fetchone()
+                if row: return {'seq': row['seq'], 'type': row['type'], 'data': _json(row['body'], {})}
+                remaining = deadline - time.monotonic()
+                if remaining <= 0: return None
+                self.cond.wait(remaining)
+
+    # -------------------------------------------------------------- artifacts
+    def artifact(self, run_id='', chat_id='', bot_id='', path='', mime='', kind='file',
+                 title='', thumbnail='', data=None):
+        path = str(path or '')
+        digest, size = '', None
+        try:
+            p = Path(path)
+            if p.is_file():
+                size = p.stat().st_size
+                digest = hashlib.sha256(p.read_bytes()).hexdigest()
+        except OSError: pass
+        record = {'id': uid(), 'run_id': run_id or '', 'chat_id': chat_id or '', 'bot_id': bot_id or '',
+                  'path': path, 'mime': mime or '', 'bytes': size, 'sha256': digest, 'kind': kind or 'file',
+                  'title': title or (Path(path).name if path else ''), 'thumbnail': thumbnail or '',
+                  'created': time.time(), 'data': data or {}}
+        with self.lock:
+            self.db.execute('INSERT INTO artifacts VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                            (record['id'], record['run_id'], record['chat_id'], record['bot_id'], record['path'],
+                             record['mime'], record['bytes'], record['sha256'], record['kind'], record['title'],
+                             record['thumbnail'], record['created'], redact.scrub_json(record['data'])))
+            self.db.execute('INSERT INTO artifacts_fts(key,owner,text) VALUES(?,?,?)',
+                            (record['id'], record['chat_id'], record['title'] + ' ' + record['path']))
+            self.db.commit()
+        return record
+
+    def artifacts(self, chat_id=None, bot_id=None, kind=None, limit=100, before=None, run_id=None):
+        clauses, values = [], []
+        for column, value in (('chat_id', chat_id), ('bot_id', bot_id), ('kind', kind), ('run_id', run_id)):
+            if value: clauses.append(column + '=?'); values.append(value)
+        if before is not None: clauses.append('created<?'); values.append(float(before))
+        where = (' WHERE ' + ' AND '.join(clauses)) if clauses else ''
+        values.append(max(1, min(int(limit), 500)))
+        with self.lock:
+            rows = self.db.execute('SELECT * FROM artifacts' + where + ' ORDER BY created DESC LIMIT ?', values).fetchall()
+        return [{**dict(r), 'data': _json(r['data'], {})} for r in rows]
+
+    def artifact_get(self, identity):
+        with self.lock:
+            row = self.db.execute('SELECT * FROM artifacts WHERE id=?', (identity,)).fetchone()
+        return {**dict(row), 'data': _json(row['data'], {})} if row else None
+
+    def search_artifacts(self, query, limit=20):
+        if not str(query).strip(): return []
+        with self.lock:
+            try:
+                rows = self.db.execute('SELECT a.* FROM artifacts_fts f JOIN artifacts a ON a.id=f.key WHERE artifacts_fts MATCH ? ORDER BY rank LIMIT ?',
+                                       (fts_query(query), max(1, min(int(limit), 100)))).fetchall()
+            except sqlite3.OperationalError:
+                return []
+        return [{**dict(r), 'data': _json(r['data'], {})} for r in rows]
+
+    def artifact_for_path(self, path):
+        with self.lock:
+            row = self.db.execute('SELECT * FROM artifacts WHERE path=? ORDER BY created DESC LIMIT 1', (str(path),)).fetchone()
+        return {**dict(row), 'data': _json(row['data'], {})} if row else None
+
+    # --------------------------------------------------------------- memories
+    def memory_add(self, bot_id, text, scope='bot', source_type='owner', source_id='',
+                   status='accepted', confidence=1.0, data=None):
+        text = redact.scrub(str(text)).strip()
+        if not text: raise ValueError('A memory needs text.')
+        dedupe = hashlib.sha256((' '.join(text.lower().split())).encode()).hexdigest()
+        now = time.time()
+        with self.lock:
+            existing = self.db.execute('SELECT * FROM memories WHERE bot_id=? AND scope=? AND dedupe=?', (bot_id, scope, dedupe)).fetchone()
+            if not existing and status == 'accepted':
+                words = {w for w in text.lower().split() if len(w) > 3}
+                for candidate in self.db.execute('SELECT id,text FROM memories WHERE bot_id=? AND scope=? AND status="accepted" LIMIT 200', (bot_id, scope)):
+                    other = {w for w in candidate['text'].lower().split() if len(w) > 3}
+                    if len(words & other) >= 3 and len(words | other) and len(words & other) / len(words | other) >= .5:
+                        status = 'proposed'
+                        data = {**(data or {}), 'possible_conflict': candidate['id']}
+                        break
+            if existing:
+                identity = existing['id']
+                self.db.execute('UPDATE memories SET status=?,confidence=?,updated=?,data=? WHERE id=?',
+                                (status, float(confidence), now, json.dumps(data or {}), identity))
+            else:
+                identity = uid()
+                self.db.execute('INSERT INTO memories VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+                                (identity, bot_id, scope, text, source_type, source_id, status,
+                                 float(confidence), dedupe, now, now, json.dumps(data or {})))
+            self.db.execute('DELETE FROM memories_fts WHERE key=?', (identity,))
+            self.db.execute('INSERT INTO memories_fts(key,owner,text) VALUES(?,?,?)', (identity, bot_id, text))
+            self.db.commit()
+            row = self.db.execute('SELECT * FROM memories WHERE id=?', (identity,)).fetchone()
+        return {**dict(row), 'data': _json(row['data'], {})}
+
+    def memories(self, bot_id=None, scope=None, status=None, limit=200):
+        clauses, values = [], []
+        for column, value in (('bot_id', bot_id), ('scope', scope), ('status', status)):
+            if value: clauses.append(column + '=?'); values.append(value)
+        where = (' WHERE ' + ' AND '.join(clauses)) if clauses else ''
+        values.append(max(1, min(int(limit), 1000)))
+        with self.lock:
+            rows = self.db.execute('SELECT * FROM memories' + where + ' ORDER BY updated DESC LIMIT ?', values).fetchall()
+        return [{**dict(r), 'data': _json(r['data'], {})} for r in rows]
+
+    def memory_update(self, identity, **changes):
+        allowed = {'text', 'scope', 'status', 'confidence', 'data'}
+        with self.lock:
+            row = self.db.execute('SELECT * FROM memories WHERE id=?', (identity,)).fetchone()
+            if not row: raise ValueError('Memory not found.')
+            values = {**dict(row), **_json(row['data'], {})}
+            for key, value in changes.items():
+                if key in ('text', 'scope', 'status', 'confidence'): values[key] = value
+            values['updated'] = time.time()
+            if changes.get('text'):
+                values['dedupe'] = hashlib.sha256((' '.join(str(changes['text']).lower().split())).encode()).hexdigest()
+            self.db.execute('UPDATE memories SET text=?,scope=?,status=?,confidence=?,dedupe=?,updated=?,data=? WHERE id=?',
+                            (values['text'], values['scope'], values['status'], float(values['confidence']),
+                             values['dedupe'], values['updated'], json.dumps(values['data']), identity))
+            self.db.execute('DELETE FROM memories_fts WHERE key=?', (identity,))
+            self.db.execute('INSERT INTO memories_fts(key,owner,text) VALUES(?,?,?)', (identity, values['bot_id'], values['text']))
+            self.db.commit()
+            row = self.db.execute('SELECT * FROM memories WHERE id=?', (identity,)).fetchone()
+        return {**dict(row), 'data': _json(row['data'], {})}
+
+    def memory_delete(self, identity):
+        with self.lock:
+            self.db.execute('DELETE FROM memories WHERE id=?', (identity,))
+            self.db.execute('DELETE FROM memories_fts WHERE key=?', (identity,))
+            self.db.commit()
+
+    def search_memories(self, query, bot_id=None, limit=8):
+        if not str(query).strip(): return []
+        clauses, values = ['memories_fts MATCH ?'], [fts_query(query)]
+        if bot_id: clauses.append('owner=?'); values.append(bot_id)
+        values.append(max(1, min(int(limit), 50)))
+        with self.lock:
+            try: rows = self.db.execute('SELECT m.* FROM memories_fts f JOIN memories m ON m.id=f.key WHERE ' + ' AND '.join(clauses) + ' ORDER BY rank LIMIT ?', values).fetchall()
+            except sqlite3.OperationalError: return []
+        return [{**dict(r), 'data': _json(r['data'], {})} for r in rows if r['status'] == 'accepted']
+
+    # -------------------------------------------------------------- knowledge
+    def knowledge_doc(self, bot_id, title, source, text, scope='bot', mime='text/plain', data=None, chunk_size=1200):
+        text = redact.scrub(str(text or '')).strip()
+        if not text: raise ValueError('The document has no readable text.')
+        digest = hashlib.sha256(text.encode()).hexdigest()
+        now = time.time()
+        with self.lock:
+            existing = self.db.execute('SELECT * FROM knowledge_docs WHERE bot_id=? AND scope=? AND sha256=?', (bot_id, scope, digest)).fetchone()
+            if existing:
+                identity = existing['id']
+                self.db.execute('UPDATE knowledge_docs SET title=?,updated=?,data=? WHERE id=?', (title, now, json.dumps(data or {}), identity))
+            else:
+                identity = uid()
+                self.db.execute('INSERT INTO knowledge_docs VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                                (identity, scope, bot_id, title, source, mime, len(text.encode()), digest,
+                                 now, now, json.dumps(data or {})))
+                for ordinal, start in enumerate(range(0, len(text), max(200, int(chunk_size)))):
+                    chunk = text[start:start + max(200, int(chunk_size)) + 200]
+                    cid = uid()
+                    self.db.execute('INSERT INTO knowledge_chunks VALUES(?,?,?,?,?)', (cid, identity, ordinal, chunk, now))
+                    self.db.execute('INSERT INTO knowledge_fts(key,owner,text) VALUES(?,?,?)', (cid, identity, title + '\n' + chunk))
+            self.db.commit()
+            row = self.db.execute('SELECT * FROM knowledge_docs WHERE id=?', (identity,)).fetchone()
+        return {**dict(row), 'data': _json(row['data'], {})}
+
+    def knowledge_docs(self, bot_id=None, scope=None, limit=100):
+        clauses, values = [], []
+        for column, value in (('bot_id', bot_id), ('scope', scope)):
+            if value: clauses.append(column + '=?'); values.append(value)
+        where = (' WHERE ' + ' AND '.join(clauses)) if clauses else ''
+        values.append(max(1, min(int(limit), 500)))
+        with self.lock:
+            rows = self.db.execute('SELECT * FROM knowledge_docs' + where + ' ORDER BY updated DESC LIMIT ?', values).fetchall()
+        return [{**dict(r), 'data': _json(r['data'], {})} for r in rows]
+
+    def search_knowledge(self, query, bot_id=None, limit=6):
+        if not str(query).strip(): return []
+        clauses, values = ['knowledge_fts MATCH ?'], [fts_query(query)]
+        if bot_id:
+            clauses.append('owner IN (SELECT id FROM knowledge_docs WHERE bot_id=? OR scope IN (\'team\',\'global\'))')
+            values.append(bot_id)
+        values.append(max(1, min(int(limit), 30)))
+        with self.lock:
+            try: rows = self.db.execute('SELECT c.id,c.doc_id,c.ordinal,c.text,d.title,d.source FROM knowledge_fts f JOIN knowledge_chunks c ON c.id=f.key JOIN knowledge_docs d ON d.id=c.doc_id WHERE ' + ' AND '.join(clauses) + ' ORDER BY rank LIMIT ?', values).fetchall()
+            except sqlite3.OperationalError: return []
+        return [dict(r) for r in rows]
+
+    def knowledge_delete(self, identity):
+        with self.lock:
+            ids = [r[0] for r in self.db.execute('SELECT id FROM knowledge_chunks WHERE doc_id=?', (identity,))]
+            for cid in ids: self.db.execute('DELETE FROM knowledge_fts WHERE key=?', (cid,))
+            self.db.execute('DELETE FROM knowledge_chunks WHERE doc_id=?', (identity,))
+            self.db.execute('DELETE FROM knowledge_docs WHERE id=?', (identity,))
+            self.db.commit()
+
+    # ------------------------------------------------------------------ tasks
+    def task_add(self, title, instructions='', bot_id='', assignee_id='', chat_id='', run_id='',
+                 parent_id='', status='queued', priority=0, dependencies=None, budget=None, due=None, data=None):
+        now = time.time()
+        record = {'id': uid(), 'parent_id': parent_id or '', 'bot_id': bot_id or '', 'assignee_id': assignee_id or '',
+                  'chat_id': chat_id or '', 'run_id': run_id or '', 'title': str(title).strip(),
+                  'instructions': redact.scrub(instructions or ''), 'status': status or 'queued', 'priority': int(priority or 0),
+                  'dependencies': dependencies or [], 'result': '', 'budget': budget or {},
+                  'created': now, 'updated': now, 'due': due, 'data': data or {}}
+        if not record['title']: raise ValueError('A task needs a title.')
+        with self.lock:
+            self.db.execute('INSERT INTO tasks VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                            (record['id'], record['parent_id'], record['bot_id'], record['assignee_id'],
+                             record['chat_id'], record['run_id'], record['title'], record['instructions'],
+                             record['status'], record['priority'], json.dumps(record['dependencies']),
+                             record['result'], json.dumps(record['budget']), record['created'],
+                             record['updated'], record['due'], json.dumps(record['data'])))
+            self.db.commit()
+        return record
+
+    def task_update(self, identity, **changes):
+        with self.lock:
+            row = self.db.execute('SELECT * FROM tasks WHERE id=?', (identity,)).fetchone()
+            if not row: raise ValueError('Task not found.')
+            values = dict(row)
+            for key in ('title', 'instructions', 'status', 'priority', 'chat_id', 'run_id', 'assignee_id', 'result', 'due', 'data'):
+                if key in changes: values[key] = changes[key]
+            if 'dependencies' in changes: values['dependencies'] = json.dumps(changes['dependencies'])
+            if 'budget' in changes: values['budget'] = json.dumps(changes['budget'])
+            values['updated'] = time.time()
+            self.db.execute('''UPDATE tasks SET title=?,instructions=?,status=?,priority=?,chat_id=?,run_id=?,
+                               assignee_id=?,result=?,dependencies=?,budget=?,updated=?,due=?,data=? WHERE id=?''',
+                            (values['title'], values['instructions'], values['status'], values['priority'],
+                             values['chat_id'], values['run_id'], values['assignee_id'], values['result'],
+                             values['dependencies'], values['budget'], values['updated'], values['due'],
+                             json.dumps(values['data']), identity))
+            self.db.commit()
+            row = self.db.execute('SELECT * FROM tasks WHERE id=?', (identity,)).fetchone()
+        return self._task_row(row)
+
+    def _task_row(self, row):
+        item = dict(row)
+        item['dependencies'] = _json(item['dependencies'], [])
+        item['budget'] = _json(item['budget'], {})
+        item['data'] = _json(item['data'], {})
+        return item
+
+    def tasks(self, status=None, assignee_id=None, bot_id=None, limit=200):
+        clauses, values = [], []
+        for column, value in (('status', status), ('assignee_id', assignee_id), ('bot_id', bot_id)):
+            if value: clauses.append(column + '=?'); values.append(value)
+        where = (' WHERE ' + ' AND '.join(clauses)) if clauses else ''
+        values.append(max(1, min(int(limit), 1000)))
+        with self.lock:
+            rows = self.db.execute('SELECT * FROM tasks' + where + ' ORDER BY created DESC LIMIT ?', values).fetchall()
+        return [self._task_row(r) for r in rows]
+
+    def task(self, identity):
+        with self.lock:
+            row = self.db.execute('SELECT * FROM tasks WHERE id=?', (identity,)).fetchone()
+        return self._task_row(row) if row else None
+
+    # ---------------------------------------------------------- notifications
+    def notify(self, kind, title, body='', chat_id='', run_id='', data=None):
+        identity = uid()
+        with self.lock:
+            self.db.execute('INSERT INTO notifications VALUES(?,?,?,?,?,?,0,?,?)',
+                            (identity, kind, redact.scrub(title), redact.scrub(body), chat_id, run_id, time.time(), redact.scrub_json(data or {})))
+            self.db.commit()
+            self.cond.notify_all()
+        return {'id': identity, 'kind': kind, 'title': title, 'body': body, 'chat_id': chat_id,
+                'run_id': run_id, 'read': False, 'created': time.time(), 'data': data or {}}
+
+    def notifications(self, limit=100, unread_only=False):
+        sql = 'SELECT * FROM notifications' + (' WHERE read=0' if unread_only else '') + ' ORDER BY created DESC LIMIT ?'
+        with self.lock:
+            rows = self.db.execute(sql, (max(1, min(int(limit), 500)),)).fetchall()
+        return [{**dict(r), 'read': bool(r['read']), 'data': _json(r['data'], {})} for r in rows]
+
+    def unread_notifications(self):
+        with self.lock:
+            return self.db.execute('SELECT COUNT(*) FROM notifications WHERE read=0').fetchone()[0]
+
+    def mark_notification(self, identity, read=True):
+        with self.lock:
+            self.db.execute('UPDATE notifications SET read=? WHERE id=?', (1 if read else 0, identity))
+            self.db.commit()
+
+    def mark_all_notifications(self):
+        with self.lock:
+            self.db.execute('UPDATE notifications SET read=1 WHERE read=0')
+            self.db.commit()
+
+    # ---------------------------------------------------------------- drafts
+    def draft_get(self, chat_id):
+        with self.lock:
+            row = self.db.execute('SELECT * FROM drafts WHERE chat_id=?', (chat_id,)).fetchone()
+        return {**dict(row), 'attachments': _json(row['attachments'], [])} if row else None
+
+    def draft_save(self, chat_id, body='', attachments=None):
+        with self.lock:
+            self.db.execute('INSERT OR REPLACE INTO drafts VALUES(?,?,?,?,?)',
+                            (chat_id, chat_id, redact.scrub(body or ''), redact.scrub_json(attachments or []), time.time()))
+            self.db.commit()
+        return self.draft_get(chat_id)
+
+    def draft_delete(self, chat_id):
+        with self.lock:
+            self.db.execute('DELETE FROM drafts WHERE chat_id=?', (chat_id,))
+            self.db.commit()
+
+    # -------------------------------------------------------------- summaries
+    def summary_get(self, chat_id):
+        with self.lock:
+            row = self.db.execute('SELECT * FROM chat_summaries WHERE chat_id=? ORDER BY created DESC LIMIT 1', (chat_id,)).fetchone()
+        return dict(row) if row else None
+
+    def summary_save(self, chat_id, through_message_id, summary, tokens=0):
+        with self.lock:
+            self.db.execute('INSERT INTO chat_summaries VALUES(?,?,?,?,?,?)',
+                            (uid(), chat_id, through_message_id, summary, int(tokens), time.time()))
+            self.db.commit()
+        return self.summary_get(chat_id)
+
+    # ------------------------------------------------------------------ audit
+    def audit(self, action, target='', kind='action', detail=None):
+        identity = uid()
+        with self.lock:
+            self.db.execute('INSERT INTO audit VALUES(?,?,?,?,?,?)',
+                            (identity, kind, redact.scrub(action), redact.scrub(target), redact.scrub_json(detail or {}), time.time()))
             self.db.commit()
         return identity
 
-    def messages(self, chat_id):
+    def audit_log(self, limit=200):
         with self.lock:
-            rows = self.db.execute('SELECT id,body,created FROM messages WHERE chat_id=? ORDER BY created,rowid', (chat_id,)).fetchall()
-        return [{'id': r['id'], 'created': r['created'], **json.loads(r['body'])} for r in rows]
+            rows = self.db.execute('SELECT * FROM audit ORDER BY created DESC LIMIT ?', (max(1, min(int(limit), 1000)),)).fetchall()
+        return [{**dict(r), 'detail': _json(r['detail'], {})} for r in rows]
 
-    def event(self, run_id, kind, data):
+    # ------------------------------------------------------------------ media
+    def media_save(self, data, mime, owner_kind='', owner_id='', filename=None):
+        identity = uid()
+        folder = self.directory / 'media'
+        folder.mkdir(exist_ok=True, mode=0o700)
+        filename = filename or identity
+        path = folder / filename
+        path.write_bytes(data)
+        os.chmod(path, 0o600)
+        digest = hashlib.sha256(data).hexdigest()
         with self.lock:
-            c = self.db.execute('INSERT INTO events(run_id,type,body) VALUES(?,?,?)', (run_id, kind, json.dumps(data)))
+            self.db.execute('INSERT INTO media VALUES(?,?,?,?,?,?,?,?)',
+                            (identity, owner_kind, owner_id, filename, mime or 'application/octet-stream',
+                             len(data), digest, time.time()))
             self.db.commit()
-            return c.lastrowid
+        return {'id': identity, 'url': '/media/' + identity, 'filename': filename,
+                'mime': mime or 'application/octet-stream', 'bytes': len(data), 'sha256': digest}
 
-    def events(self, run_id, after=0):
+    def media(self, identity):
         with self.lock:
-            rows = self.db.execute('SELECT seq,type,body FROM events WHERE run_id=? AND seq>? ORDER BY seq LIMIT 1000', (run_id, after)).fetchall()
-        return [{'seq': r['seq'], 'type': r['type'], 'data': json.loads(r['body'])} for r in rows]
+            row = self.db.execute('SELECT * FROM media WHERE id=?', (identity,)).fetchone()
+        if not row: return None
+        item = dict(row)
+        item['path'] = self.directory / 'media' / item['filename']
+        return item
+
+    # ------------------------------------------------------------- retention
+    def retention(self, event_days=30, notification_days=90, audit_days=365):
+        now = time.time()
+        with self.lock:
+            terminal = '(' + ','.join('?' for _ in TERMINAL_RUN_STATES) + ')'
+            # Keep events for runs that can still be inspected, but cap terminal
+            # history so a busy scheduler cannot grow the database forever.
+            self.db.execute('DELETE FROM events WHERE run_id IN (SELECT id FROM runs WHERE status IN ' + terminal + ' AND finished<?)',
+                            (*TERMINAL_RUN_STATES, now - event_days * 86400))
+            self.db.execute('DELETE FROM notifications WHERE created<?', (now - notification_days * 86400,))
+            self.db.execute('DELETE FROM audit WHERE created<?', (now - audit_days * 86400,))
+            self.db.execute('DELETE FROM drafts WHERE updated<?', (now - 30 * 86400,))
+            self.db.commit()
+
+    # ------------------------------------------------------------------ admin
+    def stats(self):
+        with self.lock:
+            counts = {kind: self.db.execute('SELECT COUNT(*) FROM documents WHERE kind=?', (kind,)).fetchone()[0]
+                      for kind in ('chats', 'bots', 'providers', 'schedules', 'heartbeats', 'usage_records')}
+            counts.update(messages=self.db.execute('SELECT COUNT(*) FROM messages').fetchone()[0],
+                          events=self.db.execute('SELECT COUNT(*) FROM events').fetchone()[0],
+                          runs=self.db.execute('SELECT COUNT(*) FROM runs').fetchone()[0],
+                          artifacts=self.db.execute('SELECT COUNT(*) FROM artifacts').fetchone()[0],
+                          memories=self.db.execute('SELECT COUNT(*) FROM memories').fetchone()[0],
+                          tasks=self.db.execute('SELECT COUNT(*) FROM tasks').fetchone()[0],
+                          knowledge=self.db.execute('SELECT COUNT(*) FROM knowledge_docs').fetchone()[0])
+        size = (self.directory / 'floydbot.sqlite3').stat().st_size if (self.directory / 'floydbot.sqlite3').exists() else 0
+        return {'schema_version': self._version(), 'database_bytes': size, 'counts': counts,
+                'unread_notifications': self.unread_notifications()}
+
+    def version_add(self, path, backup_path, run_id='', bytes=None):
+        identity = uid()
+        with self.lock:
+            self.db.execute('INSERT INTO file_versions VALUES(?,?,?,?,?,?)',
+                            (identity, str(path), str(backup_path), run_id or '', bytes, time.time()))
+            self.db.commit()
+        return identity
+
+    def versions(self, path, limit=30):
+        with self.lock:
+            rows = self.db.execute('SELECT * FROM file_versions WHERE path=? ORDER BY created DESC LIMIT ?',
+                                   (str(path), max(1, min(int(limit), 100)))).fetchall()
+        return [dict(r) for r in rows]
+
+    def restore_version(self, version_id):
+        with self.lock:
+            row = self.db.execute('SELECT * FROM file_versions WHERE id=?', (version_id,)).fetchone()
+        if not row: raise ValueError('Version not found.')
+        source, target = Path(row['backup_path']), Path(row['path'])
+        if not source.is_file(): raise ValueError('The saved version is no longer on disk.')
+        if target.exists():
+            versions = self.directory / 'versions' / 'restore'
+            versions.mkdir(parents=True, exist_ok=True, mode=0o700)
+            safety = versions / (target.name + '.' + str(time.time_ns()))
+            safety.write_bytes(target.read_bytes())
+            self.version_add(str(target), str(safety), bytes=target.stat().st_size)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(source.read_bytes())
+        return {'path': str(target), 'bytes': target.stat().st_size}
+
+    def backup(self, destination):
+        destination = Path(destination)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with sqlite3.connect(destination) as backup:
+            self.db.backup(backup)
+        os.chmod(destination, 0o600)
+        return str(destination)
+
+    def close(self):
+        with self.lock:
+            self.db.close()

@@ -1,6 +1,6 @@
 /* Load dependencies in order and recover interrupted downloads visibly. */
 (()=>{
-  const files=["/vendor/markdown-it-14.1.0.min.js", "/markdown.js", "/app.js", "/local-tools.js", "/mind.js", "/spending.js", "/readability.js", "/preview.js", "/apps.js", "/connections.js", "/skills.js", "/interface.js"];
+  const files=["/vendor/markdown-it-14.1.0.min.js", "/markdown.js", "/app.js", "/core.js", "/local-tools.js", "/mind.js", "/spending.js", "/readability.js", "/preview.js", "/apps.js", "/connections.js", "/skills.js", "/interface.js"];
   const panel=document.createElement('div');panel.className='startup-status';panel.setAttribute('role','status');
   panel.innerHTML='<strong>Opening FloydBot…</strong><span>Connecting to your workspace.</span>';
   document.body.append(panel);
