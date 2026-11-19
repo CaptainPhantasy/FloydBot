@@ -22,8 +22,8 @@ def configure(engine, data):
             job['next_run'] = time.time() + interval * 60
         store.put('heartbeats', job)
         if not enabled:
-            for run in store.all('runs'):
-                if run.get('bot_id') == bot['id'] and run.get('trigger') == 'heartbeat' and run['status'] == 'running':
+            for run in store.runs_page(bot_id=bot['id'], status='running', limit=100):
+                if run.get('trigger') == 'heartbeat':
                     engine.stop(run['id'])
         return job
 
@@ -38,7 +38,7 @@ def launch(engine, bot_id, manual=False):
         # Recheck the persisted claim under the lock; a tick may have read stale due work.
         if not manual and job.get('next_run', 0) > time.time(): return None
         # A due heartbeat waits for existing work, including direct owner requests.
-        if any(r.get('bot_id') == bot_id and r['status'] == 'running' for r in store.all('runs')): return None
+        if any(r['status'] in ('queued', 'running', 'waiting') for r in store.runs_page(bot_id=bot_id, limit=100)): return None
         now = time.time()
         job['next_run'] = now + job['interval_minutes'] * 60
         chat = {'id': uid(), 'title': bot['name'] + ' · Check-in', 'bot_id': bot_id,

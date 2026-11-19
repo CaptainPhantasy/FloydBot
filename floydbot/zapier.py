@@ -7,7 +7,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from . import providers
+from . import providers, redact as secret_redact
 from .store import uid
 
 ENDPOINT = 'https://mcp.zapier.com/api/v1/connect'
@@ -19,7 +19,9 @@ def secret_id(identity):
 
 
 def credentials(record):
-    return json.loads(providers.secret_get({'id': secret_id(record['id']), 'has_key': True}))
+    value = json.loads(providers.secret_get({'id': secret_id(record['id']), 'has_key': True}))
+    secret_redact.register(value.get('token')); secret_redact.register(value.get('url'))
+    return value
 
 
 def redact(text, auth):

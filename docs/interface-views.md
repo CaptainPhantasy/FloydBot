@@ -22,7 +22,7 @@ Visual keeps the owner's backgrounds, compact bot cards, and image controls. Tex
 
 ## Observed acceptance
 
-Tested the running Preview in Chrome through its Tailscale address. Eight shared feature pages and all five functional bot-profile tabs exposed identical fields and actions in both modes. Home, bot lists/cards, creation, custom card preview, appearance, and Help were also exercised. Unsent chat text and unsaved bot instructions survived switching. Both choices survived reload. The current page emitted no browser console errors.
+Tested the running Preview in Chrome through its Tailscale address. Eight shared feature pages and all eight functional bot-profile tabs exposed identical fields and actions in both modes. Home, bot lists/cards, creation, custom card preview, appearance, and Help were also exercised. Unsent chat text and unsaved bot instructions survived switching. Both choices survived reload. The current page emitted no browser console errors.
 
 At a 390 × 844 browser viewport, both modes fit without horizontal overflow. Navigation, all six profile tabs, and memory/routine controls remained reachable. This was a Chrome viewport check, not a physical iPhone Safari test. UI checks did not repeat external actions or make extra model requests.
 

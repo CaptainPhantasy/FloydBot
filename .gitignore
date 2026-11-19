@@ -9,6 +9,7 @@ workspace/
 evidence/source-excerpts.json
 evidence/tailscale-serve-before.json
 evidence/screenshots/*failure*
+evidence/**/failure*.png
 
 *.floydbot-backup-*
 

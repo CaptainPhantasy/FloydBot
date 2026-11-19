@@ -1,14 +1,65 @@
 """Small streaming adapters. Provider choice is independent of the coding runner."""
+import base64
 import json
+import mimetypes
 import os
 import subprocess
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from . import cache
+from . import cache, redact
 
 KINDS = ('openai', 'anthropic', 'ollama')
+
+
+def model_options(profile):
+    """Raw per-model owner options, without cache-mode inference."""
+    return dict((profile.get('model_options') or {}).get(profile.get('model', ''), {}))
+
+
+def capabilities(profile):
+    """Capabilities the owner can rely on, with conservative defaults.
+
+    Providers do not publish a portable capability document, so the fallback is
+    the smallest useful set: tools and text. The owner can override any field in
+    that model's options.
+    """
+    opt = model_options(profile)
+    kind, model = profile.get('kind', ''), str(profile.get('model', ''))
+    lowered = model.lower()
+    default_window = 32768 if kind == 'ollama' else 128000
+    if kind == 'anthropic': default_window = 200000
+    vision_default = (
+        kind == 'anthropic' or
+        (kind == 'openai' and any(x in lowered for x in ('gpt-4o', 'gpt-4.1', 'gpt-5', 'o3', 'o4'))) or
+        (kind == 'ollama' and any(x in lowered for x in ('llava', 'vision', 'qwen2-vl', 'qwen2.5-vl', 'gemma3', 'minicpm-v')))
+    )
+    return {
+        'tools': bool(opt.get('tools', True)),
+        'vision': bool(opt.get('vision', vision_default)),
+        'audio': bool(opt.get('audio', False)),
+        'pdf_native': bool(opt.get('pdf_native', False)),
+        'reasoning': bool(opt.get('reasoning', any(x in lowered for x in ('o1', 'o3', 'o4', 'reason', 'thinking')))),
+        'context_window': int(opt.get('context_window') or profile.get('context_window') or default_window),
+        'max_output': int(opt.get('max_output_tokens') or profile.get('max_tokens') or 8192),
+    }
+
+
+def estimate_tokens(value):
+    """Conservative local estimate; provider-reported usage remains authoritative."""
+    try: text = json.dumps(value, ensure_ascii=False)
+    except (TypeError, ValueError): text = str(value)
+    images = 0
+    def count(item):
+        nonlocal images
+        if isinstance(item, dict):
+            if item.get('type') == 'image': images += 1
+            for child in item.values(): count(child)
+        elif isinstance(item, list):
+            for child in item: count(child)
+    count(value)
+    return max(1, int(len(text.encode()) / 3.5) + 8 + images * 1000)
 
 
 def saved_models(profile):
@@ -46,10 +97,13 @@ def secret_get(profile):
                         'FLOYDBOT', '-a', profile['id'], '-w'], capture_output=True, text=True)
     if p.returncode:
         raise ValueError('The saved API key could not be read from macOS Keychain.')
-    return p.stdout.rstrip('\n')
+    value = p.stdout.rstrip('\n')
+    redact.register(value)
+    return value
 
 
 def secret_save(identity, value):
+    redact.register(value)
     # Pipe an interactive Keychain command so the key is absent from process arguments.
     def quote(s):
         return '"' + s.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '') + '"'
@@ -150,6 +204,55 @@ def sync(store, identity, force=False):
         return store.put('providers', current)
 
 
+def _data_url(part):
+    value = part.get('data_url') or part.get('url') or ''
+    if not value.startswith('data:'):
+        path = part.get('path')
+        if path and os.path.isfile(path):
+            mime = part.get('mime') or mimetypes.guess_type(path)[0] or 'image/png'
+            with open(path, 'rb') as handle: value = 'data:' + mime + ';base64,' + base64.b64encode(handle.read()).decode()
+    if not value.startswith('data:'): return None
+    header, encoded = value.split(',', 1)
+    mime = header[5:].split(';', 1)[0] or 'image/png'
+    return mime, encoded
+
+
+def _openai_content(message):
+    parts = message.get('content_parts') or []
+    if not parts: return message.get('content') or ''
+    # Preserve the plain-string form when there is no non-text block. This is
+    # the broadest compatible shape and keeps prompt-cache prefixes stable.
+    if all(part.get('type') == 'text' for part in parts):
+        return '\n'.join(part.get('text', '') for part in parts) or (message.get('content') or '')
+    blocks = []
+    for part in parts:
+        kind = part.get('type')
+        if kind == 'text': blocks.append({'type': 'text', 'text': part.get('text', '')})
+        elif kind == 'image':
+            data = _data_url(part)
+            if data: blocks.append({'type': 'image_url', 'image_url': {'url': 'data:' + data[0] + ';base64,' + data[1]}})
+            elif part.get('text'): blocks.append({'type': 'text', 'text': part['text']})
+        elif kind in ('file', 'audio', 'citation', 'artifact'):
+            if part.get('text'): blocks.append({'type': 'text', 'text': part['text']})
+    return blocks or (message.get('content') or '')
+
+
+def _anthropic_content(message):
+    parts = message.get('content_parts') or []
+    blocks = []
+    for part in parts:
+        kind = part.get('type')
+        if kind == 'text': blocks.append({'type': 'text', 'text': part.get('text', '')})
+        elif kind == 'image':
+            data = _data_url(part)
+            if data: blocks.append({'type': 'image', 'source': {'type': 'base64', 'media_type': data[0], 'data': data[1]}})
+            elif part.get('text'): blocks.append({'type': 'text', 'text': part['text']})
+        elif kind in ('file', 'audio', 'citation', 'artifact') and part.get('text'):
+            blocks.append({'type': 'text', 'text': part['text']})
+    if not blocks and message.get('content'): blocks = [{'type': 'text', 'text': message['content']}]
+    return blocks or [{'type': 'text', 'text': ' '}]
+
+
 def _anthropic_messages(messages):
     result = []
     for m in messages:
@@ -157,11 +260,13 @@ def _anthropic_messages(messages):
         if role == 'system': continue
         if role == 'tool':
             item = {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': m['tool_call_id'], 'content': m['content']}]}
-        elif m.get('tool_calls'):
+        elif role == 'assistant' and m.get('tool_calls'):
             blocks = [{'type': 'text', 'text': m['content']}] if m.get('content') else []
             blocks += [{'type': 'tool_use', 'id': t['id'], 'name': t['function']['name'],
                         'input': json.loads(t['function']['arguments'])} for t in m['tool_calls']]
             item = {'role': role, 'content': blocks}
+        elif m.get('content_parts'):
+            item = {'role': role, 'content': _anthropic_content(m)}
         else:
             item = {'role': role, 'content': m.get('content') or ' '}
         if result and item['role'] == result[-1]['role'] and isinstance(item['content'], list) and isinstance(result[-1]['content'], list):
@@ -178,6 +283,21 @@ def stream(profile, messages, tools, emit, cancelled):
     # Responses continuation items are local metadata for that protocol only.
     # Preserve ordinary text/tool history when the owner changes a conversation's model.
     messages = [{k: v for k, v in m.items() if k != 'response_items'} for m in messages]
+    for m in messages:
+        if not m.get('content_parts'): continue
+        if kind == 'ollama':
+            text = '\n'.join(p.get('text', '') for p in m['content_parts'] if p.get('type') in ('text', 'citation', 'artifact', 'file') and p.get('text'))
+            images = []
+            for part in m['content_parts']:
+                if part.get('type') == 'image':
+                    data = _data_url(part)
+                    if data: images.append(data[1])
+            if text: m['content'] = text
+            if images: m['images'] = images
+            m.pop('content_parts', None)
+        elif kind == 'openai':
+            m['content'] = _openai_content(m)
+            m.pop('content_parts', None)
     model = profile.get('model', '').strip()
     if not model: raise ValueError('Choose a model in Settings.')
     body = {'model': model, 'messages': messages, 'stream': True}
@@ -206,7 +326,7 @@ def stream(profile, messages, tools, emit, cancelled):
         if kind == 'ollama': body['options'] = {'num_predict': int(limit)}
         elif kind == 'anthropic': body['max_tokens'] = int(limit)
         else: body['max_completion_tokens'] = int(limit)
-    content, calls, usage = '', {}, {}
+    content, reasoning, calls, usage = '', '', {}, {}
     final_usage = False
     with request(profile, path, body, timeout=int(profile.get('timeout', 180))) as response:
         for raw in response:
@@ -223,9 +343,15 @@ def stream(profile, messages, tools, emit, cancelled):
             if kind == 'ollama':
                 msg = event.get('message', {})
                 delta = msg.get('content', '')
+                thought = msg.get('thinking') or ''
+                if thought:
+                    reasoning += thought
+                    emit('reasoning_delta', {'text': thought})
                 for call in msg.get('tool_calls', []):
                     i = len(calls)
                     calls[i] = {'id': 'call_' + str(i), 'type': 'function', 'function': {'name': call['function']['name'], 'arguments': json.dumps(call['function']['arguments'])}}
+                    emit('tool_args_delta', {'index': i, 'name': call['function']['name'],
+                                             'text': json.dumps(call['function']['arguments'])})
                 if event.get('done'):
                     usage = {k: event[k] for k in ('prompt_eval_count', 'eval_count') if k in event}
                     final_usage = True
@@ -234,20 +360,35 @@ def stream(profile, messages, tools, emit, cancelled):
                 block = event.get('content_block', {})
                 if typ == 'content_block_start' and block.get('type') == 'tool_use':
                     calls[event['index']] = {'id': block['id'], 'type': 'function', 'function': {'name': block['name'], 'arguments': ''}}
+                    emit('tool_args_delta', {'index': event['index'], 'name': block['name'], 'text': ''})
                 d = event.get('delta', {})
                 if d.get('type') == 'text_delta': delta = d.get('text', '')
-                if d.get('type') == 'input_json_delta': calls[event['index']]['function']['arguments'] += d['partial_json']
+                if d.get('type') == 'thinking_delta':
+                    thought = d.get('thinking', '')
+                    reasoning += thought
+                    emit('reasoning_delta', {'text': thought})
+                if d.get('type') == 'input_json_delta':
+                    calls[event['index']]['function']['arguments'] += d['partial_json']
+                    emit('tool_args_delta', {'index': event['index'],
+                                             'name': calls[event['index']]['function']['name'],
+                                             'text': d['partial_json']})
                 usage.update(event.get('message', {}).get('usage', {}))
                 usage.update(event.get('usage', {}))
                 if typ in ('message_delta', 'message_stop'): final_usage = True
             else:
                 d = (event.get('choices') or [{}])[0].get('delta', {})
                 delta = d.get('content') or ''
+                thought = d.get('reasoning_content') or d.get('reasoning') or ''
+                if thought:
+                    reasoning += thought
+                    emit('reasoning_delta', {'text': thought})
                 for c in d.get('tool_calls', []):
                     entry = calls.setdefault(c['index'], {'id': '', 'type': 'function', 'function': {'name': '', 'arguments': ''}})
                     if c.get('id'): entry['id'] = c['id']
                     entry['function']['name'] += c.get('function', {}).get('name', '')
-                    entry['function']['arguments'] += c.get('function', {}).get('arguments', '')
+                    partial = c.get('function', {}).get('arguments', '')
+                    entry['function']['arguments'] += partial
+                    if partial: emit('tool_args_delta', {'index': c['index'], 'name': entry['function']['name'], 'text': partial})
                 if event.get('usage'):
                     usage = event['usage']
                     final_usage = True
@@ -255,7 +396,14 @@ def stream(profile, messages, tools, emit, cancelled):
                 content += delta
                 emit('delta', {'text': delta})
     message = {'role': 'assistant', 'content': content}
-    if calls: message['tool_calls'] = [calls[k] for k in sorted(calls)]
+    parts = []
+    if reasoning: parts.append({'type': 'reasoning', 'text': reasoning})
+    if content: parts.append({'type': 'text', 'text': content})
+    if calls:
+        message['tool_calls'] = [calls[k] for k in sorted(calls)]
+        parts.extend({'type': 'tool_call', 'text': c['function']['name'], 'data': c} for c in message['tool_calls'])
+    if reasoning: message['reasoning'] = reasoning
+    if parts: message['content_parts'] = parts
     return message, cache.normalize(kind, usage, final=final_usage)
 
 
@@ -277,7 +425,17 @@ def response_body(profile, messages, tools):
             body['input'].append({'role': 'developer', 'content': [{'type': 'input_text', 'text': m['content'],
                 'prompt_cache_breakpoint': {'mode': 'explicit'}}]})
             continue
-        if m.get('content'): body['input'].append({'role': m['role'], 'content': m['content']})
+        if m.get('content_parts'):
+            blocks = []
+            for part in m['content_parts']:
+                if part.get('type') == 'text': blocks.append({'type': 'input_text', 'text': part.get('text', '')})
+                elif part.get('type') == 'image':
+                    data = _data_url(part)
+                    if data: blocks.append({'type': 'input_image', 'image_url': 'data:' + data[0] + ';base64,' + data[1]})
+                    elif part.get('text'): blocks.append({'type': 'input_text', 'text': part['text']})
+                elif part.get('text'): blocks.append({'type': 'input_text', 'text': part['text']})
+            if blocks: body['input'].append({'role': m['role'], 'content': blocks})
+        elif m.get('content'): body['input'].append({'role': m['role'], 'content': m['content']})
         for call in m.get('tool_calls', []):
             body['input'].append({'type': 'function_call', 'call_id': call['id'], 'name': call['function']['name'], 'arguments': call['function']['arguments']})
     if tools:
@@ -289,7 +447,7 @@ def response_body(profile, messages, tools):
 
 def stream_responses(profile, messages, tools, emit, cancelled):
     body = response_body(profile, messages, tools)
-    output, content, usage = [], '', {}
+    output, content, reasoning, usage = [], '', '', {}
     final_usage = False
     with request(profile, '/responses', body, timeout=int(profile.get('timeout', 180))) as response:
         for raw in response:
@@ -304,6 +462,10 @@ def stream_responses(profile, messages, tools, emit, cancelled):
                 raise ValueError(str(event.get('error') or event.get('response', {}).get('error') or event))
             if typ == 'response.output_text.delta':
                 content += event['delta']; emit('delta', {'text': event['delta']})
+            if typ in ('response.reasoning_summary_text.delta', 'response.reasoning_text.delta'):
+                thought = event.get('delta', '')
+                if thought:
+                    reasoning += thought; emit('reasoning_delta', {'text': thought})
             if typ == 'response.completed':
                 result = event['response']
                 output, usage = result.get('output', []), result.get('usage', {})
@@ -311,10 +473,16 @@ def stream_responses(profile, messages, tools, emit, cancelled):
             if typ == 'response.incomplete':
                 raise ValueError('Provider response was incomplete: ' + str(event['response'].get('incomplete_details')))
     msg = {'role': 'assistant', 'content': content}
+    parts = []
+    if reasoning: parts.append({'type': 'reasoning', 'text': reasoning}); msg['reasoning'] = reasoning
+    if content: parts.append({'type': 'text', 'text': content})
     if output:
         msg['response_items'] = output
         calls = [{'id': item['call_id'], 'type': 'function', 'function': {'name': item['name'], 'arguments': item['arguments']}}
                  for item in output if item['type'] == 'function_call']
-        if calls: msg['tool_calls'] = calls
+        if calls:
+            msg['tool_calls'] = calls
+            parts.extend({'type': 'tool_call', 'text': c['function']['name'], 'data': c} for c in calls)
+    if parts: msg['content_parts'] = parts
     if not output and not cancelled.is_set(): raise ValueError('Provider stream ended without a completed response.')
     return msg, cache.normalize('openai', usage, final=final_usage)

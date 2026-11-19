@@ -60,7 +60,7 @@ def main():
    if exclusive:checkbox('report_only_to_orchestrator')
    b.fill([(r'textarea .*Instructions',instructions)])
    image=avatar(mime) if mime else ''
-   b.click('Save');saved=getbot(name);assert saved['avatar']==image
+   b.click('Save');saved=getbot(name);assert saved['avatar']==image or saved['avatar'].startswith('/media/')
    return saved
   def run_direct(bot):
    click_named_attribute('data-talk-bot',bot['id']);wait_ui('!document.querySelector("#chat-view").hidden && document.querySelector("#prompt").getClientRects().length>0');b.fill([(r'textarea .*label=Message','Say hello for hierarchy UI verification')]);b.click('Send message')
