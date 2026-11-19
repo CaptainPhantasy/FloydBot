@@ -6,13 +6,9 @@ The MVP includes streamed conversations, local file and command tools, a provide
 
 ## Open it
 
-Preview on the configured Mac: **http://127.0.0.1:8815/**
+FLOYDBOT on the configured Mac: **http://127.0.0.1:8815/**
 
-Original app: **http://127.0.0.1:8795/**
-
-Preview on your Tailscale devices: **https://mac-mini.tail58d565.ts.net:8448/**
-
-Original app: **https://mac-mini.tail58d565.ts.net:8446/**
+FLOYDBOT on your Tailscale devices: **https://mac-mini.tail58d565.ts.net:8448/**
 
 The Mac must be running and its drives mounted. The installed user service starts at login. The current model connection uses the owner's existing Ollama service and its DeepSeek **cloud** model. Choose your coding platform in **Settings & connections**; no coding default is forced.
 
@@ -93,7 +89,7 @@ Open **My bots → Profile → Memory & routines**. Edit Identity, Soul, About y
 
 Enable **Continuous work** and choose your interval and workspace to run check-ins with the page closed. **Pause** stops the recurring routine and its active check-in, including delegated work. **Check now** performs one check-in. A busy bot does not start an overlapping heartbeat. The routine survives a service restart and uses that bot’s owner-selected model. First-run setup ends after a successful run; startup notes are read again after restarting the service. Interrupted work is recorded honestly and the next check-in can inspect it before continuing.
 
-The Mac must remain awake, connected and logged into the service account. Preview has its own launchd service, `com.floyd.floydbot-preview`, using port 8815 and `~/.floydbot-preview`. This is a persistent scheduler; the acceptance test proves two unattended live check-ins across a restart, not an elapsed 24-hour soak.
+The Mac must remain awake, connected and logged into the service account. FLOYDBOT runs as launchd service `com.floyd.floydbot` on port 8815 with data in `~/.floydbot`. This is a persistent scheduler; the acceptance test proves two unattended live check-ins across a restart, not an elapsed 24-hour soak.
 
 ## Caching and spending
 
@@ -144,9 +140,9 @@ python3 tests/safari_hierarchy.py
 
 See `evidence/proof-of-concept.json`, `evidence/browser-results.json`, `evidence/file-workflows.json`, and `evidence/mvp-verification.json` for the actual checks and limits.
 
-## Preview refactor status
+## Runtime status
 
-Preview now uses a versioned schema (`PRAGMA user_version`), typed run/step/artifact/memory/task tables, FTS5 search, pagination, file-backed media, event retention and pre-migration backups. Runs are a persisted state machine with checkpoints, resume, step/time/token limits, loop detection, parallel-safe tools, per-tool timeouts and output caps, and artifact offload. The context compiler enforces a model token budget, keeps the cached system prefix byte-stable, rolls older turns into a saved summary, retrieves accepted memories and knowledge chunks, and carries image/file parts through the provider adapters.
+FLOYDBOT now uses a versioned schema (`PRAGMA user_version`), typed run/step/artifact/memory/task tables, FTS5 search, pagination, file-backed media, event retention and pre-migration backups. Runs are a persisted state machine with checkpoints, resume, step/time/token limits, loop detection, parallel-safe tools, per-tool timeouts and output caps, and artifact offload. The context compiler enforces a model token budget, keeps the cached system prefix byte-stable, rolls older turns into a saved summary, retrieves accepted memories and knowledge chunks, and carries image/file parts through the provider adapters.
 
 The browser has URL routes and deep links, per-chat drafts, SSE with polling fallback, background/unread state, sticky scrolling, retry/edit/fork, a dedicated live region, full-text search, a PWA manifest/service worker, safe-area and keyboard handling, a notification center, per-bot Library, durable Tasks, and owner-reviewed Memory & knowledge. Native tools cover Spotlight, clipboard, Shortcuts, screenshots, notifications, Mail, Messages, Calendar, Reminders, Contacts, Notes, speech, local transcription, OCR, PDF text and Accessibility/CGEvent computer control behind a Capabilities & permissions page with an audit log and stop switch. Completion alerts can use macOS notifications, iMessage or Mail.
 
@@ -156,6 +152,6 @@ The per-install API token described in the assessment remains **not implemented*
 
 This is the local personal build. It does not reproduce GROKBOT's hosted marketplace, multi-user account administration, payments, virtual cards, travel/commerce, cloud-computer sandboxes or telephony. Those remain explicitly out of scope rather than simulated. Voice chat, meeting recording, public sharing and multi-tenant teams are also not claimed.
 
-Restart the Preview launchd service after upgrading so the new schema and runtime load. The migration backs up the database first. On first native use, `swiftc` compiles the helper into `~/Library/Application Support/FloydBOT/FloydBotNative.app`; macOS permission prompts are the only gate and are shown on the Capabilities page.
+Restart the FLOYDBOT launchd service after upgrading so the new schema and runtime load. The migration backs up the database first. On first native use, `swiftc` compiles the helper into `~/Library/Application Support/FloydBOT/FloydBotNative.app`; macOS permission prompts are the only gate and are shown on the Capabilities page.
 
 Schedules run while the Mac service is running. A missed interval is not replayed repeatedly. Text editing supports UTF-8; binary files support upload and download. Provider protocol checks cover three formats, while the live model test uses the configured Ollama connection. A custom coding program is exercised end to end; authenticated Codex and Claude model sessions are not claimed by that test.

@@ -2,7 +2,7 @@
 
 Implemented Streamable HTTP MCP transport, Keychain storage, tool discovery, per-bot assignment, runtime dispatch and session cleanup. Ten isolated tests pass, exercising real HTTP and the model/tool loop. The pre-existing 36 tests also passed with the integration present.
 
-The running Preview shows Connected apps, its connection form, and per-bot app choices in Chrome over Tailscale. Existing model selection is unchanged.
+The running app shows Connected apps, its connection form, and per-bot app choices in Chrome over Tailscale. Existing model selection is unchanged.
 
 Live connection verified: with the owner's explicit authorization, a connection key was created for the existing Zapier server and saved through FloydBot's Connected apps screen. The key is stored in macOS Keychain, and the connection appears as **FloydBot · My Zapier apps — Connected · 42 available tools**. The public state response includes credential availability, not the credential itself.
 

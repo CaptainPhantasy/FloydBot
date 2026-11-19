@@ -28,7 +28,7 @@
     "No browser script errors"
   ],
   "errors": [],
-  "base": "http://127.0.0.1:54375",
-  "workspace": "/var/folders/x2/lg6bd7ps7rbd9tnz8mj9wxm1m_dwsd/T/floydbot-e2e-work-HAud2u",
-  "dataDir": "/var/folders/x2/lg6bd7ps7rbd9tnz8mj9wxm1m_dwsd/T/floydbot-e2e-data-uHEQzr"
+  "base": "http://127.0.0.1:60981",
+  "workspace": "/var/folders/x2/lg6bd7ps7rbd9tnz8mj9wxm1m_dwsd/T/floydbot-e2e-work-uyLRrB",
+  "dataDir": "/var/folders/x2/lg6bd7ps7rbd9tnz8mj9wxm1m_dwsd/T/floydbot-e2e-data-82zNdo"
 }
