@@ -22,7 +22,7 @@ python3 -m venv .venv
 .venv/bin/python -m floydbot.server
 ```
 
-Optional: `--port 8795 --data-dir /your/data/folder`. The default data directory is `~/.floydbot`; source control does not contain chats or credentials. On this Mac, `Start FLOYDBOT.command` opens the app. `tools/install_service.py` installs a persistent macOS user service if one does not already exist.
+Optional overrides: `--port` and `--data-dir` (or `FLOYDBOT_DATA`). The default port is `8815` and the default data directory is `~/.floydbot`; source control does not contain chats or credentials. On this Mac, `Start FLOYDBOT.command` opens the app. `tools/install_service.py` installs a persistent macOS user service if one does not already exist.
 
 ## Set it up
 

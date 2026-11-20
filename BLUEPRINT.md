@@ -193,7 +193,7 @@ Assistant output is rendered as escaped text/code; uploaded documents are treate
 
 Repository: `/Volumes/Storage/FLOYDBOT`. Runtime: Python standard library, no Python package installation or frontend build needed. UI: static HTML/CSS/JavaScript. Development checks use Playwright and the installed Google Chrome. Python 3.9+ is required; the persistent deployment uses `/opt/homebrew/bin/python3`.
 
-Default local address: `http://127.0.0.1:8795/`. Private mesh address: `https://mac-mini.tail58d565.ts.net:8446/`. Data: `~/.floydbot/`. User-selected workspace: initially `/Volumes/Storage/FLOYDBOT/workspace`, freely editable. Source and runtime data remain separate.
+Default local address: `http://127.0.0.1:8815/`. Private mesh address: `https://mac-mini.tail58d565.ts.net:8448/`. Data: `~/.floydbot/`. User-selected workspace: initially `/Volumes/Storage/FLOYDBOT/workspace`, freely editable. Source and runtime data remain separate.
 
 Run directly with `python3 -m floydbot.server`. Optional `--port` and `--data-dir` or `FLOYDBOT_DATA` control deployment. `tools/install_service.py` installs a user launch agent, with log paths under `~/.floydbot`; it does not rewrite an existing agent without inspection. The persistent Tailscale mapping uses a dedicated unused HTTPS port rather than replacing another application.
 

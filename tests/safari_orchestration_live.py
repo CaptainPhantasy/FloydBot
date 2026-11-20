@@ -12,7 +12,7 @@ from safari_workflows import Browser, ROOT, OUT
 
 
 def main():
- with urllib.request.urlopen('http://127.0.0.1:8795/api/state') as response:owner=json.load(response)
+ with urllib.request.urlopen('http://127.0.0.1:8815/api/state') as response:owner=json.load(response)
  selected=owner['settings']['provider_id']
  provider=next(p for p in owner['providers'] if p['id']==selected)
  model=owner['settings'].get('model') or provider['model']
@@ -66,7 +66,7 @@ def main():
    deadline=time.monotonic()+10
    while server.engine.active and time.monotonic()<deadline:time.sleep(.1)
    store.db.close()
- with urllib.request.urlopen('http://127.0.0.1:8795/api/state') as response:after=json.load(response)
+ with urllib.request.urlopen('http://127.0.0.1:8815/api/state') as response:after=json.load(response)
  assert after['settings']==owner['settings'] and after['bots']==owner['bots'] and after['providers']==owner['providers'],'Owner settings changed during isolated proof'
 
 if __name__=='__main__':main()

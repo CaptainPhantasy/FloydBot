@@ -7,10 +7,17 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
 label = 'com.floyd.floydbot'
-logs = Path.home() / '.floydbot'
+logs = Path(os.environ.get('FLOYDBOT_DATA', str(Path.home() / '.floydbot'))).expanduser()
 port = os.environ.get('FLOYDBOT_PORT', '8815')
 logs.mkdir(exist_ok=True, mode=0o700)
 target = Path.home() / 'Library/LaunchAgents' / (label + '.plist')
+legacy = Path.home() / 'Library/LaunchAgents' / 'com.floyd.floydbot-preview.plist'
+if legacy.exists():
+    raise SystemExit(
+        'Retire the old Preview launch agent first: it holds port 8815 that FLOYDBOT now uses. '
+        'Run: launchctl bootout gui/%d %s ; mv %s ~/.Trash/'
+        % (os.getuid(), legacy, legacy)
+    )
 if target.exists():
     raise SystemExit('The FLOYDBOT launch agent already exists. Inspect it before replacing it.')
 python = str(root / '.venv/bin/python') if (root / '.venv/bin/python').exists() else sys.executable
