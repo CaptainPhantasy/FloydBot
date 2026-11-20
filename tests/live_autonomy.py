@@ -1,4 +1,4 @@
-"""Explicit live acceptance against Preview and its owner-approved Ollama cloud connection.
+"""Explicit live acceptance against FLOYDBOT and its owner-approved Ollama cloud connection.
 
 Creates one named QA bot, two scheduled check-ins and disposable output under evidence.
 Pauses that bot afterward; never changes existing bot assignments or provider configuration.
@@ -63,7 +63,7 @@ def main():
         api('bot-context', {'id':bot['id'],'layers':{'heartbeat':f'Read your durable MEMORY.md file at {memory}. It contains a verification token. Write {target} as JSON with exactly two fields: token equal to the saved token you read from memory, and phase equal to 2. Do not invent the token. Read the output back to verify and then reply. Touch no other files.'}})
         second_job = api('autonomy', {'bot_id':bot['id'],'enabled':True,'interval_minutes':.25,'workspace':str(OUT)})
         old_pid = api('health')['pid']
-        subprocess.run(['/bin/launchctl','kickstart','-k',f'gui/{os.getuid()}/com.floyd.floydbot-preview'],check=True)
+        subprocess.run(['/bin/launchctl','kickstart','-k',f'gui/{os.getuid()}/com.floyd.floydbot'],check=True)
         def ready():
             try:
                 h=api('health'); return h if h['pid']!=old_pid and h.get('scheduler_last_tick') else None

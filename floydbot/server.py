@@ -796,7 +796,7 @@ def make_server(port, directory):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--port', type=int, default=8795)
+    parser.add_argument('--port', type=int, default=8815)
     parser.add_argument('--data-dir', default=os.environ.get('FLOYDBOT_DATA', str(Path.home() / '.floydbot')))
     args = parser.parse_args()
     rotate_logs(args.data_dir)

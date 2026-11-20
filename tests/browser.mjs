@@ -13,7 +13,7 @@ const checks=[];
 function check(name,truth){assert.ok(truth,name);checks.push(name);console.log('PASS '+name);}
 async function state(){return page.evaluate(async()=>await(await fetch('/api/state')).json());}
 try {
-  await page.goto('http://127.0.0.1:8795/');
+  await page.goto('http://127.0.0.1:8815/');
   await page.getByRole('heading',{name:'Your next idea. Already in motion.'}).waitFor();
   await page.screenshot({animations:'disabled',path:root+'/evidence/screenshots/desktop-home.png',fullPage:true});
   await page.getByRole('button',{name:'Settings & connections'}).click();

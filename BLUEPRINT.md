@@ -193,7 +193,7 @@ Assistant output is rendered as escaped text/code; uploaded documents are treate
 
 Repository: `/Volumes/Storage/FLOYDBOT`. Runtime: Python standard library, no Python package installation or frontend build needed. UI: static HTML/CSS/JavaScript. Development checks use Playwright and the installed Google Chrome. Python 3.9+ is required; the persistent deployment uses `/opt/homebrew/bin/python3`.
 
-Default local address: `http://127.0.0.1:8795/`. Private mesh address: `https://mac-mini.tail58d565.ts.net:8446/`. Data: `~/.floydbot/`. User-selected workspace: initially `/Volumes/Storage/FLOYDBOT/workspace`, freely editable. Source and runtime data remain separate.
+Default local address: `http://127.0.0.1:8815/`. Private mesh address: `https://mac-mini.tail58d565.ts.net:8448/`. Data: `~/.floydbot/`. User-selected workspace: initially `/Volumes/Storage/FLOYDBOT/workspace`, freely editable. Source and runtime data remain separate.
 
 Run directly with `python3 -m floydbot.server`. Optional `--port` and `--data-dir` or `FLOYDBOT_DATA` control deployment. `tools/install_service.py` installs a user launch agent, with log paths under `~/.floydbot`; it does not rewrite an existing agent without inspection. The persistent Tailscale mapping uses a dedicated unused HTTPS port rather than replacing another application.
 
@@ -247,11 +247,11 @@ Orchestrators receive `list_team`, `delegate_tasks`, and `read_team_reports`. A 
 Avatar images remain in the local bot records, not the Git repository. The team tree and individual editor work on desktop and phone-sized Safari. Runtime and browser evidence is in `evidence/bot-controls.json`, `bot-hierarchy.json`, `hierarchy-execution.json`, `parallel-orchestration.json`, and `hierarchy-live.json`. Deterministic tests explicitly include a dishonest success report, failed artifact verification, specialist correction, and a subsequent real passing check; live selected-model proof is recorded separately.
 
 
-## Preview implementation update
+## Implementation update
 
-The Preview branch now adds the owner-directed visual workspace: office backgrounds, separate opacity/text controls, independently collapsible sidebars, compact custom bot cards and nine optional Drive-sourced personalities. The application retains per-bot owner-selected providers/models and reporting hierarchy.
+The application now adds the owner-directed visual workspace: office backgrounds, separate opacity/text controls, independently collapsible sidebars, compact custom bot cards and nine optional Drive-sourced personalities. The application retains per-bot owner-selected providers/models and reporting hierarchy.
 
-Per-bot Identity, Soul, User, Tools, Bootstrap, Boot, Heartbeat and Memory files are editable through Profile. Instructions remain in AGENTS.md, skills load on demand, and saved transcript references make earlier work available to fresh check-ins. Owner-enabled recurring work persists in SQLite under a dedicated Preview launchd service.
+Per-bot Identity, Soul, User, Tools, Bootstrap, Boot, Heartbeat and Memory files are editable through Profile. Instructions remain in AGENTS.md, skills load on demand, and saved transcript references make earlier work available to fresh check-ins. Owner-enabled recurring work persists in SQLite under a dedicated launchd service.
 
 Model-specific caching adapters preserve stable prefixes and actual provider usage. The owner supplies prices and chooses any cap or unlimited; simultaneous requests share reservations. Missing usage/prices remain unknown. The provider invoice, external applications and tool charges are outside this estimate.
 

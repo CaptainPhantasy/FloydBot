@@ -2,7 +2,7 @@ import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 const root='/Volumes/Storage/FLOYDBOT';
-const url='https://mac-mini.tail58d565.ts.net:8446';
+const url='https://mac-mini.tail58d565.ts.net:8448';
 const browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
 const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true});
 const page=await context.newPage();const results=[];const errors=[];page.on('pageerror',e=>errors.push(e.message));
