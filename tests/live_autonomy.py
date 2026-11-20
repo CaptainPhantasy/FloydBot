@@ -11,7 +11,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-BASE = 'http://127.0.0.1:8815/api/'
+BASE = 'http://127.0.0.1:' + (os.environ.get('FLOYDBOT_PORT') or '8815') + '/api/'
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'evidence' / 'live-autonomy'
 REPORT = ROOT / 'evidence' / 'preview-live-autonomy.json'

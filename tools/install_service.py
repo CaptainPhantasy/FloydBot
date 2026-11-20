@@ -5,26 +5,184 @@ import subprocess
 import sys
 from pathlib import Path
 
-root = Path(__file__).resolve().parent.parent
-label = 'com.floyd.floydbot'
-logs = Path(os.environ.get('FLOYDBOT_DATA', str(Path.home() / '.floydbot'))).expanduser()
-port = os.environ.get('FLOYDBOT_PORT', '8815')
-logs.mkdir(exist_ok=True, mode=0o700)
-target = Path.home() / 'Library/LaunchAgents' / (label + '.plist')
-legacy = Path.home() / 'Library/LaunchAgents' / 'com.floyd.floydbot-preview.plist'
-if legacy.exists():
+LABEL = 'com.floyd.floydbot'
+LEGACY_LABEL = 'com.floyd.floydbot-preview'
+LEGACY_DATA = '.floydbot-preview'
+DEFAULT_PORT = '8815'
+DEFAULT_DATA = '.floydbot'
+
+
+def setting(name, default):
+    """Return an environment override; an empty value counts as unset."""
+    return os.environ.get(name) or default
+
+
+def service_config(home=None):
+    home = Path(home) if home is not None else Path.home()
+    data_dir = Path(setting('FLOYDBOT_DATA', str(home / DEFAULT_DATA))).expanduser()
+    agents = home / 'Library' / 'LaunchAgents'
+    return {
+        'root': Path(__file__).resolve().parent.parent,
+        'label': LABEL,
+        'port': setting('FLOYDBOT_PORT', DEFAULT_PORT),
+        'data_dir': data_dir,
+        'target': agents / (LABEL + '.plist'),
+        'legacy_agent': agents / (LEGACY_LABEL + '.plist'),
+        'legacy_data': home / LEGACY_DATA,
+    }
+
+
+def desired_settings(label, port, data_dir, root):
+    return {'Label': label, 'Port': port, 'DataDir': str(data_dir), 'WorkingDirectory': str(root)}
+
+
+def agent_settings(plist):
+    """Describe the fields that identify an installed agent's launch configuration."""
+    arguments = [str(value) for value in plist.get('ProgramArguments', [])]
+
+    def value(flag):
+        try:
+            return arguments[arguments.index(flag) + 1]
+        except (ValueError, IndexError):
+            return None
+
+    return {'Label': plist.get('Label'), 'Port': value('--port'),
+            'DataDir': value('--data-dir'), 'WorkingDirectory': plist.get('WorkingDirectory')}
+
+
+def migration_advice(legacy_data, data_dir):
+    """Describe a non-destructive way to keep Preview data, tailored to what exists."""
+    if not legacy_data.exists():
+        return ['  1. No legacy Preview data directory was found, so nothing needs copying.']
+    if not data_dir.exists():
+        return [
+            '  1. Copy the old data first if you want to keep it:',
+            f'       cp -R {legacy_data} {data_dir}',
+        ]
+    return [
+        f'  1. Both {legacy_data} and {data_dir} already exist; nothing was copied.',
+        '     To keep using the Preview data as-is, install with:',
+        f'       FLOYDBOT_DATA={legacy_data} tools/install_service.py',
+        f'     Otherwise FLOYDBOT will use {data_dir}; back it up and merge manually if needed.',
+    ]
+
+
+def refuse_legacy_agent(legacy_agent, legacy_data, data_dir):
+    """Stop before writing while the old Preview agent still owns the port and data."""
+    if not legacy_agent.exists():
+        return
+    steps = migration_advice(legacy_data, data_dir) + [
+        '  2. Boot the legacy agent out (this may fail if it is not loaded):',
+        f'       launchctl bootout gui/$UID {legacy_agent}',
+        '  3. Inspect and remove its plist only after it is no longer loaded:',
+        f'       plutil -p {legacy_agent}',
+        f'       rm {legacy_agent}',
+        'Then re-run this installer.',
+    ]
     raise SystemExit(
-        'Retire the old Preview launch agent first: it holds port 8815 that FLOYDBOT now uses. '
-        'Run: launchctl bootout gui/%d %s ; mv %s ~/.Trash/'
-        % (os.getuid(), legacy, legacy)
+        f'The legacy Preview launch agent still exists: {legacy_agent}\n'
+        f'It still owns port {DEFAULT_PORT} and the data directory {legacy_data}.\n'
+        'Nothing was changed. To migrate safely:\n'
+        + '\n'.join(steps)
     )
-if target.exists():
-    raise SystemExit('The FLOYDBOT launch agent already exists. Inspect it before replacing it.')
-python = str(root / '.venv/bin/python') if (root / '.venv/bin/python').exists() else sys.executable
-content = {'Label': label, 'ProgramArguments': [python, '-m', 'floydbot.server', '--port', port, '--data-dir', str(logs)],
-           'WorkingDirectory': str(root), 'RunAtLoad': True, 'KeepAlive': True, 'ThrottleInterval': 15,
-           'EnvironmentVariables': {'PATH': os.environ['PATH']},
-           'StandardOutPath': str(logs / 'server.log'), 'StandardErrorPath': str(logs / 'server-error.log')}
-target.write_bytes(plistlib.dumps(content))
-subprocess.run(['/bin/launchctl', 'bootstrap', f'gui/{os.getuid()}', str(target)], check=True)
-print('Installed', target)
+
+
+def refuse_changed_or_report_installed(target, desired):
+    """Return True when the existing agent matches; otherwise explain the difference and stop."""
+    if not target.exists():
+        return False
+    try:
+        existing = plistlib.loads(target.read_bytes())
+    except Exception as error:  # malformed plists raise OSError, InvalidFileException, ExpatError or ValueError
+        raise SystemExit(
+            f'Cannot read the existing FLOYDBOT launch agent at {target}: {error}\n'
+            f'Inspect it with: plutil -p {target}\n'
+            f'If it is not needed, unload it with: launchctl bootout gui/$UID {target}\n'
+            'The plist was not changed.'
+        )
+    actual = agent_settings(existing)
+    print(f'Found an existing launch agent at {target}:')
+    for key in desired:
+        print(f'  {key}: {actual[key]}')
+    differences = [
+        f'  {key}: installed {actual[key]!r}, wanted {desired[key]!r}'
+        for key in desired if actual[key] != desired[key]
+    ]
+    if not differences:
+        print('FLOYDBOT is already installed with this configuration; nothing to do.')
+        return True
+    raise SystemExit(
+        'The existing FLOYDBOT launch agent does not match this configuration:\n'
+        + '\n'.join(differences)
+        + f'\nBoot it out before re-running:\n  launchctl bootout gui/$UID {target}\n'
+        'The existing plist was not changed.'
+    )
+
+
+def warn_legacy_data(legacy_data, data_dir):
+    """Warn about unmigrated Preview data without copying, merging or deleting anything."""
+    if not legacy_data.exists():
+        return False
+    if data_dir.exists():
+        print(
+            f'Warning: legacy Preview data exists at {legacy_data}, and the configured data\n'
+            f'directory {data_dir} already exists. FLOYDBOT will use {data_dir}; nothing was\n'
+            'copied, merged or deleted. If you intended to migrate the Preview data, install with:\n'
+            f'  FLOYDBOT_DATA={legacy_data} tools/install_service.py\n'
+            'or back up and merge the directories yourself.',
+            file=sys.stderr,
+        )
+        return True
+    print(
+        f'Warning: legacy Preview data exists at {legacy_data}, but {data_dir} does not.\n'
+        'This installer will not copy or delete data. To keep the old data, copy it manually:\n'
+        f'  cp -R {legacy_data} {data_dir}\n'
+        'Continuing with a new, empty data directory.',
+        file=sys.stderr,
+    )
+    return True
+
+
+def build_plist(root, label, port, data_dir, python):
+    return {
+        'Label': label,
+        'ProgramArguments': [python, '-m', 'floydbot.server', '--port', port, '--data-dir', str(data_dir)],
+        'WorkingDirectory': str(root),
+        'RunAtLoad': True,
+        'KeepAlive': True,
+        'ThrottleInterval': 15,
+        'EnvironmentVariables': {'PATH': os.environ.get('PATH', '')},
+        'StandardOutPath': str(data_dir / 'server.log'),
+        'StandardErrorPath': str(data_dir / 'server-error.log'),
+    }
+
+
+def python_executable(root):
+    candidate = root / '.venv/bin/python'
+    return str(candidate) if candidate.exists() else sys.executable
+
+
+def install(config, content):
+    config['data_dir'].mkdir(parents=True, exist_ok=True, mode=0o700)
+    target = config['target']
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(plistlib.dumps(content))
+    subprocess.run(['/bin/launchctl', 'bootstrap', f'gui/{os.getuid()}', str(target)], check=True)
+
+
+def main():
+    config = service_config()
+    refuse_legacy_agent(config['legacy_agent'], config['legacy_data'], config['data_dir'])
+    desired = desired_settings(config['label'], config['port'], config['data_dir'], config['root'])
+    if refuse_changed_or_report_installed(config['target'], desired):
+        return 0
+    warn_legacy_data(config['legacy_data'], config['data_dir'])
+    content = build_plist(config['root'], config['label'], config['port'], config['data_dir'],
+                          python_executable(config['root']))
+    install(config, content)
+    print('Installed', config['target'])
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

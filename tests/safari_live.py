@@ -6,7 +6,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from safari_workflows import Browser,ROOT,OUT
-BASE='http://127.0.0.1:8815/'
+BASE='http://127.0.0.1:'+(os.environ.get('FLOYDBOT_PORT') or '8815')+'/'
 TEXT='FLOYDBOT Safari form control verified'
 received=[]
 class Form(BaseHTTPRequestHandler):
