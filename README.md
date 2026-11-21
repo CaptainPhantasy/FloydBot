@@ -129,6 +129,7 @@ Standard username/password forms are supported. Optional field selectors handle 
 ```sh
 .venv/bin/python -m unittest discover -s tests -v
 node tests/e2e_preview.mjs
+node tests/editor_draft.mjs
 python3 tests/safari_workflows.py
 python3 tests/test_hierarchy.py
 python3 tests/safari_hierarchy.py

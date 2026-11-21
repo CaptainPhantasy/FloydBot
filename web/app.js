@@ -58,7 +58,9 @@ function view(name) {
 let filePath='', fileFolder='';
 async function renderFiles(path=fileFolder||state.settings.workspace) {
   const d=await api('files?path='+encodeURIComponent(path));fileFolder=d.path;
-  $('#files-view').innerHTML=`<div class="page-intro"><div><h1>Files & drives</h1><p>Open, edit, upload, and download files from this device.</p></div></div><div class="drive-shortcuts"><button data-folder="${esc(state.settings.workspace)}">Workspace</button><button data-folder="/Volumes">All drives</button>${d.drives.map(v=>`<button data-folder="${esc(v.path)}">▤ ${esc(v.name)}</button>`).join('')}</div><form id="path-form" class="path-form"><button type="button" id="folder-up" aria-label="Parent folder">↑</button><input aria-label="Folder path" name="path" value="${esc(d.path)}"><button class="primary">Open</button></form><div class="row"><button id="new-file">＋ New file</button><button id="new-folder">＋ Folder</button><button id="upload-file">Upload from this device</button><input id="drive-upload" type="file" multiple hidden><button id="use-folder">Use as workspace</button></div><div class="file-list" data-path="${esc(d.path)}">${d.entries.map(e=>`<div class="file-row"><button data-file="${esc(e.path)}" data-directory="${e.directory}"><span>${e.directory?'▤':'◇'}</span> ${esc(e.name)}</button><small>${e.directory?'Folder':e.bytes===null?'Unavailable':e.bytes.toLocaleString()+' B'}</small>${e.directory?'':`<a href="/api/file-download?path=${encodeURIComponent(e.path)}" download title="Download ${esc(e.name)}">↓</a>`}</div>`).join('')||'<div class="empty">This folder is empty.</div>'}</div><div id="file-editor"></div>`;
+  const systemDrive=/^(\.|Recovery$|Preboot$|VM$|Update$|com\.apple\.)/i;
+  const driveButtons=d.drives.filter(v=>!systemDrive.test(v.name)).map(v=>`<button data-folder="${esc(v.path)}">▤ ${esc(v.name)}</button>`).join('');
+  $('#files-view').innerHTML=`<div class="page-intro"><div><h1>Files & drives</h1><p>Open, edit, upload, and download files from this device.</p></div></div><div class="drive-shortcuts"><button data-folder="${esc(state.settings.workspace)}">Workspace</button><button data-folder="/Volumes">All drives</button>${driveButtons}</div><form id="path-form" class="path-form"><button type="button" id="folder-up" aria-label="Parent folder">↑</button><input aria-label="Folder path" name="path" value="${esc(d.path)}"><button class="primary">Open</button></form><div class="row"><button id="new-file">＋ New file</button><button id="new-folder">＋ Folder</button><button id="upload-file">Upload from this device</button><input id="drive-upload" type="file" multiple hidden><button id="use-folder">Use as workspace</button></div><div class="file-list" data-path="${esc(d.path)}">${d.entries.map(e=>`<div class="file-row"><button data-file="${esc(e.path)}" data-directory="${e.directory}"><span>${e.directory?'▤':'◇'}</span> ${esc(e.name)}</button><small>${e.directory?'Folder':e.bytes===null?'Unavailable':e.bytes.toLocaleString()+' B'}</small>${e.directory?'':`<a href="/api/file-download?path=${encodeURIComponent(e.path)}" download title="Download ${esc(e.name)}">↓</a>`}</div>`).join('')||'<div class="empty">This folder is empty.</div>'}</div><div id="file-editor"></div>`;
   document.querySelectorAll('[data-folder]').forEach(b=>b.onclick=safe(()=>renderFiles(b.dataset.folder)));
   $('#folder-up').onclick=safe(()=>renderFiles(d.parent));
   $('#path-form').onsubmit=safe(e=>{e.preventDefault();return renderFiles(new FormData(e.target).get('path'));});
@@ -72,11 +74,27 @@ async function renderFiles(path=fileFolder||state.settings.workspace) {
   $('#upload-file').onclick=()=>$('#drive-upload').click();
   $('#drive-upload').onchange=safe(async e=>{for(const f of e.target.files){const bytes=new Uint8Array(await f.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));await api('file-upload',{path:d.path+'/'+f.name,base64:btoa(binary)});}await renderFiles(d.path);toast('Upload complete.');});
 }
+const fileDraftKey=path=>'floydbot-file-draft:'+path;
+function readFileDraft(path){try{return localStorage.getItem(fileDraftKey(path));}catch{return null;}}
+function writeFileDraft(path,content){try{localStorage.setItem(fileDraftKey(path),content);}catch{}}
+function clearFileDraft(path){try{localStorage.removeItem(fileDraftKey(path));}catch{}}
+let fileDraftTimer=null,fileDraftFlush=null;
+function flushFileDraft(){clearTimeout(fileDraftTimer);fileDraftTimer=null;const flush=fileDraftFlush;fileDraftFlush=null;if(flush)flush();}
+window.addEventListener('beforeunload',flushFileDraft);
 function openFileEditor(path,content) {
-  filePath=path;$('#file-editor').innerHTML=`<div class="card"><div class="row end"><h2>File editor</h2><button id="close-file">Close editor</button></div><form id="save-file">${field('File path','path',path)}<label class="field">File content<textarea name="content" id="file-content" spellcheck="false">${esc(content)}</textarea></label><div class="row"><button type="submit" class="primary">Save file</button><a id="download-edited" href="/api/file-download?path=${encodeURIComponent(path)}" download>Download to this device ↓</a></div><p id="file-save-status">Saving an existing file keeps a timestamped copy of its previous contents.</p></form></div>`;
+  flushFileDraft();
+  filePath=path;
+  const saved=readFileDraft(path),restored=saved!==null&&saved!==content;
+  let baseline=content;
+  $('#file-editor').innerHTML=`<div class="card"><div class="row end"><h2>File editor</h2><button id="close-file">Close editor</button></div><form id="save-file">${field('File path','path',path)}<label class="field">File content<textarea name="content" id="file-content" spellcheck="false">${esc(restored?saved:content)}</textarea></label><div class="row"><button type="submit" class="primary">Save file</button><button type="button" id="discard-file-draft" ${restored?'':'hidden'}>Discard draft</button><a id="download-edited" href="/api/file-download?path=${encodeURIComponent(path)}" download>Download to this device ↓</a></div><p id="file-save-status" role="status">${restored?'Unsaved draft restored on this device. Saving replaces the file on your Mac.':'Saving an existing file keeps a timestamped copy of its previous contents.'}</p></form></div>`;
   $('#file-editor').scrollIntoView({behavior:'smooth',block:'start'});
-  $('#close-file').onclick=()=>$('#file-editor').innerHTML='';
-  $('#save-file').onsubmit=safe(async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));const r=await api('file-save',d);filePath=r.written;$('#file-save-status').textContent='Saved '+r.bytes+' bytes to '+r.written;$('#download-edited').href='/api/file-download?path='+encodeURIComponent(r.written);toast('File saved on your Mac.');});
+  const area=$('#file-content'),status=$('#file-save-status'),discard=$('#discard-file-draft');
+  const saveDraft=()=>{if(area.value===baseline)clearFileDraft(path);else writeFileDraft(path,area.value);};
+  fileDraftFlush=saveDraft;
+  area.oninput=()=>{fileDraftFlush=saveDraft;clearTimeout(fileDraftTimer);fileDraftTimer=setTimeout(saveDraft,250);};
+  discard.onclick=()=>{clearTimeout(fileDraftTimer);fileDraftFlush=null;clearFileDraft(path);area.value=baseline;discard.hidden=true;status.textContent='Draft discarded. The file on your Mac is unchanged.';};
+  $('#close-file').onclick=()=>{flushFileDraft();if(area.value!==baseline)toast('Draft kept on this device.');$('#file-editor').innerHTML='';};
+  $('#save-file').onsubmit=safe(async e=>{e.preventDefault();clearTimeout(fileDraftTimer);const d=Object.fromEntries(new FormData(e.target));const r=await api('file-save',d);fileDraftFlush=null;clearFileDraft(path);baseline=String(d.content);filePath=r.written;discard.hidden=true;status.textContent='Saved '+r.bytes+' bytes to '+r.written;$('#download-edited').href='/api/file-download?path='+encodeURIComponent(r.written);toast('File saved on your Mac.');});
 }
 function welcome() {
   currentChat=null; activeRun=null;
