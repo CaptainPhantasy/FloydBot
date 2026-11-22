@@ -8,7 +8,7 @@ The MVP includes streamed conversations, local file and command tools, a provide
 
 FLOYDBOT on the configured Mac: **http://127.0.0.1:8815/**
 
-FLOYDBOT on your Tailscale devices: **https://mac-mini.tail58d565.ts.net:8448/**
+FLOYDBOT on your Tailscale devices: open the HTTPS address you configured for this Mac's tailnet service.
 
 The Mac must be running and its drives mounted. The installed user service starts at login. The current model connection uses the owner's existing Ollama service and its DeepSeek **cloud** model. Choose your coding platform in **Settings & connections**; no coding default is forced.
 
@@ -119,27 +119,11 @@ Standard username/password forms are supported. Optional field selectors handle 
 | `floydbot/native_helper.swift` | Compiled on demand for Accessibility/CGEvent, EventKit, Contacts, Vision OCR, PDF text, ScreenCaptureKit and Apple Speech |
 | `web/core.js` | Routing, drafts, SSE, message actions, library, tasks and notifications |
 | `web/` | Responsive browser interface |
-| `tests/` | Provider/runtime checks and actual browser workflows |
-| `tools/` | Source inspection and persistent-service setup |
-| `BLUEPRINT.md` | Ten-part source-backed reconstruction plan and builder prompt |
-| `evidence/` | Proof-of-concept and MVP records, source inventories and screenshots |
+| `tools/install_service.py` | Persistent macOS user service setup |
 
-## Verification
+## Testing
 
-```sh
-.venv/bin/python -m unittest discover -s tests -v
-node tests/e2e_preview.mjs
-node tests/editor_draft.mjs
-python3 tests/safari_workflows.py
-python3 tests/test_hierarchy.py
-python3 tests/safari_hierarchy.py
-```
-
-`python3 tests/safari_logins.py` tests owner-selected logins with disposable credentials and a local form. The Safari acceptance workflow uses isolated app data and local protocol fixtures to create providers, assign distinct bots, run conversations, and verify the failure path. It requires a Mac with Safari’s native MCP support. `tests/safari_live.py` exercises the installed live app with the owner's approved Ollama cloud model and creates a clearly named verification bot/chat and local form result. Earlier Playwright scripts preserve the original MVP/file-workflow tests; they use isolated headless Chrome processes, not the owner's browsing session.
-
-`tests/safari_orchestration_live.py` sends a real task through Safari to an isolated team using the already selected Ollama connection. It checks overlapping specialist runs, independently checked file contents, report routing, and the final handoff. It uses the configured cloud model and its normal provider usage.
-
-See `evidence/proof-of-concept.json`, `evidence/browser-results.json`, `evidence/file-workflows.json`, and `evidence/mvp-verification.json` for the actual checks and limits.
+This build is tested locally before release.
 
 ## Runtime status
 
@@ -147,7 +131,7 @@ FLOYDBOT now uses a versioned schema (`PRAGMA user_version`), typed run/step/art
 
 The browser has URL routes and deep links, per-chat drafts, SSE with polling fallback, background/unread state, sticky scrolling, retry/edit/fork, a dedicated live region, full-text search, a PWA manifest/service worker, safe-area and keyboard handling, a notification center, per-bot Library, durable Tasks, and owner-reviewed Memory & knowledge. Native tools cover Spotlight, clipboard, Shortcuts, screenshots, notifications, Mail, Messages, Calendar, Reminders, Contacts, Notes, speech, local transcription, OCR, PDF text and Accessibility/CGEvent computer control behind a Capabilities & permissions page with an audit log and stop switch. Completion alerts can use macOS notifications, iMessage or Mail.
 
-The per-install API token described in the assessment remains **not implemented** because it restricts local API access and needs the owner's explicit approval. The existing same-origin browser check remains in force.
+A per-install API token is **not implemented** because it restricts local API access and needs the owner's explicit approval. The existing same-origin browser check remains in force.
 
 ## Scope
 
@@ -155,4 +139,4 @@ This is the local personal build. It does not reproduce GROKBOT's hosted marketp
 
 Restart the FLOYDBOT launchd service after upgrading so the new schema and runtime load. The migration backs up the database first. On first native use, `swiftc` compiles the helper into `~/Library/Application Support/FloydBOT/FloydBotNative.app`; macOS permission prompts are the only gate and are shown on the Capabilities page.
 
-Schedules run while the Mac service is running. A missed interval is not replayed repeatedly. Text editing supports UTF-8; binary files support upload and download. Provider protocol checks cover three formats, while the live model test uses the configured Ollama connection. A custom coding program is exercised end to end; authenticated Codex and Claude model sessions are not claimed by that test.
+Schedules run while the Mac service is running. A missed interval is not replayed repeatedly. Text editing supports UTF-8; binary files support upload and download. Authenticated Codex and Claude model sessions are not claimed.

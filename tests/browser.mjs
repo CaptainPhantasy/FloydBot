@@ -1,8 +1,10 @@
 import { chromium } from '@playwright/test';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root='/Volumes/Storage/FLOYDBOT';
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const port=process.env.FLOYDBOT_PORT||'8815';
 await mkdir(root+'/workspace',{recursive:true});
 await mkdir(root+'/evidence/screenshots',{recursive:true});
