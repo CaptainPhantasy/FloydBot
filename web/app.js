@@ -89,6 +89,7 @@ function openFileEditor(path,content) {
   filePath=path;
   let draftPath=path;
   const saved=readFileDraft(draftPath),restored=saved!==null&&saved!==content;
+  if(saved!==null)fileDraftWriters.set(draftPath,owner);
   let baseline=content;
   $('#file-editor').innerHTML=`<div class="card"><div class="row end"><h2>File editor</h2><button id="close-file">Close editor</button></div><form id="save-file">${field('File path','path',path)}<label class="field">File content<textarea name="content" id="file-content" spellcheck="false">${esc(restored?saved:content)}</textarea></label><div class="row"><button type="submit" class="primary">Save file</button><button type="button" id="discard-file-draft" ${restored?'':'hidden'}>Discard draft</button><a id="download-edited" href="/api/file-download?path=${encodeURIComponent(path)}" download>Download to this device ↓</a></div><p id="file-save-status" role="status">${restored?'Unsaved draft restored on this device. Saving replaces the file on your Mac.':'Saving an existing file keeps a timestamped copy of its previous contents.'}</p></form></div>`;
   $('#file-editor').scrollIntoView({behavior:'smooth',block:'start'});

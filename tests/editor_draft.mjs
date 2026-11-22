@@ -172,6 +172,22 @@ try {
   assert.equal(await page.inputValue('#file-content'), 'D saved', 'reopening should not restore the obsolete draft');
   await page.click('#close-file');
 
+  const fileE = path.join(saveDir, 'file-e.txt');
+  await writeFile(fileE, 'E original', 'utf8');
+  await page.evaluate(([p, c]) => openFileEditor(p, c), [fileE, 'E original']);
+  await page.fill('#file-content', 'E draft');
+  await page.waitForTimeout(400);
+  await page.click('#close-file');
+  await page.evaluate(([p, c]) => openFileEditor(p, c), [fileE, 'E original']);
+  assert.equal(await page.inputValue('#file-content'), 'E draft', 'reopening should restore the inherited draft');
+  await page.fill('#file-content', 'E saved');
+  await page.click('#save-file button[type=submit]');
+  await page.waitForFunction(() => document.querySelector('#file-save-status')?.textContent.startsWith('Saved'));
+  assert.equal(await page.evaluate(k => localStorage.getItem(k), 'floydbot-file-draft:' + fileE), null, 'a reopened editor should clear the inherited draft after saving');
+  await page.evaluate(([p, c]) => openFileEditor(p, c), [fileE, 'E saved']);
+  assert.equal(await page.inputValue('#file-content'), 'E saved', 'reopening should not restore the inherited draft');
+  await page.click('#close-file');
+
   assert.deepEqual(errors, [], 'no browser script errors');
   console.log('PASS: file editor drafts survive close, rename and in-flight saves');
 } finally {
