@@ -78,32 +78,35 @@ const fileDraftKey=path=>'floydbot-file-draft:'+path;
 function readFileDraft(path){try{return localStorage.getItem(fileDraftKey(path));}catch{return null;}}
 function writeFileDraft(path,content){try{localStorage.setItem(fileDraftKey(path),content);}catch{}}
 function clearFileDraft(path){try{localStorage.removeItem(fileDraftKey(path));}catch{}}
-let fileDraftTimer=null,fileDraftFlush=null;
-function flushFileDraft(){clearTimeout(fileDraftTimer);fileDraftTimer=null;const flush=fileDraftFlush;fileDraftFlush=null;if(flush)flush();}
+let fileDraftTimer=null,fileDraftFlush=null,fileDraftOwner=null,fileEditorOwner=null;
+function flushFileDraft(){clearTimeout(fileDraftTimer);fileDraftTimer=null;const flush=fileDraftFlush;fileDraftFlush=null;fileDraftOwner=null;if(flush)flush();}
 window.addEventListener('beforeunload',flushFileDraft);
 function openFileEditor(path,content) {
   flushFileDraft();
+  const owner={};fileEditorOwner=owner;
   filePath=path;
   let draftPath=path;
   const saved=readFileDraft(draftPath),restored=saved!==null&&saved!==content;
   let baseline=content;
   $('#file-editor').innerHTML=`<div class="card"><div class="row end"><h2>File editor</h2><button id="close-file">Close editor</button></div><form id="save-file">${field('File path','path',path)}<label class="field">File content<textarea name="content" id="file-content" spellcheck="false">${esc(restored?saved:content)}</textarea></label><div class="row"><button type="submit" class="primary">Save file</button><button type="button" id="discard-file-draft" ${restored?'':'hidden'}>Discard draft</button><a id="download-edited" href="/api/file-download?path=${encodeURIComponent(path)}" download>Download to this device ↓</a></div><p id="file-save-status" role="status">${restored?'Unsaved draft restored on this device. Saving replaces the file on your Mac.':'Saving an existing file keeps a timestamped copy of its previous contents.'}</p></form></div>`;
   $('#file-editor').scrollIntoView({behavior:'smooth',block:'start'});
-  const area=$('#file-content'),status=$('#file-save-status'),discard=$('#discard-file-draft');
+  const area=$('#file-content'),status=$('#file-save-status'),discard=$('#discard-file-draft'),download=$('#download-edited');
   const saveDraft=()=>{if(area.value===baseline)clearFileDraft(draftPath);else writeFileDraft(draftPath,area.value);};
-  fileDraftFlush=saveDraft;
-  area.oninput=()=>{fileDraftFlush=saveDraft;clearTimeout(fileDraftTimer);fileDraftTimer=setTimeout(saveDraft,250);};
-  discard.onclick=()=>{clearTimeout(fileDraftTimer);fileDraftFlush=null;clearFileDraft(draftPath);area.value=baseline;discard.hidden=true;status.textContent='Draft discarded. The file on your Mac is unchanged.';};
-  $('#close-file').onclick=()=>{flushFileDraft();if(area.value!==baseline)toast('Draft kept on this device.');$('#file-editor').innerHTML='';};
+  fileDraftFlush=saveDraft;fileDraftOwner=owner;
+  area.oninput=()=>{fileDraftFlush=saveDraft;fileDraftOwner=owner;clearTimeout(fileDraftTimer);fileDraftTimer=setTimeout(saveDraft,250);};
+  discard.onclick=()=>{if(fileEditorOwner!==owner)return;if(fileDraftOwner===owner){clearTimeout(fileDraftTimer);fileDraftFlush=null;fileDraftOwner=null;}clearFileDraft(draftPath);area.value=baseline;discard.hidden=true;status.textContent='Draft discarded. The file on your Mac is unchanged.';};
+  $('#close-file').onclick=()=>{if(fileEditorOwner!==owner)return;if(fileDraftOwner===owner)flushFileDraft();else{const value=area.value;if(value!==baseline)writeFileDraft(draftPath,value);else clearFileDraft(draftPath);}if(area.value!==baseline)toast('Draft kept on this device.');fileEditorOwner=null;$('#file-editor').innerHTML='';};
   $('#save-file').onsubmit=safe(async e=>{
     e.preventDefault();clearTimeout(fileDraftTimer);
     const d=Object.fromEntries(new FormData(e.target)),submitted=String(d.content);
     const r=await api('file-save',d);
+    const stillActive=fileEditorOwner===owner;
     if(draftPath!==r.written)clearFileDraft(draftPath);
-    draftPath=r.written;baseline=submitted;filePath=r.written;
-    if(area.value!==submitted){writeFileDraft(draftPath,area.value);fileDraftFlush=saveDraft;discard.hidden=false;status.textContent='Saved '+r.bytes+' bytes to '+r.written+'. Newer edits are kept as a draft on this device.';}
-    else{clearFileDraft(draftPath);fileDraftFlush=null;discard.hidden=true;status.textContent='Saved '+r.bytes+' bytes to '+r.written;}
-    $('#download-edited').href='/api/file-download?path='+encodeURIComponent(r.written);
+    draftPath=r.written;baseline=submitted;
+    if(stillActive)filePath=r.written;
+    if(area.value!==submitted){writeFileDraft(draftPath,area.value);if(stillActive){fileDraftFlush=saveDraft;fileDraftOwner=owner;discard.hidden=false;status.textContent='Saved '+r.bytes+' bytes to '+r.written+'. Newer edits are kept as a draft on this device.';}}
+    else{clearFileDraft(draftPath);if(stillActive){fileDraftFlush=null;fileDraftOwner=null;discard.hidden=true;status.textContent='Saved '+r.bytes+' bytes to '+r.written;}}
+    download.href='/api/file-download?path='+encodeURIComponent(r.written);
     toast('File saved on your Mac.');
   });
 }

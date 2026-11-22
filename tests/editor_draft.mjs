@@ -104,6 +104,33 @@ try {
   await page.click('#discard-file-draft');
   await page.click('#close-file');
 
+  const fileA = path.join(saveDir, 'file-a.txt');
+  const fileB = path.join(saveDir, 'file-b.txt');
+  await writeFile(fileA, 'A original', 'utf8');
+  await writeFile(fileB, 'B original', 'utf8');
+  let releaseSave;
+  await page.route('**/api/file-save', async route => {
+    await new Promise(resolve => { releaseSave = resolve; });
+    await route.continue();
+  });
+  await page.evaluate(([p, c]) => openFileEditor(p, c), [fileA, 'A original']);
+  await page.fill('#file-content', 'A saved');
+  await page.click('#save-file button[type=submit]');
+  await page.evaluate(([p, c]) => openFileEditor(p, c), [fileB, 'B original']);
+  await page.fill('#file-content', 'B draft');
+  await page.evaluate(() => { const t = document.querySelector('#toast'); t.hidden = true; t.textContent = ''; });
+  for (let i = 0; i < 50 && !releaseSave; i++) await sleep(10);
+  assert.ok(releaseSave, 'save request should be intercepted');
+  releaseSave();
+  await page.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('File saved on your Mac'), null, {timeout: 5000});
+  await page.click('#close-file');
+  assert.equal(await page.evaluate(k => localStorage.getItem(k), 'floydbot-file-draft:' + fileB), 'B draft', 'a pending save for another file must not clear this editor draft');
+  await page.evaluate(([p, c]) => openFileEditor(p, c), [fileB, 'B original']);
+  assert.equal(await page.inputValue('#file-content'), 'B draft', 'reopening B should restore its draft');
+  await page.unroute('**/api/file-save');
+  await page.click('#discard-file-draft');
+  await page.click('#close-file');
+
   assert.deepEqual(errors, [], 'no browser script errors');
   console.log('PASS: file editor drafts survive close, rename and in-flight saves');
 } finally {
