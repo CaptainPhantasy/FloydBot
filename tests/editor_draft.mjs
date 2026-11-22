@@ -157,6 +157,21 @@ try {
   await page.click('#discard-file-draft');
   await page.click('#close-file');
 
+  const fileD = path.join(saveDir, 'file-d.txt');
+  await writeFile(fileD, 'D original', 'utf8');
+  await page.evaluate(([p, c]) => openFileEditor(p, c), [fileD, 'D original']);
+  await page.fill('#file-content', 'D older draft');
+  await page.waitForTimeout(400);
+  assert.equal(await page.evaluate(k => localStorage.getItem(k), 'floydbot-file-draft:' + fileD), 'D older draft', 'older draft should persist');
+  await page.fill('#file-content', 'D saved');
+  await page.click('#save-file button[type=submit]');
+  await page.waitForFunction(() => document.querySelector('#file-save-status')?.textContent.startsWith('Saved'));
+  assert.equal(await page.evaluate(k => localStorage.getItem(k), 'floydbot-file-draft:' + fileD), null, 'a successful save should clear the older draft');
+  assert.equal(await readFile(fileD, 'utf8'), 'D saved', 'save should write the submitted content');
+  await page.evaluate(([p, c]) => openFileEditor(p, c), [fileD, 'D saved']);
+  assert.equal(await page.inputValue('#file-content'), 'D saved', 'reopening should not restore the obsolete draft');
+  await page.click('#close-file');
+
   assert.deepEqual(errors, [], 'no browser script errors');
   console.log('PASS: file editor drafts survive close, rename and in-flight saves');
 } finally {

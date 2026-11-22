@@ -74,10 +74,11 @@ async function renderFiles(path=fileFolder||state.settings.workspace) {
   $('#upload-file').onclick=()=>$('#drive-upload').click();
   $('#drive-upload').onchange=safe(async e=>{for(const f of e.target.files){const bytes=new Uint8Array(await f.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));await api('file-upload',{path:d.path+'/'+f.name,base64:btoa(binary)});}await renderFiles(d.path);toast('Upload complete.');});
 }
+let fileDraftWriters=new Map();
 const fileDraftKey=path=>'floydbot-file-draft:'+path;
 function readFileDraft(path){try{return localStorage.getItem(fileDraftKey(path));}catch{return null;}}
-function writeFileDraft(path,content){try{localStorage.setItem(fileDraftKey(path),content);}catch{}}
-function clearFileDraft(path){try{localStorage.removeItem(fileDraftKey(path));}catch{}}
+function writeFileDraft(path,content,writer){try{localStorage.setItem(fileDraftKey(path),content);}catch{}if(writer)fileDraftWriters.set(path,writer);}
+function clearFileDraft(path){try{localStorage.removeItem(fileDraftKey(path));}catch{}fileDraftWriters.delete(path);}
 let fileDraftTimer=null,fileDraftFlush=null,fileDraftOwner=null,fileEditorOwner=null,filePathGeneration=new Map();
 function flushFileDraft(){clearTimeout(fileDraftTimer);fileDraftTimer=null;const flush=fileDraftFlush;fileDraftFlush=null;fileDraftOwner=null;if(flush)flush();}
 window.addEventListener('beforeunload',flushFileDraft);
@@ -92,11 +93,11 @@ function openFileEditor(path,content) {
   $('#file-editor').innerHTML=`<div class="card"><div class="row end"><h2>File editor</h2><button id="close-file">Close editor</button></div><form id="save-file">${field('File path','path',path)}<label class="field">File content<textarea name="content" id="file-content" spellcheck="false">${esc(restored?saved:content)}</textarea></label><div class="row"><button type="submit" class="primary">Save file</button><button type="button" id="discard-file-draft" ${restored?'':'hidden'}>Discard draft</button><a id="download-edited" href="/api/file-download?path=${encodeURIComponent(path)}" download>Download to this device ↓</a></div><p id="file-save-status" role="status">${restored?'Unsaved draft restored on this device. Saving replaces the file on your Mac.':'Saving an existing file keeps a timestamped copy of its previous contents.'}</p></form></div>`;
   $('#file-editor').scrollIntoView({behavior:'smooth',block:'start'});
   const area=$('#file-content'),status=$('#file-save-status'),discard=$('#discard-file-draft'),download=$('#download-edited');
-  const saveDraft=()=>{if(area.value===baseline)clearFileDraft(draftPath);else writeFileDraft(draftPath,area.value);};
+  const saveDraft=()=>{if(area.value===baseline)clearFileDraft(draftPath);else writeFileDraft(draftPath,area.value,owner);};
   fileDraftFlush=saveDraft;fileDraftOwner=owner;
   area.oninput=()=>{fileDraftFlush=saveDraft;fileDraftOwner=owner;clearTimeout(fileDraftTimer);fileDraftTimer=setTimeout(saveDraft,250);};
   discard.onclick=()=>{if(fileEditorOwner!==owner)return;if(fileDraftOwner===owner){clearTimeout(fileDraftTimer);fileDraftFlush=null;fileDraftOwner=null;}clearFileDraft(draftPath);area.value=baseline;discard.hidden=true;status.textContent='Draft discarded. The file on your Mac is unchanged.';};
-  $('#close-file').onclick=()=>{if(fileEditorOwner!==owner)return;if(fileDraftOwner===owner)flushFileDraft();else{const value=area.value;if(value!==baseline)writeFileDraft(draftPath,value);else clearFileDraft(draftPath);}if(area.value!==baseline)toast('Draft kept on this device.');fileEditorOwner=null;$('#file-editor').innerHTML='';};
+  $('#close-file').onclick=()=>{if(fileEditorOwner!==owner)return;if(fileDraftOwner===owner)flushFileDraft();else{const value=area.value;if(value!==baseline)writeFileDraft(draftPath,value,owner);else clearFileDraft(draftPath);}if(area.value!==baseline)toast('Draft kept on this device.');fileEditorOwner=null;$('#file-editor').innerHTML='';};
   $('#save-file').onsubmit=safe(async e=>{
     e.preventDefault();clearTimeout(fileDraftTimer);
     const d=Object.fromEntries(new FormData(e.target)),submitted=String(d.content);
@@ -104,7 +105,7 @@ function openFileEditor(path,content) {
     const r=await api('file-save',d);
     const stillActive=fileEditorOwner===owner,originalPath=draftPath;
     const canMutate=path=>filePathGeneration.get(path)===generations.get(path);
-    const replaceDraft=(path,value)=>{const current=readFileDraft(path);if(current===null||current===submitted||current===area.value){if(value===null)clearFileDraft(path);else writeFileDraft(path,value);}};
+    const replaceDraft=(path,value)=>{if(!canMutate(path))return;const writer=fileDraftWriters.get(path);if(writer!==undefined&&writer!==owner)return;if(value===null)clearFileDraft(path);else writeFileDraft(path,value,owner);};
     if(originalPath!==r.written&&canMutate(originalPath))replaceDraft(originalPath,null);
     draftPath=r.written;baseline=submitted;
     if(stillActive)filePath=r.written;

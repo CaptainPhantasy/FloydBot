@@ -138,16 +138,16 @@ class InstallServiceTest(unittest.TestCase):
         self.assertIn('Cannot read the existing FLOYDBOT launch agent', str(caught.exception))
         self.assertEqual(self.target.read_bytes(), truncated)
 
-    def test_legacy_data_warning_never_copies_or_deletes(self):
+    def test_legacy_data_without_target_stops_before_creating_it(self):
         self.legacy_data.mkdir()
         (self.legacy_data / 'chat.json').write_text('{}')
-        stderr = StringIO()
-        with redirect_stderr(stderr):
-            warned = installer.warn_legacy_data(self.legacy_data, self.config['data_dir'])
-        self.assertTrue(warned)
-        self.assertIn(f'cp -R {self.legacy_data} {self.config["data_dir"]}', stderr.getvalue())
-        self.assertIn('will not copy or delete data', stderr.getvalue())
-        self.assertTrue(self.legacy_data.exists())
+        with self.assertRaises(SystemExit) as caught:
+            installer.check_legacy_data(self.legacy_data, self.config['data_dir'])
+        message = str(caught.exception)
+        self.assertIn(f'cp -R {self.legacy_data} {self.config["data_dir"]}', message)
+        self.assertIn('Then re-run this installer', message)
+        self.assertIn('no service was installed', message)
+        self.assertTrue((self.legacy_data / 'chat.json').exists())
         self.assertFalse(self.config['data_dir'].exists())
 
     def test_legacy_data_warning_when_data_dir_exists_names_both_without_touching(self):
@@ -157,7 +157,7 @@ class InstallServiceTest(unittest.TestCase):
         (self.config['data_dir'] / 'keep.txt').write_text('keep')
         stderr = StringIO()
         with redirect_stderr(stderr):
-            warned = installer.warn_legacy_data(self.legacy_data, self.config['data_dir'])
+            warned = installer.check_legacy_data(self.legacy_data, self.config['data_dir'])
         self.assertTrue(warned)
         message = stderr.getvalue()
         self.assertIn(str(self.legacy_data), message)
@@ -166,6 +166,15 @@ class InstallServiceTest(unittest.TestCase):
         self.assertIn('copied, merged or deleted', message)
         self.assertTrue((self.legacy_data / 'chat.json').exists())
         self.assertEqual((self.config['data_dir'] / 'keep.txt').read_text(), 'keep')
+
+    def test_custom_data_directory_continues_without_using_legacy_data(self):
+        self.legacy_data.mkdir()
+        stderr = StringIO()
+        with redirect_stderr(stderr):
+            allowed = installer.check_legacy_data(self.legacy_data, self.config['data_dir'], custom_data=True)
+        self.assertTrue(allowed)
+        self.assertIn('will not be used', stderr.getvalue())
+        self.assertFalse(self.config['data_dir'].exists())
 
 
 if __name__ == '__main__':

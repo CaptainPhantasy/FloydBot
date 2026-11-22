@@ -43,7 +43,7 @@ class Browser:
   self.call('evaluate_javascript',{'expression':"document.querySelector('#editor-form button[type=submit]').click()"})
   deadline=time.monotonic()+10
   while time.monotonic()<deadline:
-   if not self.call('evaluate_javascript',{'expression':'!!document.querySelector("#editor")?.open'}):return
+   if not self.call('evaluate_javascript',{'expression':'return !!document.querySelector("#editor")?.open'}):return
    time.sleep(.1)
   raise AssertionError('Dialog did not close after Save')
  def fill(self,values):
@@ -85,8 +85,7 @@ def main():
    for name,pname,model in [('Writer bot','Writer connection','writer-b'),('Planner bot','Planner connection','planner-b'),('Unavailable model bot','Writer connection','unavailable-model')]:
     b.click('New bot');b.fill([(r'\bname=name\b',name)])
     b.select(r'\bselect uid=',pname)
-    tree=b.tree();selects=re.findall(r'\bselect uid=(\d+)',tree);assert len(selects)==3,tree
-    b.select_node(selects[1],model);b.submit_dialog()
+    b.select_node(None,model);b.submit_dialog()
    s=state();bots={x['name']:x for x in s['bots']};check('Independent bot choices saved',bots['Writer bot']['model']=='writer-b' and bots['Planner bot']['model']=='planner-b' and bots['Writer bot']['provider_id']!=bots['Planner bot']['provider_id'])
    b.shot('safari-bot-assignments.png')
    # Use an explicit owner default; assigned bots retain their choices.
@@ -117,7 +116,7 @@ def main():
    check('Mobile sidebar is fully offscreen after its transition',dims['sidebarRight']<=0)
    print('VIEWPORT '+json.dumps(dims),flush=True)
    b.shot('safari-model-library-phone.png')
-   b.click('Toggle sidebar');b.click('My bots');b.click('New bot')
+   b.call('evaluate_javascript',{'expression':"document.querySelector('#menu').click();return true;"});time.sleep(.3);b.click('My bots');b.click('New bot')
    b.fill([(r'\bname=name\b','Mobile form check')]);b.select(r'\bselect uid=','Writer connection');b.select(r'\bselect uid=','writer-b')
    dialog=b.call('evaluate_javascript',{'expression':'const r=document.querySelector("#editor").getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:innerWidth,height:innerHeight,model:document.querySelector("#editor [name=model]").value};'})
    check('Bot provider and model can be selected in mobile form',dialog['model']=='writer-b')

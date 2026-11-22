@@ -122,8 +122,8 @@ def refuse_changed_or_report_installed(target, desired):
     )
 
 
-def warn_legacy_data(legacy_data, data_dir):
-    """Warn about unmigrated Preview data without copying, merging or deleting anything."""
+def check_legacy_data(legacy_data, data_dir, custom_data=False):
+    """Stop before creating a destination while legacy data remains unmigrated."""
     if not legacy_data.exists():
         return False
     if data_dir.exists():
@@ -136,14 +136,21 @@ def warn_legacy_data(legacy_data, data_dir):
             file=sys.stderr,
         )
         return True
-    print(
-        f'Warning: legacy Preview data exists at {legacy_data}, but {data_dir} does not.\n'
-        'This installer will not copy or delete data. To keep the old data, copy it manually:\n'
+    if custom_data:
+        print(
+            f'Notice: FLOYDBOT_DATA selects {data_dir}; the legacy Preview data at {legacy_data}\n'
+            'will not be used. Nothing was copied, merged or deleted.',
+            file=sys.stderr,
+        )
+        return True
+    raise SystemExit(
+        f'Legacy Preview data exists at {legacy_data}, but {data_dir} does not.\n'
+        'Nothing was changed and no service was installed. Copy the old data first:\n'
         f'  cp -R {legacy_data} {data_dir}\n'
-        'Continuing with a new, empty data directory.',
-        file=sys.stderr,
+        'Then re-run this installer.\n'
+        'To start a new empty data directory deliberately, move the legacy directory aside '
+        'or set FLOYDBOT_DATA to a different path.'
     )
-    return True
 
 
 def build_plist(root, label, port, data_dir, python):
@@ -179,7 +186,8 @@ def main():
     desired = desired_settings(config['label'], config['port'], config['data_dir'], config['root'])
     if refuse_changed_or_report_installed(config['target'], desired):
         return 0
-    warn_legacy_data(config['legacy_data'], config['data_dir'])
+    check_legacy_data(config['legacy_data'], config['data_dir'],
+                      custom_data=bool(os.environ.get('FLOYDBOT_DATA')))
     content = build_plist(config['root'], config['label'], config['port'], config['data_dir'],
                           python_executable(config['root']))
     install(config, content)
