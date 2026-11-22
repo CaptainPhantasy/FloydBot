@@ -131,6 +131,32 @@ try {
   await page.click('#discard-file-draft');
   await page.click('#close-file');
 
+  const fileC = path.join(saveDir, 'file-c.txt');
+  await writeFile(fileC, 'C original', 'utf8');
+  let releaseStale;
+  await page.route('**/api/file-save', async route => {
+    await new Promise(resolve => { releaseStale = resolve; });
+    await route.continue();
+  });
+  await page.evaluate(([p, c]) => openFileEditor(p, c), [fileC, 'C original']);
+  await page.fill('#file-content', 'C saved');
+  await page.click('#save-file button[type=submit]');
+  await page.click('#close-file');
+  await page.evaluate(([p, c]) => openFileEditor(p, c), [fileC, 'C original']);
+  await page.fill('#file-content', 'C newer draft');
+  await page.click('#close-file');
+  await page.evaluate(() => { const t = document.querySelector('#toast'); t.hidden = true; t.textContent = ''; });
+  for (let i = 0; i < 50 && !releaseStale; i++) await sleep(10);
+  assert.ok(releaseStale, 'stale save request should be intercepted');
+  releaseStale();
+  await page.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('File saved on your Mac'), null, {timeout: 5000});
+  assert.equal(await page.evaluate(k => localStorage.getItem(k), 'floydbot-file-draft:' + fileC), 'C newer draft', 'a stale same-file save must not clear a newer draft');
+  await page.evaluate(([p, c]) => openFileEditor(p, c), [fileC, 'C saved']);
+  assert.equal(await page.inputValue('#file-content'), 'C newer draft', 'reopening should restore the newer draft');
+  await page.unroute('**/api/file-save');
+  await page.click('#discard-file-draft');
+  await page.click('#close-file');
+
   assert.deepEqual(errors, [], 'no browser script errors');
   console.log('PASS: file editor drafts survive close, rename and in-flight saves');
 } finally {

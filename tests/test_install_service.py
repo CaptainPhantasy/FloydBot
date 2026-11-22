@@ -61,8 +61,12 @@ class InstallServiceTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as caught:
             installer.refuse_legacy_agent(self.legacy_agent, self.legacy_data, self.config['data_dir'])
         message = str(caught.exception)
-        self.assertIn(f'launchctl bootout gui/$UID {self.legacy_agent}', message)
-        self.assertIn(f'cp -R {self.legacy_data} {self.config["data_dir"]}', message)
+        bootout = f'launchctl bootout gui/$UID {self.legacy_agent}'
+        copy = f'cp -R {self.legacy_data} {self.config["data_dir"]}'
+        self.assertIn(bootout, message)
+        self.assertIn(copy, message)
+        self.assertLess(message.index(bootout), message.index(copy), 'the legacy service must stop before its data is copied')
+        self.assertIn('Confirm its process has exited', message)
         self.assertIn('may fail if it is not loaded', message)
         self.assertIn('port 8815', message)
         self.assertTrue(self.legacy_agent.exists())

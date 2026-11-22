@@ -48,7 +48,7 @@ def main():
    # Do not retain the password in Browser.actions or any saved evidence.
    raw=json.loads(b.client.call('safari_page_interactions',{'interactions':[{'type':'type','node':password_node,'value':secret,'replaceAll':True,'purpose':'Enter disposable test credential','scrollToVisible':True}]}))
    assert not raw.get('isError'),'Native dummy credential entry failed'
-   b.click('Save');records=app.store.all('browser_logins');created.extend(r['id'] for r in records);check('Login created through UI starts disabled',len(records)==1 and not records[0]['enabled'] and records[0]['has_password'])
+   b.submit_dialog();records=app.store.all('browser_logins');created.extend(r['id'] for r in records);check('Login created through UI starts disabled',len(records)==1 and not records[0]['enabled'] and records[0]['has_password'])
    identity=records[0]['id'];check('Disabled login is not offered to bots',json.loads(logins.execute('safari_saved_logins',{},app.store,b.client))==[])
    with patch.object(logins,'get_secret',side_effect=AssertionError('Disabled login attempted credential access')):
     try:logins.execute('safari_use_login',{'login_id':identity},app.store,b.client);raise AssertionError('Disabled login was accepted')

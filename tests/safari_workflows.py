@@ -11,7 +11,7 @@ from floydbot.server import make_server
 from test_model_library import ModelFixture
 from http.server import ThreadingHTTPServer
 ROOT=Path(__file__).resolve().parents[1]
-OUT=ROOT/'evidence'; SHOTS=OUT/'screenshots';SHOTS.mkdir(exist_ok=True)
+OUT=ROOT/'evidence'; SHOTS=OUT/'screenshots';SHOTS.mkdir(parents=True,exist_ok=True)
 DIMENSIONS='return {width:innerWidth,height:innerHeight,scrollWidth:document.documentElement.scrollWidth,layoutWidth:document.documentElement.getBoundingClientRect().width,outerWidth,outerHeight,devicePixelRatio,sidebarRight:document.querySelector("#sidebar").getBoundingClientRect().right};'
 
 class Browser:
@@ -39,6 +39,13 @@ class Browser:
   for line in tree.splitlines():
    if 'button uid=' in line and re.search(r"'[^']*"+re.escape(text)+r"'",line):node=re.search(r'uid=(\d+)',line)[1];break
   return self.act({'type':'click',**({'node':node} if node else {'text':text}),'purpose':'Use '+text,'scrollToVisible':True})
+ def submit_dialog(self):
+  self.call('evaluate_javascript',{'expression':"document.querySelector('#editor-form button[type=submit]').click()"})
+  deadline=time.monotonic()+10
+  while time.monotonic()<deadline:
+   if not self.call('evaluate_javascript',{'expression':'!!document.querySelector("#editor")?.open'}):return
+   time.sleep(.1)
+  raise AssertionError('Dialog did not close after Save')
  def fill(self,values):
   tree=self.tree();actions=[]
   for pattern,value in values:
@@ -64,26 +71,26 @@ def main():
    with urlopen(base+'api/state') as r:return json.load(r)
   def check(name,ok):assert ok,name;checks.append(name);print('PASS '+name,flush=True)
   try:
-   b.open(base);b.call('set_viewport_size',{'width':1440,'height':900});b.click('Models & providers')
+   b.open(base);b.call('set_viewport_size',{'width':1440,'height':900});b.click('Models & costs')
    for kind,label,pname,models in [('openai','OpenAI-compatible (OpenAI, xAI, OpenRouter, custom)','Writer connection',['writer-a','writer-b','unavailable-model']),('anthropic','Anthropic-compatible','Planner connection',['planner-a','manual-plan'])]:
     b.click('Add provider');b.select(r'\bselect uid=',label)
-    b.fill([(r'\bname=name\b',pname),(r'\bname=base_url\b',f'http://127.0.0.1:{fixture.server_port}/{kind}/v1'),(r'\bname=model\b',models[0]),(r'textarea .*Saved models','\n'.join(models)),(r'\bname=key_env\b','FLOYDBOT_FIXTURE_KEY')]);b.click('Save')
+    b.fill([(r'\bname=name\b',pname),(r'\bname=base_url\b',f'http://127.0.0.1:{fixture.server_port}/{kind}/v1'),(r'\bname=model\b',models[0]),(r'textarea .*Saved models','\n'.join(models)),(r'\bname=key_env\b','FLOYDBOT_FIXTURE_KEY')]);b.submit_dialog()
    s=state();check('Two providers with multiple models created through Safari UI',len(s['providers'])==2 and all(len(p['models'])>=2 for p in s['providers']))
    check('Adding providers did not choose a default',not s['settings']['provider_id'])
    b.shot('safari-model-library.png')
    # Discover the first visible provider (latest saved is Planner); all pages must appear.
-   before=state();b.click('Discover models');tree=b.tree();check('Paginated Anthropic model discovery appears in the UI','planner-a' in tree and 'planner-b' in tree and '2 models found' in tree)
+   before=state();b.click('Discover models');tree=b.tree();check('Paginated Anthropic model discovery appears in the UI','planner-a' in tree and 'planner-b' in tree and '2 models imported automatically' in tree)
    b.click('Save all discovered models');check('Discovery saves a newly found model alongside manual entries',any(p['name']=='Planner connection' and set(p['models'])=={'planner-a','manual-plan','planner-b'} for p in state()['providers']));check('Discovery and saving models did not change the default',state()['settings']==before['settings'])
    b.click('My bots')
    for name,pname,model in [('Writer bot','Writer connection','writer-b'),('Planner bot','Planner connection','planner-b'),('Unavailable model bot','Writer connection','unavailable-model')]:
     b.click('New bot');b.fill([(r'\bname=name\b',name)])
     b.select(r'\bselect uid=',pname)
     tree=b.tree();selects=re.findall(r'\bselect uid=(\d+)',tree);assert len(selects)==3,tree
-    b.select_node(selects[1],model);b.click('Save')
+    b.select_node(selects[1],model);b.submit_dialog()
    s=state();bots={x['name']:x for x in s['bots']};check('Independent bot choices saved',bots['Writer bot']['model']=='writer-b' and bots['Planner bot']['model']=='planner-b' and bots['Writer bot']['provider_id']!=bots['Planner bot']['provider_id'])
    b.shot('safari-bot-assignments.png')
    # Use an explicit owner default; assigned bots retain their choices.
-   b.click('Models & providers');b.click('Use as default');default=state()['settings'];check('Default is saved only after its button is clicked',bool(default['provider_id']) and bool(default['model']))
+   b.click('Models & costs');b.click('Use as default');default=state()['settings'];check('Default is saved only after its button is clicked',bool(default['provider_id']) and bool(default['model']))
    b.call('navigate_to_url',{'url':base});b.click('My bots');check('Provider/model choices survive browser reload','writer-b' in b.tree() and 'planner-b' in b.tree())
    after=state();check('Changing owner default preserves assigned bots',after['bots']==s['bots'])
    for name,model in [('Writer bot','writer-b'),('Planner bot','planner-b'),('Unavailable model bot','unavailable-model')]:
@@ -98,7 +105,7 @@ def main():
     else:check('Unavailable model error is visible','503' in b.tree() and run['status']=='error')
    check('Failure caused exactly one request and no fallback',[r['model'] for r in ModelFixture.requests]==['writer-b','planner-b','unavailable-model'])
    check('Failure preserved owner and bot selections',state()['settings']==default and state()['bots']==s['bots'])
-   b.shot('safari-model-error.png');b.click('Models & providers')
+   b.shot('safari-model-error.png');b.click('Models & costs')
    # The native tool sizes Safari's outer window. Calibrate against actual
    # CSS width instead of claiming the requested size is the page viewport.
    b.call('set_viewport_size',{'width':390,'height':1055});time.sleep(.3)

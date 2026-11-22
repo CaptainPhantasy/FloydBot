@@ -78,12 +78,13 @@ const fileDraftKey=path=>'floydbot-file-draft:'+path;
 function readFileDraft(path){try{return localStorage.getItem(fileDraftKey(path));}catch{return null;}}
 function writeFileDraft(path,content){try{localStorage.setItem(fileDraftKey(path),content);}catch{}}
 function clearFileDraft(path){try{localStorage.removeItem(fileDraftKey(path));}catch{}}
-let fileDraftTimer=null,fileDraftFlush=null,fileDraftOwner=null,fileEditorOwner=null;
+let fileDraftTimer=null,fileDraftFlush=null,fileDraftOwner=null,fileEditorOwner=null,filePathGeneration=new Map();
 function flushFileDraft(){clearTimeout(fileDraftTimer);fileDraftTimer=null;const flush=fileDraftFlush;fileDraftFlush=null;fileDraftOwner=null;if(flush)flush();}
 window.addEventListener('beforeunload',flushFileDraft);
 function openFileEditor(path,content) {
   flushFileDraft();
   const owner={};fileEditorOwner=owner;
+  filePathGeneration.set(path,(filePathGeneration.get(path)||0)+1);
   filePath=path;
   let draftPath=path;
   const saved=readFileDraft(draftPath),restored=saved!==null&&saved!==content;
@@ -99,13 +100,20 @@ function openFileEditor(path,content) {
   $('#save-file').onsubmit=safe(async e=>{
     e.preventDefault();clearTimeout(fileDraftTimer);
     const d=Object.fromEntries(new FormData(e.target)),submitted=String(d.content);
+    const generations=new Map(filePathGeneration);
     const r=await api('file-save',d);
-    const stillActive=fileEditorOwner===owner;
-    if(draftPath!==r.written)clearFileDraft(draftPath);
+    const stillActive=fileEditorOwner===owner,originalPath=draftPath;
+    const canMutate=path=>filePathGeneration.get(path)===generations.get(path);
+    const replaceDraft=(path,value)=>{const current=readFileDraft(path);if(current===null||current===submitted||current===area.value){if(value===null)clearFileDraft(path);else writeFileDraft(path,value);}};
+    if(originalPath!==r.written&&canMutate(originalPath))replaceDraft(originalPath,null);
     draftPath=r.written;baseline=submitted;
     if(stillActive)filePath=r.written;
-    if(area.value!==submitted){writeFileDraft(draftPath,area.value);if(stillActive){fileDraftFlush=saveDraft;fileDraftOwner=owner;discard.hidden=false;status.textContent='Saved '+r.bytes+' bytes to '+r.written+'. Newer edits are kept as a draft on this device.';}}
-    else{clearFileDraft(draftPath);if(stillActive){fileDraftFlush=null;fileDraftOwner=null;discard.hidden=true;status.textContent='Saved '+r.bytes+' bytes to '+r.written;}}
+    if(canMutate(r.written)){
+      if(area.value!==submitted)replaceDraft(r.written,area.value);
+      else replaceDraft(r.written,null);
+    }
+    if(stillActive&&area.value!==submitted){fileDraftFlush=saveDraft;fileDraftOwner=owner;discard.hidden=false;status.textContent='Saved '+r.bytes+' bytes to '+r.written+'. Newer edits are kept as a draft on this device.';}
+    else if(stillActive){fileDraftFlush=null;fileDraftOwner=null;discard.hidden=true;status.textContent='Saved '+r.bytes+' bytes to '+r.written;}
     download.href='/api/file-download?path='+encodeURIComponent(r.written);
     toast('File saved on your Mac.');
   });

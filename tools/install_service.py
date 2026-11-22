@@ -53,14 +53,14 @@ def agent_settings(plist):
 def migration_advice(legacy_data, data_dir):
     """Describe a non-destructive way to keep Preview data, tailored to what exists."""
     if not legacy_data.exists():
-        return ['  1. No legacy Preview data directory was found, so nothing needs copying.']
+        return ['     No legacy Preview data directory was found, so nothing needs copying.']
     if not data_dir.exists():
         return [
-            '  1. Copy the old data first if you want to keep it:',
+            '     Copy the old data after the service has stopped:',
             f'       cp -R {legacy_data} {data_dir}',
         ]
     return [
-        f'  1. Both {legacy_data} and {data_dir} already exist; nothing was copied.',
+        f'     Both {legacy_data} and {data_dir} already exist; nothing was copied.',
         '     To keep using the Preview data as-is, install with:',
         f'       FLOYDBOT_DATA={legacy_data} tools/install_service.py',
         f'     Otherwise FLOYDBOT will use {data_dir}; back it up and merge manually if needed.',
@@ -71,9 +71,12 @@ def refuse_legacy_agent(legacy_agent, legacy_data, data_dir):
     """Stop before writing while the old Preview agent still owns the port and data."""
     if not legacy_agent.exists():
         return
-    steps = migration_advice(legacy_data, data_dir) + [
-        '  2. Boot the legacy agent out (this may fail if it is not loaded):',
+    steps = [
+        '  1. Stop the legacy agent (this may fail if it is not loaded):',
         f'       launchctl bootout gui/$UID {legacy_agent}',
+        '     Confirm its process has exited before copying data.',
+        '  2. Migrate the old data:',
+        *migration_advice(legacy_data, data_dir),
         '  3. Inspect and remove its plist only after it is no longer loaded:',
         f'       plutil -p {legacy_agent}',
         f'       rm {legacy_agent}',
