@@ -84,17 +84,28 @@ window.addEventListener('beforeunload',flushFileDraft);
 function openFileEditor(path,content) {
   flushFileDraft();
   filePath=path;
-  const saved=readFileDraft(path),restored=saved!==null&&saved!==content;
+  let draftPath=path;
+  const saved=readFileDraft(draftPath),restored=saved!==null&&saved!==content;
   let baseline=content;
   $('#file-editor').innerHTML=`<div class="card"><div class="row end"><h2>File editor</h2><button id="close-file">Close editor</button></div><form id="save-file">${field('File path','path',path)}<label class="field">File content<textarea name="content" id="file-content" spellcheck="false">${esc(restored?saved:content)}</textarea></label><div class="row"><button type="submit" class="primary">Save file</button><button type="button" id="discard-file-draft" ${restored?'':'hidden'}>Discard draft</button><a id="download-edited" href="/api/file-download?path=${encodeURIComponent(path)}" download>Download to this device ↓</a></div><p id="file-save-status" role="status">${restored?'Unsaved draft restored on this device. Saving replaces the file on your Mac.':'Saving an existing file keeps a timestamped copy of its previous contents.'}</p></form></div>`;
   $('#file-editor').scrollIntoView({behavior:'smooth',block:'start'});
   const area=$('#file-content'),status=$('#file-save-status'),discard=$('#discard-file-draft');
-  const saveDraft=()=>{if(area.value===baseline)clearFileDraft(path);else writeFileDraft(path,area.value);};
+  const saveDraft=()=>{if(area.value===baseline)clearFileDraft(draftPath);else writeFileDraft(draftPath,area.value);};
   fileDraftFlush=saveDraft;
   area.oninput=()=>{fileDraftFlush=saveDraft;clearTimeout(fileDraftTimer);fileDraftTimer=setTimeout(saveDraft,250);};
-  discard.onclick=()=>{clearTimeout(fileDraftTimer);fileDraftFlush=null;clearFileDraft(path);area.value=baseline;discard.hidden=true;status.textContent='Draft discarded. The file on your Mac is unchanged.';};
+  discard.onclick=()=>{clearTimeout(fileDraftTimer);fileDraftFlush=null;clearFileDraft(draftPath);area.value=baseline;discard.hidden=true;status.textContent='Draft discarded. The file on your Mac is unchanged.';};
   $('#close-file').onclick=()=>{flushFileDraft();if(area.value!==baseline)toast('Draft kept on this device.');$('#file-editor').innerHTML='';};
-  $('#save-file').onsubmit=safe(async e=>{e.preventDefault();clearTimeout(fileDraftTimer);const d=Object.fromEntries(new FormData(e.target));const r=await api('file-save',d);fileDraftFlush=null;clearFileDraft(path);baseline=String(d.content);filePath=r.written;discard.hidden=true;status.textContent='Saved '+r.bytes+' bytes to '+r.written;$('#download-edited').href='/api/file-download?path='+encodeURIComponent(r.written);toast('File saved on your Mac.');});
+  $('#save-file').onsubmit=safe(async e=>{
+    e.preventDefault();clearTimeout(fileDraftTimer);
+    const d=Object.fromEntries(new FormData(e.target)),submitted=String(d.content);
+    const r=await api('file-save',d);
+    if(draftPath!==r.written)clearFileDraft(draftPath);
+    draftPath=r.written;baseline=submitted;filePath=r.written;
+    if(area.value!==submitted){writeFileDraft(draftPath,area.value);fileDraftFlush=saveDraft;discard.hidden=false;status.textContent='Saved '+r.bytes+' bytes to '+r.written+'. Newer edits are kept as a draft on this device.';}
+    else{clearFileDraft(draftPath);fileDraftFlush=null;discard.hidden=true;status.textContent='Saved '+r.bytes+' bytes to '+r.written;}
+    $('#download-edited').href='/api/file-download?path='+encodeURIComponent(r.written);
+    toast('File saved on your Mac.');
+  });
 }
 function welcome() {
   currentChat=null; activeRun=null;

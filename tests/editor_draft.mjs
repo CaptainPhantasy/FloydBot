@@ -2,7 +2,7 @@
 import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promises';
 import net from 'node:net';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -11,6 +11,7 @@ import {fileURLToPath} from 'node:url';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const data = await mkdtemp(path.join(tmpdir(), 'floydbot-editor-'));
+const saveDir = await realpath(await mkdtemp(path.join(tmpdir(), 'floydbot-save-')));
 const port = await new Promise(resolve => {
   const probe = net.createServer();
   probe.listen(0, '127.0.0.1', () => { const value = probe.address().port; probe.close(() => resolve(value)); });
@@ -67,10 +68,47 @@ try {
   assert.equal(await page.evaluate(k => localStorage.getItem(k), key), 'second draft', 'closing immediately after typing should keep the draft');
   await page.evaluate(p => openFileEditor(p, 'original text'), file);
   assert.equal(await page.inputValue('#file-content'), 'second draft', 'second reopen should restore the kept draft');
+
+  const original = path.join(saveDir, 'original.txt');
+  const renamed = path.join(saveDir, 'renamed.txt');
+  await writeFile(original, 'original text', 'utf8');
+  await page.evaluate(([p, c]) => openFileEditor(p, c), [original, 'original text']);
+  await page.fill('#save-file [name=path]', renamed);
+  await page.fill('#file-content', 'saved under a new name');
+  await page.click('#save-file button[type=submit]');
+  await page.waitForFunction(() => document.querySelector('#file-save-status')?.textContent.startsWith('Saved'));
+  assert.equal(await readFile(renamed, 'utf8'), 'saved under a new name', 'save should write the renamed file');
+  await page.fill('#file-content', 'draft after rename');
+  await page.click('#close-file');
+  assert.equal(await page.evaluate(k => localStorage.getItem(k), 'floydbot-file-draft:' + renamed), 'draft after rename', 'draft should follow the saved path');
+  assert.equal(await page.evaluate(k => localStorage.getItem(k), 'floydbot-file-draft:' + original), null, 'original path draft should be cleared');
+  await page.evaluate(([p, c]) => openFileEditor(p, c), [renamed, 'saved under a new name']);
+  assert.equal(await page.inputValue('#file-content'), 'draft after rename', 'reopening the saved path should restore its draft');
+  await page.click('#discard-file-draft');
+  await page.click('#close-file');
+
+  const pending = path.join(saveDir, 'pending.txt');
+  await writeFile(pending, 'pending original', 'utf8');
+  await page.route('**/api/file-save', async route => { await sleep(350); await route.continue(); });
+  await page.evaluate(([p, c]) => openFileEditor(p, c), [pending, 'pending original']);
+  await page.fill('#file-content', 'first save');
+  await page.click('#save-file button[type=submit]');
+  await page.fill('#file-content', 'typed during save');
+  await page.waitForFunction(() => document.querySelector('#file-save-status')?.textContent.startsWith('Saved'));
+  assert.equal(await page.evaluate(k => localStorage.getItem(k), 'floydbot-file-draft:' + pending), 'typed during save', 'edits made during a save should be kept');
+  await page.click('#close-file');
+  assert.equal(await page.evaluate(k => localStorage.getItem(k), 'floydbot-file-draft:' + pending), 'typed during save', 'closing after the save should keep the newer edits');
+  await page.evaluate(([p, c]) => openFileEditor(p, c), [pending, 'first save']);
+  assert.equal(await page.inputValue('#file-content'), 'typed during save', 'reopening should restore the edits made during the save');
+  await page.unroute('**/api/file-save');
+  await page.click('#discard-file-draft');
+  await page.click('#close-file');
+
   assert.deepEqual(errors, [], 'no browser script errors');
-  console.log('PASS: file editor draft retained across close and reopen');
+  console.log('PASS: file editor drafts survive close, rename and in-flight saves');
 } finally {
   if (browser) await browser.close();
   server.kill('SIGTERM');
   await rm(data, {recursive: true, force: true});
+  await rm(saveDir, {recursive: true, force: true});
 }
