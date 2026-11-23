@@ -1,10 +1,20 @@
 /* Standard SKILL.md packages, shared library and explicit per-bot assignments. */
 function renderInstalledSkills(){
   const root=$('#apps-view');
-  root.insertAdjacentHTML('beforeend',`<h2>Skills</h2><p>Reusable instructions and supporting files. Choose the skills each bot can use.</p><div class="zapier-connections">${(state.skills||[]).map(s=>`<article class="card"><h3>${esc(s.name)}</h3><p>${esc(s.description)}</p><p>${s.enabled?'Available':'Removed · files kept for recovery'}</p><div class="row"><button data-skill-assign="${s.id}">Choose bots</button><button data-skill-update="${s.id}">Update</button><button data-skill-toggle="${s.id}">${s.enabled?'Remove':'Restore'}</button></div><details><summary>Source & version</summary><p>${esc(s.source.local||s.source.repo+'/'+s.source.path)}</p><p>${esc(s.revision||'Local copy')}</p><p>${esc(s.compatibility||'')}</p></details></article>`).join('')||'<div class="card"><p>No skills installed. Open Skills library to choose one.</p></div>'}</div>`);
+  root.insertAdjacentHTML('beforeend',`<h2>Skills</h2><p>Reusable instructions and supporting files. Choose the skills each bot can use.</p><div class="zapier-connections">${(state.skills||[]).map(s=>`<article class="card"><h3>${esc(s.name)}</h3><p>${esc(s.description)}</p><p>${s.enabled?'Available':'Removed · files kept for recovery'}</p><div class="row"><button data-skill-assign="${s.id}">Choose bots</button><button data-skill-update="${s.id}">Update</button><button data-skill-toggle="${s.id}">${s.enabled?'Remove':'Restore'}</button><button data-skill-delete="${esc(s.id)}">Delete…</button></div><details><summary>Source & version</summary><p>${esc(s.source.local||s.source.repo+'/'+s.source.path)}</p><p>${esc(s.revision||'Local copy')}</p><p>${esc(s.compatibility||'')}</p></details></article>`).join('')||'<div class="card"><p>No skills installed. Open Skills library to choose one.</p></div>'}</div>`);
   root.querySelectorAll('[data-skill-assign]').forEach(b=>b.onclick=()=>assignSkill((state.skills||[]).find(s=>s.id===b.dataset.skillAssign)));
   root.querySelectorAll('[data-skill-update]').forEach(b=>b.onclick=safe(async()=>{b.disabled=true;b.textContent='Updating…';try{await api('skill-install',{id:b.dataset.skillUpdate});await refresh();renderConnectedApps();toast('Skill updated. Bot choices kept.');}finally{b.disabled=false;b.textContent='Update';}}));
   root.querySelectorAll('[data-skill-toggle]').forEach(b=>b.onclick=safe(async()=>{const s=state.skills.find(s=>s.id===b.dataset.skillToggle);await api('skill-toggle',{id:s.id,enabled:!s.enabled});await refresh();renderConnectedApps();}));
+  root.querySelectorAll('[data-skill-delete]').forEach(b=>b.onclick=()=>deleteSkill(state.skills.find(s=>s.id===b.dataset.skillDelete)));
+}
+
+function deleteSkill(skill){
+  dialog(`<h2>Delete ${esc(skill.name)}?</h2><p>This permanently removes the skill, its installed files, and its choices from every bot. To keep the files for recovery, use Remove instead. This cannot be undone.</p>`,async()=>{
+    await api('skill-delete',{id:skill.id,confirm:true});
+    await refresh();renderConnectedApps();toast('Skill deleted.');
+  });
+  $('#editor-form [type=submit]').textContent='Delete skill';
+  $('#editor-form [type=submit]').classList.add('danger-fill');
 }
 
 function assignSkill(skill){

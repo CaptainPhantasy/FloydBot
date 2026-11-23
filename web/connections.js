@@ -8,14 +8,24 @@ function renderConnectedApps() {
   $('#browse-plugins').onclick=()=>browsePlugins();
   $('#import-bundle').onclick=safe(()=>pickMacPath({title:'Choose an MCP plugin bundle (.mcpb)',kind:'file',onChoose:path=>setupPluginPackage({name:'Local bundle',title:'Plugin bundle'},{registryType:'mcpb',identifier:path})}));
   const records=state.mcp_connections||[];
-  $('#apps-view').insertAdjacentHTML('beforeend',`<h2>Other connections</h2><p>Connect a service or a tool on your Mac. Choose which bots use it.</p><div class="zapier-connections">${records.map(c=>`<article class="card"><div class="zapier-card-heading"><h3>${esc(c.name)}</h3><span class="connection-state ${c.enabled&&!c.error?'connected':''}">${c.error?'Needs attention':c.enabled?'Connected':'Paused'}</span></div><p>${esc(c.error||`${c.tool_count} tools · ${c.resource_count} resources · ${c.prompt_count} prompts`)}</p><p class="subtle">${esc(c.host)}</p><div class="row"><button data-mcp-edit="${esc(c.id)}">Settings</button><button data-mcp-check="${esc(c.id)}">Refresh</button><button data-mcp-toggle="${esc(c.id)}">${c.enabled?'Pause':'Resume'}</button><button data-mcp-assign="${esc(c.id)}">Choose bots</button></div><details><summary>Available tools</summary>${c.actions.map(a=>`<p><strong>${esc(a.title)}</strong><br>${esc(a.description)}</p>`).join('')||'<p>This connection provides resources or prompts instead of tools.</p>'}</details><div class="provider-staff"><span>USED BY</span>${state.bots.filter(b=>(b.mcp_connection_ids||[]).includes(c.id)).map(b=>`<button data-mcp-bot="${esc(b.id)}">${botAvatar(b,'avatar-small')}${esc(shortName(b))}</button>`).join('')||'<span>No bots selected. Choose bots to start using this connection.</span>'}</div></article>`).join('')||'<div class="card"><p>Add a connection or browse the public library to get started.</p></div>'}</div>`);
+  $('#apps-view').insertAdjacentHTML('beforeend',`<h2>Other connections</h2><p>Connect a service or a tool on your Mac. Choose which bots use it.</p><div class="zapier-connections">${records.map(c=>`<article class="card"><div class="zapier-card-heading"><h3>${esc(c.name)}</h3><span class="connection-state ${c.enabled&&!c.error?'connected':''}">${c.error?'Needs attention':c.enabled?'Connected':'Paused'}</span></div><p>${esc(c.error||`${c.tool_count} tools · ${c.resource_count} resources · ${c.prompt_count} prompts`)}</p><p class="subtle">${esc(c.host)}</p><div class="row"><button data-mcp-edit="${esc(c.id)}">Settings</button><button data-mcp-check="${esc(c.id)}">Refresh</button><button data-mcp-toggle="${esc(c.id)}">${c.enabled?'Pause':'Resume'}</button><button data-mcp-assign="${esc(c.id)}">Choose bots</button><button data-mcp-delete="${esc(c.id)}">Delete…</button></div><details><summary>Available tools</summary>${c.actions.map(a=>`<p><strong>${esc(a.title)}</strong><br>${esc(a.description)}</p>`).join('')||'<p>This connection provides resources or prompts instead of tools.</p>'}</details><div class="provider-staff"><span>USED BY</span>${state.bots.filter(b=>(b.mcp_connection_ids||[]).includes(c.id)).map(b=>`<button data-mcp-bot="${esc(b.id)}">${botAvatar(b,'avatar-small')}${esc(shortName(b))}</button>`).join('')||'<span>No bots selected. Choose bots to start using this connection.</span>'}</div></article>`).join('')||'<div class="card"><p>Add a connection or browse the public library to get started.</p></div>'}</div>`);
   renderInstalledSkills();
   const record=id=>records.find(c=>c.id===id);
   document.querySelectorAll('[data-mcp-edit]').forEach(b=>b.onclick=()=>editConnection(record(b.dataset.mcpEdit)));
   document.querySelectorAll('[data-mcp-check]').forEach(b=>b.onclick=safe(async()=>{b.disabled=true;b.textContent='Checking…';try{await api('mcp-check',{id:b.dataset.mcpCheck});}finally{await refresh();renderConnectedApps();}}));
   document.querySelectorAll('[data-mcp-toggle]').forEach(b=>b.onclick=safe(async()=>{const c=record(b.dataset.mcpToggle);await api('mcp-toggle',{id:c.id,enabled:!c.enabled});await refresh();renderConnectedApps();}));
   document.querySelectorAll('[data-mcp-assign]').forEach(b=>b.onclick=()=>assignConnection(record(b.dataset.mcpAssign)));
+  document.querySelectorAll('[data-mcp-delete]').forEach(b=>b.onclick=()=>deleteConnection(record(b.dataset.mcpDelete)));
   document.querySelectorAll('[data-mcp-bot]').forEach(b=>b.onclick=()=>{selectedStaff=b.dataset.mcpBot;staffTab='apps';view('bot-detail');});
+}
+
+function deleteConnection(connection) {
+  dialog(`<h2>Delete ${esc(connection.name)}?</h2><p>This removes the connection, its saved sign-in from this Mac’s Keychain, and its choices from every bot. Tools that depend on it will stop working. This cannot be undone.</p>`,async()=>{
+    await api('mcp-connection-delete',{id:connection.id,confirm:true});
+    await refresh();renderConnectedApps();toast('Connection deleted.');
+  });
+  $('#editor-form [type=submit]').textContent='Delete connection';
+  $('#editor-form [type=submit]').classList.add('danger-fill');
 }
 
 function assignConnection(connection) {

@@ -24,6 +24,21 @@ def get_secret(identity):
     redact.register(value)
     return value
 
+def delete_secret(identity):
+    # 44 is the documented "item not found" status.
+    p=subprocess.run(['/usr/bin/security','delete-generic-password','-s',SERVICE,'-a',identity],capture_output=True,text=True)
+    if p.returncode not in (0,44):raise ValueError('The saved login password could not be removed from macOS Keychain.')
+
+def delete(store,identity,confirm=False):
+    record=store.get('browser_logins',identity)
+    if not record:raise ValueError('Login not found.')
+    plan={'confirm':bool(confirm),'login':{'id':identity,'name':record.get('name',''),'origin':record.get('origin',''),'password_stored':bool(record.get('has_password'))}}
+    if not confirm:return plan
+    if record.get('has_password'):delete_secret(identity)
+    store.delete_document('browser_logins',identity)
+    store.audit('browser-login-delete',identity,detail={'origin':record.get('origin','')})
+    return {**plan,'deleted':identity}
+
 def save(store,data):
     identity=data.get('id') or uid();old=store.get('browser_logins',identity) or {}
     record={**old,**{k:data[k] for k in ('name','origin','username','username_selector','password_selector','submit_selector','enabled') if k in data}}

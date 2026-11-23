@@ -588,16 +588,22 @@ def make_server(port, directory):
                 mcp_oauth.cancel(d['id']); return self.send_json({'cancelled': True})
             if path == '/api/skill-install':
                 return self.send_json(skills.install(store, d))
+            if path == '/api/skill-delete':
+                return self.send_json(skills.delete(store, d['id'], bool(d.get('confirm'))))
             if path == '/api/skill-toggle':
                 return self.send_json(skills.toggle(store, d['id'], d.get('enabled')))
             if path == '/api/mcp-connection':
                 return self.send_json(mcp_connections.save(store, d))
+            if path == '/api/mcp-connection-delete':
+                return self.send_json(mcp_connections.delete(store, d['id'], bool(d.get('confirm'))))
             if path == '/api/mcp-check':
                 return self.send_json(mcp_connections.check(store, d['id']))
             if path == '/api/mcp-toggle':
                 return self.send_json(mcp_connections.toggle(store, d['id'], d.get('enabled')))
             if path == '/api/zapier':
                 return self.send_json(zapier.save(store, d))
+            if path == '/api/zapier-delete':
+                return self.send_json(zapier.delete(store, d['id'], bool(d.get('confirm'))))
             if path == '/api/zapier-check':
                 return self.send_json(zapier.check(store, d['id']))
             if path == '/api/zapier-toggle':
@@ -654,6 +660,8 @@ def make_server(port, directory):
                 return self.send_json(store.put('settings', settings))
             if path == '/api/spending-reset':
                 return self.send_json({'reset': spending.reset(store)})
+            if path == '/api/login-delete':
+                return self.send_json(logins.delete(store, d['id'], bool(d.get('confirm'))))
             if path == '/api/browser-logins':
                 return self.send_json(logins.save(store, d))
             if path == '/api/providers':

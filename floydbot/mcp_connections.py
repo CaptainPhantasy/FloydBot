@@ -265,6 +265,23 @@ def disconnect(store, identity):
     if entry: entry['client'].close()
 
 
+def delete(store, identity, confirm=False):
+    """Report, then remove, a connection, its saved credentials and bot assignments."""
+    record = store.get('mcp_connections', identity)
+    if not record: raise ValueError('Connection not found.')
+    bots = [bot for bot in store.all('bots') if identity in (bot.get('mcp_connection_ids') or [])]
+    plan = {'confirm': bool(confirm), 'connection': public(record),
+            'bots': [{'id': bot['id'], 'name': bot.get('name', '')} for bot in bots]}
+    if not confirm: return plan
+    disconnect(store, identity)
+    providers.secret_delete('mcp-' + identity)
+    store.delete_document('mcp_connections', identity)
+    for bot in bots:
+        store.put('bots', {**bot, 'mcp_connection_ids': [x for x in bot['mcp_connection_ids'] if x != identity]})
+    store.audit('mcp-connection-delete', identity, detail={'name': record.get('name', '')})
+    return {**plan, 'deleted': identity}
+
+
 def check(store, identity):
     try: return save(store, {'id': identity})
     except Exception as e:

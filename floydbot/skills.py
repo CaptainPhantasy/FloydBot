@@ -88,6 +88,25 @@ def install(store, data):
     return store.put('skills', record)
 
 
+def delete(store, identity, confirm=False):
+    """Report, then permanently remove, an installed skill and its files."""
+    record = store.get('skills', identity)
+    if not record: raise ValueError('Skill not found.')
+    root = (store.directory / 'skills' / identity).resolve()
+    parent = (store.directory / 'skills').resolve()
+    files = [path for path in root.rglob('*') if path.is_file()] if root.is_dir() and root.parent == parent else []
+    bots = [bot for bot in store.all('bots') if identity in (bot.get('skill_ids') or [])]
+    plan = {'confirm': bool(confirm), 'skill': {'id': identity, 'name': record.get('name', '')},
+            'bots': [{'id': bot['id'], 'name': bot.get('name', '')} for bot in bots], 'files': len(files)}
+    if not confirm: return plan
+    if root.is_dir() and root.parent == parent: shutil.rmtree(root)
+    for bot in bots:
+        store.put('bots', {**bot, 'skill_ids': [x for x in bot['skill_ids'] if x != identity]})
+    store.delete_document('skills', identity)
+    store.audit('skill-delete', identity, detail={'name': record.get('name', ''), 'files': len(files)})
+    return {**plan, 'deleted': identity}
+
+
 def toggle(store, identity, enabled):
     record = store.get('skills', identity)
     if not record: raise ValueError('Skill not found.')

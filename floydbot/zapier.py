@@ -157,6 +157,22 @@ def save(store, data):
     return public(record)
 
 
+def delete(store, identity, confirm=False):
+    """Report, then remove, a Zapier connection, its token and bot assignments."""
+    record = store.get('zapier', identity)
+    if not record: raise ValueError('Zapier connection not found.')
+    bots = [bot for bot in store.all('bots') if identity in (bot.get('zapier_connection_ids') or [])]
+    plan = {'confirm': bool(confirm), 'connection': public(record),
+            'bots': [{'id': bot['id'], 'name': bot.get('name', '')} for bot in bots]}
+    if not confirm: return plan
+    providers.secret_delete(secret_id(identity))
+    store.delete_document('zapier', identity)
+    for bot in bots:
+        store.put('bots', {**bot, 'zapier_connection_ids': [x for x in bot['zapier_connection_ids'] if x != identity]})
+    store.audit('zapier-delete', identity, detail={'name': record.get('name', '')})
+    return {**plan, 'deleted': identity}
+
+
 def check(store, identity):
     record = store.get('zapier', identity)
     if not record: raise ValueError('Zapier connection not found.')
