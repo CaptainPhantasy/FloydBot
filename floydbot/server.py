@@ -712,6 +712,10 @@ def make_server(port, directory):
             if path == '/api/knowledge-delete':
                 store.knowledge_delete(d['id']); return self.send_json({'deleted': d['id']})
             if path == '/api/tasks':
+                if d.get('clear') == 'finished':
+                    return self.send_json({'deleted': store.task_clear_finished()})
+                if d.get('delete'):
+                    return self.send_json({'deleted': store.task_delete(d['id'])})
                 if d.get('id'):
                     return self.send_json(store.task_update(d['id'], **{k: d[k] for k in
                         ('title', 'instructions', 'status', 'priority', 'assignee_id', 'chat_id', 'run_id', 'result', 'dependencies', 'budget', 'due') if k in d}))

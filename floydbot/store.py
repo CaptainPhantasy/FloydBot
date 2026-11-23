@@ -983,6 +983,25 @@ class Store:
             rows = self.db.execute('SELECT * FROM tasks' + where + ' ORDER BY created DESC LIMIT ?', values).fetchall()
         return [self._task_row(r) for r in rows]
 
+    def task_delete(self, identity):
+        with self.lock:
+            row = self.db.execute('SELECT 1 FROM tasks WHERE id=?', (identity,)).fetchone()
+            if not row:
+                raise ValueError('Task not found.')
+            self.db.execute('DELETE FROM tasks WHERE id=?', (identity,))
+            self.db.commit()
+        return identity
+
+    def task_clear_finished(self):
+        statuses = ('complete', 'error', 'cancelled')
+        marks = ','.join('?' for _ in statuses)
+        with self.lock:
+            count = self.db.execute(f'SELECT COUNT(*) FROM tasks WHERE status IN ({marks})',
+                                    statuses).fetchone()[0]
+            self.db.execute(f'DELETE FROM tasks WHERE status IN ({marks})', statuses)
+            self.db.commit()
+        return count
+
     def task(self, identity):
         with self.lock:
             row = self.db.execute('SELECT * FROM tasks WHERE id=?', (identity,)).fetchone()
