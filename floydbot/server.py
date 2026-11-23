@@ -382,6 +382,8 @@ def make_server(port, directory):
                 return self.send_json(skills.catalog(query.get('repo', ['anthropics/skills'])[0], query.get('folder', ['skills'])[0]))
             if path == '/api/plugin-catalog':
                 return self.send_json(mcp_connections.catalog(query.get('search', [''])[0], query.get('cursor', [''])[0]))
+            if path == '/api/worktrees':
+                return self.send_json({'worktrees': coding.worktrees(store)})
             if path == '/api/model-import':
                 return self.send_json(store.get('model_imports', query.get('id', [''])[0]))
             if path == '/api/model-capabilities':
@@ -738,10 +740,14 @@ def make_server(port, directory):
             if path == '/api/provider-sync':
                 ids = [d['id']] if d.get('id') else [p['id'] for p in store.all('providers')]
                 return self.send_json({'providers': [providers.sync(store, i, d.get('force', False)) for i in ids]})
+            if path == '/api/worktrees':
+                return self.send_json({'worktrees': coding.worktrees(store)})
             if path == '/api/model-import':
                 return self.send_json(local_models.start(store, d))
             if path == '/api/model-import-delete':
                 return self.send_json(local_models.delete(store, d['id']))
+            if path == '/api/worktree-cleanup':
+                return self.send_json(coding.cleanup_worktrees(store, confirm=d.get('confirm') is True))
             if path == '/api/model-import-stop':
                 return self.send_json(local_models.stop(d['id']))
             if path == '/api/default-model':

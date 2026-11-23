@@ -238,6 +238,7 @@ function renderSettings() {
   <div class="card"><h2>Model library</h2><p>Save providers and models, then assign each bot the connection you choose.</p><button id="open-model-library">Open Models & providers ↗</button></div>
   <div class="card"><h2>Agent browser · Safari</h2><p>Bots use Apple’s separate Safari automation session. It does not use your ordinary profiles or personal AutoFill passwords. Your Chrome browser stays yours.</p><button id="check-browser">Check Safari connection</button><p id="browser-status" role="status"></p><button id="open-browser-logins">Choose browser logins ↗</button></div>
   <form id="preferences"><div class="card"><h2>Your coding platform</h2><p>Coding mode runs the program you choose. Each program keeps its own account and settings. The built-in agent uses the provider and model you assigned to the bot.</p><label class="field">Default coding platform<select id="coding-select" name="coding_id"><option value="">Choose during setup…</option>${state.coding_platforms.map(p=>`<option value="${p.id}">${esc(p.label)}${p.available||p.id==='custom'?'':' · not installed'}</option>`).join('')}</select></label><button type="button" id="browse-coding-command">Browse programs…</button><div id="coding-fields">${field('Command or full executable path','command',c.command||'')}${textarea('Arguments (JSON array)','args',JSON.stringify(c.args||['{prompt}']),'The {prompt} placeholder is replaced with your request. Arguments are passed directly to the program, without a shell.')}</div></div>
+  <div class="card"><h2>Coding worktrees</h2><p>Isolated copies made for coding runs. Cleanup removes copies whose runs have finished; uncommitted changes inside them are discarded.</p><div class="row"><button id="refresh-worktrees">Refresh</button><button id="cleanup-worktrees" class="danger">Clean up finished…</button></div><div id="worktree-list" class="backup-list"></div></div>
   <div class="card"><h2>Backups</h2><p>Snapshots of your conversations, bots, knowledge, settings and managed files. Restoring replaces this instance; a safety copy is made first.</p><div class="row"><button id="create-backup" class="primary">Create backup now</button><button id="refresh-backups">Refresh</button></div><div id="backup-list" class="backup-list"></div></div>
   <div class="card"><h2>Workspace & appearance</h2>${field('Default working directory','workspace',state.settings.workspace)}<button type="button" id="browse-workspace">Browse folders…</button><label class="field">Appearance<select name="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label><p>Local tools execute your requests directly. Your operating system and selected coding program retain their own permissions.</p><button class="primary" type="submit">Save preferences</button></div></form>`;
   $('#open-model-library').onclick=()=>view('models');
@@ -247,6 +248,9 @@ function renderSettings() {
   $('#create-backup').onclick=safe(async()=>{const made=await api('backup',{});toast('Backup created · '+Math.round(made.bytes/1024)+' KB.');await renderBackups();});
   $('#refresh-backups').onclick=safe(renderBackups);
   renderBackups();
+  $('#refresh-worktrees').onclick=safe(renderWorktrees);
+  $('#cleanup-worktrees').onclick=()=>cleanupWorktrees();
+  renderWorktrees();
   $('#check-browser').onclick=safe(async()=>{const target=$('#browser-status');target.textContent='Connecting to Safari…';try{const r=await api('browser-status');target.textContent=r.version+' · '+r.tool_count+' native tools connected.';}catch(e){target.textContent=e.message;}});
   $('#coding-select').value=c.id||'';$('#preferences [name=theme]').value=state.settings.theme;
   $('#coding-fields').hidden=c.id==='builtin';
@@ -415,6 +419,21 @@ function deleteLogin(login) {
     await refresh();renderLogins();toast('Login deleted.');
   });
   $('#editor-form [type=submit]').textContent='Delete login';
+  $('#editor-form [type=submit]').classList.add('danger-fill');
+}
+async function renderWorktrees(){
+  const root=$('#worktree-list');if(!root)return;
+  const data=await api('worktrees'),items=data.worktrees||[];
+  root.innerHTML=items.map(w=>`<div class="version-row"><span>${esc(w.run_id)}</span><small>${esc(w.status)} · ${(w.bytes/1048576).toFixed(1)} MB</small><small>${esc(w.repo||'No source repository recorded')}</small></div>`).join('')||'<p class="subtle">No coding worktrees.</p>';
+  $('#cleanup-worktrees').hidden=!items.some(w=>!w.active);
+}
+function cleanupWorktrees(){
+  dialog(`<h2>Clean up finished worktrees?</h2><p>Copies whose runs have finished are removed. Any uncommitted changes inside them are discarded; the source repository is unchanged. Worktrees for active runs are kept.</p>`,async()=>{
+    const result=await api('worktree-cleanup',{confirm:true});
+    toast((result.removed||[]).length+' worktree(s) removed.');
+    await renderWorktrees();
+  });
+  $('#editor-form [type=submit]').textContent='Clean up';
   $('#editor-form [type=submit]').classList.add('danger-fill');
 }
 async function renderBackups(){
