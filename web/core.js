@@ -517,9 +517,9 @@ async function renderLibrary() {
 }
 
 function deleteArtifact(item){
-  dialog(`<h2>Delete ${esc(item.title||'this artifact')}?</h2><p>This removes the library entry and its thumbnail.${item.path?` Optionally, the original file can move to your Mac’s Trash as well.`:' The artifact has no file on disk.'}</p>${item.path?`<label class="login-choice"><input type="checkbox" name="delete_file"> Also move <code>${esc(item.path)}</code> to the Trash</label>`:''}`,async d=>{
-    await api('artifact-delete',{id:item.id,confirm:true,delete_file:d.delete_file==='on'});
-    toast(d.delete_file==='on'?'Artifact deleted and file moved to Trash.':'Artifact removed from the library.');
+  dialog(`<h2>Delete ${esc(item.title||'this artifact')}?</h2><p>This removes the library entry and its thumbnail.${item.path?` Optionally, the original file can move to your Mac’s Trash as well.`:' The artifact has no file on disk.'}</p>${item.path?`<label class="login-choice"><input type="checkbox" name="delete_file"> Also delete <code>${esc(item.path)}</code> (files outside FloydBot’s data folder move to the Trash)</label>`:''}`,async d=>{
+    const result=await api('artifact-delete',{id:item.id,confirm:true,delete_file:d.delete_file==='on'});
+    toast(result.trashed_to?'Artifact deleted and file moved to Trash.':result.file_deleted?'Artifact and its managed file deleted.':d.delete_file==='on'?'Artifact removed; the file was not found.':'Artifact removed from the library.');
   });
   $('#editor-form [type=submit]').textContent='Delete artifact';
   $('#editor-form [type=submit]').classList.add('danger-fill');

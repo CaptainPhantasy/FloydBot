@@ -60,6 +60,7 @@ class Store:
         # state to offer an honest resume without replaying uncertain effects.
         self.interrupted_at_startup = self.recover_runs()
         self.retention()
+        self.sweep_artifacts()
 
     def recover_runs(self):
         """Convert process-owned running runs into resumable interrupted work."""
@@ -506,9 +507,11 @@ class Store:
             run_ids = select('SELECT id FROM runs WHERE chat_id=?', (chat_id,))
             run_marks = ','.join('?' for _ in run_ids)
             message_ids = select('SELECT id FROM messages WHERE chat_id=?', (chat_id,))
-            artifact_ids = select('SELECT id FROM artifacts WHERE chat_id=?' +
-                                  (f' OR run_id IN ({run_marks})' if run_ids else ''),
-                                  [chat_id, *run_ids])
+            artifact_rows = self.db.execute('SELECT id,path FROM artifacts WHERE chat_id=?' +
+                                            (f' OR run_id IN ({run_marks})' if run_ids else ''),
+                                            [chat_id, *run_ids]).fetchall()
+            artifact_ids = [row['id'] for row in artifact_rows]
+            artifact_paths = [row['path'] for row in artifact_rows if row['path']]
             task_ids = select('SELECT id FROM tasks WHERE chat_id=?' +
                               (f' OR run_id IN ({run_marks})' if run_ids else ''),
                               [chat_id, *run_ids])
@@ -550,7 +553,7 @@ class Store:
             self.db.execute('INSERT INTO audit VALUES(?,?,?,?,?,?)',
                             (uid(), 'action', 'chat-delete', chat_id, json.dumps(counts), time.time()))
             self.db.commit()
-        return {'counts': counts, 'artifact_ids': artifact_ids,
+        return {'counts': counts, 'artifact_ids': artifact_ids, 'artifact_paths': artifact_paths,
                 'bot_id': chat.get('bot_id') or 'floyd', 'chat': chat}
 
     def purge_bot(self, bot_id):
@@ -600,8 +603,10 @@ class Store:
             if run_ids:
                 artifact_clauses.append(f'run_id IN ({run_marks})')
                 artifact_values.extend(run_ids)
-            artifact_ids = select('SELECT id FROM artifacts WHERE ' + ' OR '.join(artifact_clauses),
-                                  artifact_values)
+            artifact_rows = self.db.execute('SELECT id,path FROM artifacts WHERE ' + ' OR '.join(artifact_clauses),
+                                            artifact_values).fetchall()
+            artifact_ids = [row['id'] for row in artifact_rows]
+            artifact_paths = [row['path'] for row in artifact_rows if row['path']]
             knowledge_ids = select('SELECT id FROM knowledge_docs WHERE bot_id=?', (bot_id,))
             knowledge_marks = ','.join('?' for _ in knowledge_ids)
             chunk_ids = select(f'SELECT id FROM knowledge_chunks WHERE doc_id IN ({knowledge_marks})',
@@ -676,7 +681,8 @@ class Store:
                              time.time()))
             self.db.commit()
         return {'counts': counts, 'media_files': [row['filename'] for row in media_rows],
-                'children': children, 'chat_ids': chat_ids}
+                'children': children, 'chat_ids': chat_ids,
+                'artifact_ids': artifact_ids, 'artifact_paths': artifact_paths}
 
     def delete_message(self, identity):
         with self.lock:
@@ -819,14 +825,72 @@ class Store:
                 return []
         return [{**dict(r), 'data': _json(r['data'], {})} for r in rows]
 
-    def artifact_delete(self, identity):
+    def artifact_rehome(self, identity, path, chat_id, bot_id):
         with self.lock, self.db:
-            row = self.db.execute('SELECT 1 FROM artifacts WHERE id=?', (identity,)).fetchone()
+            row = self.db.execute('SELECT title FROM artifacts WHERE id=?', (identity,)).fetchone()
             if not row:
-                raise ValueError('Artifact not found.')
+                return
+            self.db.execute('UPDATE artifacts SET path=?,chat_id=?,bot_id=? WHERE id=?',
+                            (str(path), chat_id, bot_id, identity))
+            self.db.execute('DELETE FROM artifacts_fts WHERE key=?', (identity,))
+            self.db.execute('INSERT INTO artifacts_fts(key,owner,text) VALUES(?,?,?)',
+                            (identity, chat_id, (row['title'] or '') + ' ' + str(path)))
+
+    def discard_artifact_file(self, path):
+        """Remove a file only when it lives in FloydBot's own artifacts folder."""
+        root = (self.directory / 'artifacts').resolve()
+        try: target = Path(str(path or '')).resolve()
+        except OSError: return False
+        if not target.is_relative_to(root) or not target.is_file():
+            return False
+        try: target.unlink()
+        except OSError:
+            return False
+        try: target.parent.rmdir()
+        except OSError: pass
+        return True
+
+    def sweep_artifacts(self):
+        """Remove files and thumbnails in managed folders that no artifact record references."""
+        root = (self.directory / 'artifacts').resolve()
+        thumbs = self.directory / 'thumbs'
+        with self.lock:
+            rows = self.db.execute('SELECT id,path FROM artifacts').fetchall()
+        ids = {row['id'] for row in rows}
+        known = set()
+        for row in rows:
+            if row['path']:
+                try: known.add(str(Path(row['path']).resolve()))
+                except OSError: pass
+        removed = 0
+        if root.is_dir():
+            for path in sorted(root.rglob('*'), key=lambda item: len(item.parts), reverse=True):
+                if path.is_file():
+                    try: resolved = str(path.resolve())
+                    except OSError: continue
+                    if resolved not in known:
+                        try: path.unlink(); removed += 1
+                        except OSError: pass
+                elif path.is_dir():
+                    try: path.rmdir()
+                    except OSError: pass
+        if thumbs.is_dir():
+            for path in thumbs.iterdir():
+                if path.suffix == '.png' and path.stem not in ids:
+                    try: path.unlink(); removed += 1
+                    except OSError: pass
+        return removed
+
+    def artifact_delete(self, identity, delete_file=False):
+        record = self.artifact_get(identity)
+        if not record:
+            raise ValueError('Artifact not found.')
+        with self.lock, self.db:
             self.db.execute('DELETE FROM artifacts WHERE id=?', (identity,))
             self.db.execute('DELETE FROM artifacts_fts WHERE key=?', (identity,))
         (self.directory / 'thumbs' / (identity + '.png')).unlink(missing_ok=True)
+        if delete_file:
+            self.discard_artifact_file(record.get('path'))
         return identity
 
     def artifact_for_path(self, path):

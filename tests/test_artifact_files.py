@@ -1,0 +1,46 @@
+"""Direct tests for managed artifact files and orphan sweeping."""
+import tempfile
+import unittest
+from pathlib import Path
+
+from floydbot.store import Store
+
+
+class ArtifactFilesTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = Store(Path(self.tmp.name) / 'data')
+
+    def tearDown(self):
+        self.store.db.close()
+        self.tmp.cleanup()
+
+    def test_delete_removes_a_managed_file_but_never_an_outside_file(self):
+        managed = self.store.directory / 'artifacts' / 'run1' / 'screen.png'
+        managed.parent.mkdir(parents=True); managed.write_bytes(b'png')
+        record = self.store.artifact(path=str(managed), kind='image', title='screen')
+        self.store.artifact_delete(record['id'], delete_file=True)
+        self.assertFalse(managed.exists())
+        outside = Path(self.tmp.name) / 'deliverable.txt'; outside.write_text('keep')
+        record = self.store.artifact(path=str(outside), kind='text', title='deliverable')
+        self.store.artifact_delete(record['id'], delete_file=True)
+        self.assertTrue(outside.is_file())
+
+    def test_sweep_removes_only_unreferenced_files_and_thumbnails(self):
+        kept = self.store.directory / 'artifacts' / 'run1' / 'kept.png'
+        kept.parent.mkdir(parents=True); kept.write_bytes(b'png')
+        record = self.store.artifact(path=str(kept), kind='image', title='kept')
+        orphan = self.store.directory / 'artifacts' / 'run2' / 'orphan.txt'
+        orphan.parent.mkdir(parents=True); orphan.write_text('orphan')
+        thumbs = self.store.directory / 'thumbs'; thumbs.mkdir()
+        (thumbs / (record['id'] + '.png')).write_bytes(b'png')
+        (thumbs / 'missing.png').write_bytes(b'png')
+        self.assertEqual(self.store.sweep_artifacts(), 2)
+        self.assertTrue(kept.is_file())
+        self.assertTrue((thumbs / (record['id'] + '.png')).is_file())
+        self.assertFalse(orphan.exists())
+        self.assertFalse((thumbs / 'missing.png').exists())
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -185,6 +185,39 @@ def _chat_attachments(store, chat_id):
     return folder
 
 
+def adopt_attachments(store, chat, attachments):
+    """Move uploads made before the conversation existed into its own folder."""
+    if not attachments:
+        return attachments
+    source_root = (store.directory / 'attachments' / 'unfiled').resolve()
+    target_root = _chat_attachment_path(store, chat['id']).resolve()
+    adopted = []
+    for item in attachments:
+        if not isinstance(item, dict) or not item.get('path'):
+            adopted.append(item)
+            continue
+        try: source = Path(str(item['path'])).resolve()
+        except OSError:
+            adopted.append(item); continue
+        if not source.is_relative_to(source_root) or not source.is_file():
+            adopted.append(item)
+            continue
+        target_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        destination = target_root / (uid() + '-' + _safe_name(source.name))
+        try:
+            shutil.move(str(source), str(destination))
+            os.chmod(destination, 0o600)
+        except OSError:
+            adopted.append(item); continue
+        artifact = store.artifact_for_path(str(item['path']))
+        if artifact:
+            store.artifact_rehome(artifact['id'], str(destination), chat['id'], chat.get('bot_id', ''))
+        adopted.append({**item, 'path': str(destination)})
+    try: source_root.rmdir()
+    except OSError: pass
+    return adopted
+
+
 def fork_chat(store, chat_id, message_id):
     """Fork a conversation and carry its uploaded files into the new chat."""
     chat = store.get('chats', chat_id)
@@ -704,10 +737,14 @@ def make_server(port, directory):
                     return self.send_json({'artifact': _artifact_dict(store, record)})
                 trashed = None
                 source = Path(record.get('path') or '').expanduser()
-                if d.get('delete_file') and record.get('path') and (source.exists() or source.is_symlink()):
+                managed = False
+                try: managed = source.resolve().is_relative_to((store.directory / 'artifacts').resolve())
+                except OSError: managed = False
+                if d.get('delete_file') and record.get('path') and not managed and (source.exists() or source.is_symlink()):
                     trashed = trash_path(store, str(source), confirm=True)
-                store.artifact_delete(d['id'])
-                return self.send_json({'deleted': d['id'], 'trashed_to': trashed.get('trashed_to') if trashed else None})
+                store.artifact_delete(d['id'], delete_file=bool(d.get('delete_file')))
+                return self.send_json({'deleted': d['id'], 'file_deleted': bool(d.get('delete_file') and managed),
+                                       'trashed_to': trashed.get('trashed_to') if trashed else None})
             if path == '/api/background-delete':
                 return self.send_json(delete_background(store, d['id'], bool(d.get('confirm'))))
             if path == '/api/file-delete':
@@ -828,7 +865,10 @@ def make_server(port, directory):
                 chat['updated'] = time.time()
                 return self.send_json(store.put('chats', chat))
             if path == '/api/run':
-                return self.send_json(engine.start(d['chat_id'], d['prompt'], d.get('mode', 'chat'), d.get('attachments')))
+                chat = store.get('chats', d['chat_id'])
+                if not chat: raise ValueError('Chat not found.')
+                attachments = adopt_attachments(store, chat, d.get('attachments') or [])
+                return self.send_json(engine.start(d['chat_id'], d['prompt'], d.get('mode', 'chat'), attachments))
             if path == '/api/stop':
                 if not engine.stop(d['id']):
                     raise ValueError('This run is not active. If it was interrupted, open its conversation to resume it.')
@@ -863,6 +903,8 @@ def make_server(port, directory):
                 folder = _chat_attachment_path(store, chat_id)
                 if folder.exists():
                     shutil.rmtree(folder, ignore_errors=True)
+                for path in result.get('artifact_paths', []):
+                    store.discard_artifact_file(path)
                 for artifact_id in result.get('artifact_ids', []):
                     (store.directory / 'thumbs' / (artifact_id + '.png')).unlink(missing_ok=True)
                 transcript = (context.directory(store, result.get('bot_id') or 'floyd') /
