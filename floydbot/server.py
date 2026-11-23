@@ -81,9 +81,13 @@ def _clean_run(run):
     return {k: v for k, v in run.items() if k not in INTERNAL_RUN_FIELDS}
 
 
-def _chat_attachments(store, chat_id):
+def _chat_attachment_path(store, chat_id):
     safe = re.sub(r'[^\w-]', '_', str(chat_id or ''))[:64] or 'unfiled'
-    folder = store.directory / 'attachments' / safe
+    return store.directory / 'attachments' / safe
+
+
+def _chat_attachments(store, chat_id):
+    folder = _chat_attachment_path(store, chat_id)
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     return folder
 
@@ -658,9 +662,17 @@ def make_server(port, directory):
                     store.message(fork['id'], body)
                 return self.send_json(fork)
             if path == '/api/chat-delete':
-                for run in store.all('runs'):
-                    if run['chat_id'] == d['id'] and run['status'] in ('running', 'queued', 'waiting'): engine.stop(run['id'])
-                store.delete_chat(d['id']); return self.send_json({'deleted': d['id']})
+                chat_id = d['id']
+                result = engine.delete_chat(chat_id)
+                folder = _chat_attachment_path(store, chat_id)
+                if folder.exists():
+                    shutil.rmtree(folder, ignore_errors=True)
+                for artifact_id in result.get('artifact_ids', []):
+                    (store.directory / 'thumbs' / (artifact_id + '.png')).unlink(missing_ok=True)
+                transcript = (context.directory(store, result.get('bot_id') or 'floyd') /
+                              'conversations' / (chat_id + '.json'))
+                transcript.unlink(missing_ok=True)
+                return self.send_json({'deleted': chat_id, 'counts': result['counts']})
             if path == '/api/message-delete':
                 store.delete_message(d['id']); return self.send_json({'deleted': d['id']})
             if path == '/api/drafts':

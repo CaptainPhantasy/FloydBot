@@ -435,6 +435,84 @@ class Store:
             result.append(item)
         return result
 
+    def purge_chat(self, chat_id):
+        """Delete a conversation and every record that belongs to it in one transaction."""
+        with self.lock:
+            def select(sql, values=()):
+                return [row[0] for row in self.db.execute(sql, values)]
+
+            def delete_in(table, column, identities):
+                if not identities:
+                    return
+                marks = ','.join('?' for _ in identities)
+                self.db.execute(f'DELETE FROM {table} WHERE {column} IN ({marks})', identities)
+
+            def delete_fts(table, identities):
+                if not identities:
+                    return
+                marks = ','.join('?' for _ in identities)
+                self.db.execute(f'DELETE FROM {table} WHERE key IN ({marks})', identities)
+
+            def delete_docs(kind, identities):
+                if not identities:
+                    return
+                marks = ','.join('?' for _ in identities)
+                self.db.execute(f'DELETE FROM documents WHERE kind=? AND id IN ({marks})',
+                                [kind, *identities])
+
+            chat = self.get('chats', chat_id)
+            if not chat:
+                raise ValueError('Chat not found.')
+            run_ids = select('SELECT id FROM runs WHERE chat_id=?', (chat_id,))
+            run_marks = ','.join('?' for _ in run_ids)
+            message_ids = select('SELECT id FROM messages WHERE chat_id=?', (chat_id,))
+            artifact_ids = select('SELECT id FROM artifacts WHERE chat_id=?' +
+                                  (f' OR run_id IN ({run_marks})' if run_ids else ''),
+                                  [chat_id, *run_ids])
+            task_ids = select('SELECT id FROM tasks WHERE chat_id=?' +
+                              (f' OR run_id IN ({run_marks})' if run_ids else ''),
+                              [chat_id, *run_ids])
+            notification_clauses, notification_values = ['chat_id=?'], [chat_id]
+            if run_ids:
+                notification_clauses.append(f'run_id IN ({run_marks})')
+                notification_values.extend(run_ids)
+            notification_ids = select('SELECT id FROM notifications WHERE ' +
+                                      ' OR '.join(notification_clauses), notification_values)
+            report_clauses, report_values = ["json_extract(body,'$.chat_id')=?"], [chat_id]
+            question_clauses, question_values = ["json_extract(body,'$.chat_id')=?"], [chat_id]
+            if run_ids:
+                report_clauses.append(f"json_extract(body,'$.run_id') IN ({run_marks})")
+                report_values.extend(run_ids)
+                question_clauses.append(f"json_extract(body,'$.run_id') IN ({run_marks})")
+                question_values.extend(run_ids)
+            report_ids = select("SELECT id FROM documents WHERE kind='reports' AND (" +
+                                ' OR '.join(report_clauses) + ')', report_values)
+            question_ids = select("SELECT id FROM documents WHERE kind='questions' AND (" +
+                                  ' OR '.join(question_clauses) + ')', question_values)
+            delete_fts('messages_fts', message_ids)
+            delete_fts('artifacts_fts', artifact_ids)
+            delete_in('message_parts', 'message_id', message_ids)
+            self.db.execute('DELETE FROM messages WHERE chat_id=?', (chat_id,))
+            self.db.execute('DELETE FROM drafts WHERE chat_id=?', (chat_id,))
+            self.db.execute('DELETE FROM chat_summaries WHERE chat_id=?', (chat_id,))
+            delete_in('notifications', 'id', notification_ids)
+            delete_in('run_steps', 'run_id', run_ids)
+            delete_in('events', 'run_id', run_ids)
+            delete_in('runs', 'id', run_ids)
+            delete_in('artifacts', 'id', artifact_ids)
+            delete_in('tasks', 'id', task_ids)
+            delete_docs('reports', report_ids)
+            delete_docs('questions', question_ids)
+            delete_docs('chats', [chat_id])
+            counts = {'messages': len(message_ids), 'runs': len(run_ids), 'artifacts': len(artifact_ids),
+                      'tasks': len(task_ids), 'notifications': len(notification_ids),
+                      'reports': len(report_ids), 'questions': len(question_ids)}
+            self.db.execute('INSERT INTO audit VALUES(?,?,?,?,?,?)',
+                            (uid(), 'action', 'chat-delete', chat_id, json.dumps(counts), time.time()))
+            self.db.commit()
+        return {'counts': counts, 'artifact_ids': artifact_ids,
+                'bot_id': chat.get('bot_id') or 'floyd', 'chat': chat}
+
     def purge_bot(self, bot_id):
         """Delete a bot and every record that belongs to it in one transaction.
 
@@ -558,7 +636,7 @@ class Store:
                              time.time()))
             self.db.commit()
         return {'counts': counts, 'media_files': [row['filename'] for row in media_rows],
-                'children': children}
+                'children': children, 'chat_ids': chat_ids}
 
     def delete_message(self, identity):
         with self.lock:

@@ -1,5 +1,6 @@
 """Owner-defined bot identities and reporting relationships."""
 import base64
+import re
 import shutil
 from . import context
 from .store import uid
@@ -148,6 +149,11 @@ def delete(store, bot_id, confirm=False):
     if not confirm:
         return plan
     result = store.purge_bot(bot_id)
+    for chat_id in result.get('chat_ids', []):
+        safe = re.sub(r'[^\w-]', '_', str(chat_id))[:64] or 'unfiled'
+        folder = store.directory / 'attachments' / safe
+        if folder.exists():
+            shutil.rmtree(folder, ignore_errors=True)
     media_root = (store.directory / 'media').resolve()
     for name in result['media_files']:
         path = (media_root / name).resolve()

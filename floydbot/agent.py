@@ -246,6 +246,22 @@ class Engine:
                 self.store.restore_messages(snapshot)
                 raise
 
+    def delete_chat(self, chat_id, timeout=30):
+        """Stop active work, then delete a conversation and its owned records."""
+        with self.lock:
+            chat = self.store.get('chats', chat_id)
+            if not chat:
+                raise ValueError('Chat not found.')
+            active = self.store.active_for_chat(chat_id)
+            for run in active:
+                self.stop(run['id'])
+        if active and not self.wait_for_runs([run['id'] for run in active], timeout=timeout):
+            raise ValueError('This conversation is still running. Stop it and try again.')
+        with self.lock:
+            if self.store.active_for_chat(chat_id):
+                raise ValueError('This conversation is already running. Stop it and try again.')
+            return self.store.purge_chat(chat_id)
+
     # -------------------------------------------------------------- checkpoint
     def _checkpoint(self, run, kind, data):
         seq = self.store.step(run['id'], kind, data)

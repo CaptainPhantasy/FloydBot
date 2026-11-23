@@ -125,7 +125,7 @@ function welcome() {
   currentChat=null; activeRun=null;
   $('#send').disabled=false; $('#stop').hidden=true;
   $('#chat-workspace').textContent=state.settings.workspace;
-  $('#export-chat').hidden=true;$('#archive-chat').hidden=true;
+  $('#export-chat').hidden=true;$('#archive-chat').hidden=true;$('#rename-chat').hidden=true;$('#delete-chat').hidden=true;
   $('#conversation').innerHTML=`<div class="welcome"><div class="eyebrow">A LITTLE LESS FRICTION. A LOT MORE FLOYD.</div><h1>Your next idea.<br><em>Already in motion.</em></h1><p>A personal assistant that works where you do. Connect your models, bring your tools, and make something happen.</p><div class="suggestions"><button class="suggestion" data-prompt="Explore my workspace and tell me what projects are here."><span>⌘</span><strong>Build something</strong><small>Explore a project or work on code</small></button><button class="suggestion" data-prompt="Help me turn an idea into a concrete plan."><span>↗</span><strong>Think it through</strong><small>Make a plan and find your next step</small></button><button class="suggestion" data-prompt="List the files in my workspace and help me find what I need."><span>▤</span><strong>Work with my files</strong><small>Read, organize, and create locally</small></button></div><div class="workspace-strip"><span>LOCAL WORKSPACE</span> Connected to your computer</div></div>`;
   $('#conversation').querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>{$('#prompt').value=b.dataset.prompt;$('#prompt').focus();});
   renderChatList();updateConnectionLabel();
@@ -152,7 +152,7 @@ async function openChat(id, follow=true) {
   const d=await api('chats/'+id);
   $('#bot-select').value=d.chat.bot_id;
   $('#chat-workspace').textContent=d.chat.workspace||state.settings.workspace;
-  $('#export-chat').hidden=false;$('#archive-chat').hidden=false;$('#archive-chat').textContent=d.chat.archived?'Restore':'Archive';
+  $('#export-chat').hidden=false;$('#archive-chat').hidden=false;$('#rename-chat').hidden=false;$('#delete-chat').hidden=false;$('#archive-chat').textContent=d.chat.archived?'Restore':'Archive';
   const bot=state.bots.find(x=>x.id===d.chat.bot_id), parent=state.bots.find(x=>x.id===bot?.orchestrator_id);
   const report=d.runs.find(r=>r.report_id);
   $('#conversation').innerHTML=(parent?`<div class="team-chat-note">${botAvatar(bot,'avatar-small')} ${esc(bot.name)} · ${bot.report_only_to_orchestrator?'Reports only to':'Assigned to'} ${esc(parent.name)}. You can work with this bot directly.${report?' Latest report delivered.':''}</div>`:'')+d.messages.map(renderMessage).join('');
@@ -372,6 +372,8 @@ $('#attach').onclick=()=>$('#file-input').click();
 $('#file-input').onchange=safe(async e=>{for(const f of e.target.files){const text=await f.text();if(text.includes('\0')){toast(f.name+' is not a text file. Attach a text export instead.');continue;}attachments.push({name:f.name,text});}e.target.value='';renderAttachments();});
 $('#bot-select').onchange=safe(async e=>{const botId=e.target.value;if(currentChat){await api('chat-update',{id:currentChat,bot_id:botId,provider_id:'',model:''});await refresh();}updateConnectionLabel();});
 $('#archive-chat').onclick=safe(async()=>{const c=state.chats.find(c=>c.id===currentChat);await api('chat-update',{id:currentChat,archived:!c.archived});await refresh();welcome();});
+$('#rename-chat').onclick=()=>{const c=state.chats.find(c=>c.id===currentChat);if(!c)return;const id=currentChat;dialog(`<h2>Rename conversation</h2>${field('Title','title',c.title||'')}`,async d=>{const title=(d.title||'').trim();if(!title)throw new Error('Give the conversation a title.');await api('chat-update',{id,title});});};
+$('#delete-chat').onclick=()=>{const c=state.chats.find(c=>c.id===currentChat);if(!c)return;const id=currentChat;dialog(`<h2>Delete ${esc(c.title)}?</h2><p>This permanently removes the conversation, its messages, runs, artifacts, uploads and saved transcript. This cannot be undone.</p>`,async()=>{await api('chat-delete',{id});currentChat=null;welcome();toast('Conversation deleted.');});$('#editor-form [type=submit]').textContent='Delete conversation';$('#editor-form [type=submit]').classList.add('danger-fill');};
 $('#export-chat').onclick=safe(async()=>{const d=await api('chats/'+currentChat);const text='# '+d.chat.title+'\n\n'+d.messages.map(m=>'## '+m.role+'\n\n'+m.content).join('\n\n');const url=URL.createObjectURL(new Blob([text],{type:'text/markdown'}));const a=document.createElement('a');a.href=url;a.download=d.chat.title.replace(/[^a-z0-9 -]/gi,'').slice(0,60)+'.md';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();$('#new-chat').click();}});
 // Preview starts after its presentation controls are registered.
