@@ -467,6 +467,8 @@ def make_server(port, directory):
                 return self.send_json(mcp_connections.catalog(query.get('search', [''])[0], query.get('cursor', [''])[0]))
             if path == '/api/worktrees':
                 return self.send_json({'worktrees': coding.worktrees(store)})
+            if path == '/api/plugin-storage':
+                return self.send_json(plugins.storage(store))
             if path == '/api/automatic-chats':
                 days = int(query.get('days', ['30'])[0] or 30)
                 chats = store.automatic_chats(days)
@@ -841,6 +843,8 @@ def make_server(port, directory):
                 return self.send_json({'worktrees': coding.worktrees(store)})
             if path == '/api/model-import':
                 return self.send_json(local_models.start(store, d))
+            if path == '/api/plugin-cleanup':
+                return self.send_json(plugins.cleanup(store, confirm=d.get('confirm') is True))
             if path == '/api/automatic-chats-clear':
                 result = store.clear_automatic_chats(int(d.get('days') or 30), confirm=d.get('confirm') is True)
                 for chat_id in result.get('deleted', []):

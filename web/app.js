@@ -238,6 +238,7 @@ function renderSettings() {
   <div class="card"><h2>Model library</h2><p>Save providers and models, then assign each bot the connection you choose.</p><button id="open-model-library">Open Models & providers ↗</button></div>
   <div class="card"><h2>Agent browser · Safari</h2><p>Bots use Apple’s separate Safari automation session. It does not use your ordinary profiles or personal AutoFill passwords. Your Chrome browser stays yours.</p><button id="check-browser">Check Safari connection</button><p id="browser-status" role="status"></p><button id="open-browser-logins">Choose browser logins ↗</button></div>
   <form id="preferences"><div class="card"><h2>Your coding platform</h2><p>Coding mode runs the program you choose. Each program keeps its own account and settings. The built-in agent uses the provider and model you assigned to the bot.</p><label class="field">Default coding platform<select id="coding-select" name="coding_id"><option value="">Choose during setup…</option>${state.coding_platforms.map(p=>`<option value="${p.id}">${esc(p.label)}${p.available||p.id==='custom'?'':' · not installed'}</option>`).join('')}</select></label><button type="button" id="browse-coding-command">Browse programs…</button><div id="coding-fields">${field('Command or full executable path','command',c.command||'')}${textarea('Arguments (JSON array)','args',JSON.stringify(c.args||['{prompt}']),'The {prompt} placeholder is replaced with your request. Arguments are passed directly to the program, without a shell.')}</div></div>
+  <div class="card"><h2>Plugin downloads</h2><p>Downloaded MCP plugin files. Cleanup removes downloads that no saved connection uses; an in-use plugin is kept.</p><div class="row"><button id="refresh-plugins">Refresh</button><button id="cleanup-plugins" class="danger">Clean up downloads…</button></div><p id="plugin-summary" class="subtle">Checking…</p></div>
   <div class="card"><h2>Automatic check-ins</h2><p>Heartbeat and scheduled conversations older than 30 days. Clearing removes those conversations, their messages and runs. Bots, schedules and other conversations stay.</p><div class="row"><button id="refresh-automatic">Refresh</button><button id="clear-automatic" class="danger">Clear older check-ins…</button></div><p id="automatic-summary" class="subtle">Checking…</p></div>
   <div class="card"><h2>Version history</h2><p>Copies saved when files are overwritten or edited. Clearing history frees these copies; your current files are unchanged.</p><div class="row"><button id="refresh-versions">Refresh</button><button id="clear-versions" class="danger">Clear version history…</button></div><p id="version-summary" class="subtle">Checking…</p></div>
   <div class="card"><h2>Coding worktrees</h2><p>Isolated copies made for coding runs. Cleanup removes copies whose runs have finished; uncommitted changes inside them are discarded.</p><div class="row"><button id="refresh-worktrees">Refresh</button><button id="cleanup-worktrees" class="danger">Clean up finished…</button></div><div id="worktree-list" class="backup-list"></div></div>
@@ -259,6 +260,9 @@ function renderSettings() {
   $('#refresh-automatic').onclick=safe(renderAutomaticChats);
   $('#clear-automatic').onclick=()=>clearAutomaticChats();
   renderAutomaticChats();
+  $('#refresh-plugins').onclick=safe(renderPluginStorage);
+  $('#cleanup-plugins').onclick=()=>cleanupPlugins();
+  renderPluginStorage();
   $('#check-browser').onclick=safe(async()=>{const target=$('#browser-status');target.textContent='Connecting to Safari…';try{const r=await api('browser-status');target.textContent=r.version+' · '+r.tool_count+' native tools connected.';}catch(e){target.textContent=e.message;}});
   $('#coding-select').value=c.id||'';$('#preferences [name=theme]').value=state.settings.theme;
   $('#coding-fields').hidden=c.id==='builtin';
@@ -453,6 +457,19 @@ function deleteLogin(login) {
     await refresh();renderLogins();toast('Login deleted.');
   });
   $('#editor-form [type=submit]').textContent='Delete login';
+  $('#editor-form [type=submit]').classList.add('danger-fill');
+}
+async function renderPluginStorage(){
+  const root=$('#plugin-summary');if(!root)return;
+  try{const data=await api('plugin-storage');root.textContent=data.count+' download'+(data.count===1?'':'s')+' · '+(data.bytes/1048576).toFixed(1)+' MB';$('#cleanup-plugins').hidden=!data.count;}catch(e){root.textContent=e.message;}
+}
+function cleanupPlugins(){
+  dialog(`<h2>Clean up plugin downloads?</h2><p>Downloads that no saved connection references are removed. A plugin currently used by a connection is kept.</p>`,async()=>{
+    const result=await api('plugin-cleanup',{confirm:true});
+    toast(result.count+' plugin download'+(result.count===1?'':'s')+' removed.');
+    await renderPluginStorage();
+  });
+  $('#editor-form [type=submit]').textContent='Clean up';
   $('#editor-form [type=submit]').classList.add('danger-fill');
 }
 async function renderAutomaticChats(){
