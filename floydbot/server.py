@@ -22,6 +22,9 @@ WEB = Path(__file__).resolve().parent.parent / 'web'
 VERSION = '1.1.0'
 JSON_LIMIT = 32 * 1024 * 1024
 UPLOAD_LIMIT = 100 * 1024 * 1024
+CONTENT_SECURITY_POLICY = ("default-src 'self'; script-src 'self'; style-src 'self'; "
+                           "style-src-attr 'unsafe-inline'; connect-src 'self'; "
+                           "img-src 'self' data: blob:; frame-ancestors 'none'")
 INTERNAL_RUN_FIELDS = ('system_prompt', 'working_context', 'live_context', 'task_prompt', 'prompt_files')
 
 
@@ -69,6 +72,22 @@ def browser_request_allowed(headers, origins):
             return _origin(values[0], referer=name == 'Referer') in origins
     if headers.get('Sec-Fetch-Site') is not None: return False
     return headers.get('Content-Type', '').split(';', 1)[0].strip().lower() == 'application/json'
+
+
+def browser_host_allowed(headers, origins):
+    """Reject a request whose Host is not one of this instance's own addresses."""
+    host = (headers.get('Host') or '').strip().lower().rstrip('.')
+    if not host:
+        return False
+    for origin in origins:
+        try:
+            scheme, name, port = origin
+            authority = ('[%s]' % name if ':' in name else name) + ':' + str(port)
+        except (TypeError, ValueError):
+            authority = urllib.parse.urlsplit(str(origin)).netloc
+        if authority.lower().rstrip('.') == host:
+            return True
+    return False
 
 
 def _safe_name(value, fallback='file'):
@@ -145,7 +164,8 @@ def make_server(port, directory):
             self.send_header('Cache-Control', 'public, max-age=31536000, immutable' if cache else 'no-store')
             if length is not None: self.send_header('Content-Length', str(length))
             self.send_header('X-Content-Type-Options', 'nosniff')
-            self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; frame-ancestors 'none'")
+            self.send_header('X-Frame-Options', 'DENY')
+            self.send_header('Content-Security-Policy', CONTENT_SECURITY_POLICY)
             self.end_headers()
 
         def send_json(self, data, code=200):
@@ -159,12 +179,17 @@ def make_server(port, directory):
             self.send_header('Content-Length', str(len(data)))
             self.send_header('Cache-Control', 'public, max-age=86400' if cache else 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
+            self.send_header('X-Frame-Options', 'DENY')
+            self.send_header('Content-Security-Policy', CONTENT_SECURITY_POLICY)
             if download:
                 self.send_header('Content-Disposition', "attachment; filename*=UTF-8''" + urllib.parse.quote(download))
             self.end_headers()
             self.wfile.write(data)
 
         def do_GET(self):
+            if not browser_host_allowed(self.headers, self.server.browser_origins):
+                self.close_connection = True
+                return self.send_json({'error': 'Open FloydBot from its own address.'}, 403)
             try: self.get()
             except (BrokenPipeError, ConnectionResetError): pass
             except Exception as e: self.send_json({'error': str(e)}, 400)
@@ -433,6 +458,9 @@ def make_server(port, directory):
 
         def do_POST(self):
             path = urllib.parse.urlsplit(self.path).path
+            if not browser_host_allowed(self.headers, self.server.browser_origins):
+                self.close_connection = True
+                return self.send_json({'error': 'Open FloydBot from its own address.'}, 403)
             if path == '/api/upload':
                 try: self.upload()
                 except (BrokenPipeError, ConnectionResetError): pass
