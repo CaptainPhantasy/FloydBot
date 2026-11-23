@@ -847,6 +847,33 @@ class Store:
             self.db.execute('INSERT INTO artifacts_fts(key,owner,text) VALUES(?,?,?)',
                             (identity, chat_id, (row['title'] or '') + ' ' + str(path)))
 
+    def kept_artifacts(self):
+        with self.lock:
+            rows = self.db.execute("SELECT id,body FROM documents WHERE kind='kept_artifacts'").fetchall()
+        items = []
+        for row in rows:
+            path = Path(_json(row['body'], {}).get('path', ''))
+            if path.is_file():
+                try: size = path.stat().st_size
+                except OSError: size = 0
+                items.append({'path': str(path), 'bytes': size})
+        return items
+
+    def clear_kept_artifacts(self, confirm=False):
+        items = self.kept_artifacts()
+        plan = {'confirm': bool(confirm), 'count': len(items),
+                'bytes': sum(item['bytes'] for item in items),
+                'files': [item['path'] for item in items]}
+        if not confirm:
+            return plan
+        with self.lock, self.db:
+            for item in items:
+                try: Path(item['path']).unlink(missing_ok=True)
+                except OSError: pass
+            self.db.execute("DELETE FROM documents WHERE kind='kept_artifacts'")
+        self.audit('retained-artifacts.clear', detail={'count': len(items)})
+        return {**plan, 'deleted': len(items)}
+
     def keep_artifact_file(self, path):
         """Remember a managed file the owner chose to retain without its library record."""
         try: resolved = str(Path(str(path or '')).resolve())

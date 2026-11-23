@@ -37,6 +37,20 @@ class ArtifactFilesTest(unittest.TestCase):
         self.store = Store(directory)
         self.assertTrue(retained.is_file())
 
+    def test_retained_files_are_listed_and_can_be_cleared(self):
+        retained = self.store.directory / 'artifacts' / 'run1' / 'keep.txt'
+        retained.parent.mkdir(parents=True); retained.write_text('keep')
+        record = self.store.artifact(path=str(retained), kind='text', title='keep')
+        self.store.artifact_delete(record['id'])
+        self.assertEqual([item['path'] for item in self.store.kept_artifacts()], [str(retained)])
+        plan = self.store.clear_kept_artifacts()
+        self.assertEqual(plan['count'], 1)
+        self.assertTrue(retained.is_file())
+        result = self.store.clear_kept_artifacts(confirm=True)
+        self.assertEqual(result['deleted'], 1)
+        self.assertFalse(retained.exists())
+        self.assertEqual(self.store.kept_artifacts(), [])
+
     def test_sweep_removes_only_unreferenced_files_and_thumbnails(self):
         kept = self.store.directory / 'artifacts' / 'run1' / 'kept.png'
         kept.parent.mkdir(parents=True); kept.write_bytes(b'png')

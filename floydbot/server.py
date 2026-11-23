@@ -487,6 +487,10 @@ def make_server(port, directory):
                 return self.send_json(mcp_connections.catalog(query.get('search', [''])[0], query.get('cursor', [''])[0]))
             if path == '/api/worktrees':
                 return self.send_json({'worktrees': coding.worktrees(store)})
+            if path == '/api/retained-artifacts':
+                items = store.kept_artifacts()
+                return self.send_json({'count': len(items), 'bytes': sum(item['bytes'] for item in items),
+                                       'files': [item['path'] for item in items]})
             if path == '/api/plugin-storage':
                 return self.send_json(plugins.storage(store))
             if path == '/api/automatic-chats':
@@ -865,6 +869,8 @@ def make_server(port, directory):
                 return self.send_json({'worktrees': coding.worktrees(store)})
             if path == '/api/model-import':
                 return self.send_json(local_models.start(store, d))
+            if path == '/api/retained-artifacts-clear':
+                return self.send_json(store.clear_kept_artifacts(confirm=d.get('confirm') is True))
             if path == '/api/plugin-cleanup':
                 return self.send_json(plugins.cleanup(store, confirm=d.get('confirm') is True))
             if path == '/api/automatic-chats-clear':
