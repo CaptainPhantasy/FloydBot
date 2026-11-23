@@ -115,6 +115,28 @@ def _clean_run(run):
     return {k: v for k, v in run.items() if k not in INTERNAL_RUN_FIELDS}
 
 
+def delete_background(store, identity, confirm=False):
+    record = store.get('backgrounds', identity)
+    if not record:
+        raise ValueError('Background not found.')
+    plan = {'confirm': bool(confirm), 'background': {'id': identity, 'name': record.get('name', ''), 'url': record.get('url', '')}}
+    if not confirm:
+        return plan
+    folder = (store.directory / 'backgrounds').resolve()
+    path = (folder / str(record.get('filename') or '')).resolve()
+    if path.parent == folder and (path.exists() or path.is_symlink()):
+        path.unlink(missing_ok=True)
+    store.delete_document('backgrounds', identity)
+    settings = store.get('settings', 'main') or {}
+    appearance = dict(settings.get('appearance') or {})
+    if appearance.get('background') == record.get('url'):
+        appearance['background'] = ''
+        settings['appearance'] = appearance
+        store.put('settings', settings)
+    store.audit('background-delete', identity, detail={'name': record.get('name', '')})
+    return {**plan, 'deleted': identity}
+
+
 def trash_folder():
     return Path.home() / '.Trash'
 
@@ -679,6 +701,8 @@ def make_server(port, directory):
                     trashed = trash_path(store, str(source), confirm=True)
                 store.artifact_delete(d['id'])
                 return self.send_json({'deleted': d['id'], 'trashed_to': trashed.get('trashed_to') if trashed else None})
+            if path == '/api/background-delete':
+                return self.send_json(delete_background(store, d['id'], bool(d.get('confirm'))))
             if path == '/api/file-delete':
                 return self.send_json(trash_path(store, d.get('path'), bool(d.get('confirm'))))
             if path == '/api/file-upload':
