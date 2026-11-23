@@ -1,11 +1,12 @@
 """Direct tests that changed addresses cannot reuse old credentials."""
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from floydbot import logins, mcp_connections, zapier
+from floydbot import logins, mcp_connections, providers, redact, zapier
 from floydbot.store import Store
 
 
@@ -47,6 +48,45 @@ class CredentialBindingTest(unittest.TestCase):
                 mcp_connections.save(self.store, {'id': 'm', 'url': 'https://new.example/mcp'})
         connection.assert_not_called()
         saved.assert_not_called()
+
+
+    def test_scheme_and_port_changes_also_require_a_new_secret(self):
+        self.store.put('mcp_connections', {'id': 'm', 'name': 'Files'})
+        old_mcp = json.dumps({'transport': 'http', 'url': 'https://same.example/mcp',
+                              'headers': {'Authorization': 'Bearer secret'}})
+        with patch('floydbot.providers.secret_get', return_value=old_mcp), \
+             patch.object(mcp_connections, 'Connection') as connection, \
+             patch('floydbot.providers.secret_save') as saved:
+            with self.assertRaisesRegex(ValueError, 'address changed'):
+                mcp_connections.save(self.store, {'id': 'm', 'url': 'http://same.example/mcp'})
+        connection.assert_not_called()
+        saved.assert_not_called()
+        self.store.put('zapier', {'id': 'z', 'has_key': True, 'name': 'Zapier'})
+        old_zapier = json.dumps({'url': 'https://same.example/mcp', 'token': 'secret-token'})
+        with patch('floydbot.providers.secret_get', return_value=old_zapier), \
+             patch.object(zapier, 'Client') as client, \
+             patch('floydbot.providers.secret_save') as saved:
+            with self.assertRaisesRegex(ValueError, 'address changed'):
+                zapier.save(self.store, {'id': 'z', 'server_url': 'https://same.example:8443/mcp'})
+        client.assert_not_called()
+        saved.assert_not_called()
+
+    def test_deleting_an_oauth_connection_removes_both_keychain_accounts(self):
+        self.store.put('mcp_connections', {'id': 'm', 'name': 'Files'})
+        config = json.dumps({'transport': 'http', 'url': 'https://same.example/mcp',
+                             'oauth': {'identity': 'm-abc123'}})
+        with patch('floydbot.providers.secret_get', return_value=config), \
+             patch.object(mcp_connections, 'disconnect'), \
+             patch('floydbot.providers.secret_delete') as removed:
+            mcp_connections.delete(self.store, 'm', confirm=True)
+        self.assertEqual([call.args[0] for call in removed.call_args_list],
+                         ['mcp-m', 'mcp-oauth-m-abc123'])
+
+    def test_environment_provider_keys_are_registered_for_redaction(self):
+        with patch.dict(os.environ, {'AUDIT_PROVIDER_KEY': 'env-secret-value'}):
+            value = providers.secret_get({'key_env': 'AUDIT_PROVIDER_KEY'})
+        self.assertEqual(value, 'env-secret-value')
+        self.assertNotIn('env-secret-value', redact.scrub('key is env-secret-value'))
 
 
 if __name__ == '__main__':

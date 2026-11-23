@@ -15,6 +15,13 @@ class Storage:
         self.identity = 'mcp-oauth-' + identity
         try: self.data = json.loads(providers.secret_get({'id': self.identity, 'has_key': True}))
         except ValueError: self.data = {}
+        self._register()
+
+    def _register(self):
+        tokens = self.data.get('tokens') or {}
+        client = self.data.get('client') or {}
+        for value in (tokens.get('access_token'), tokens.get('refresh_token'), client.get('client_secret')):
+            if value: providers.redact.register(str(value))
 
     async def get_tokens(self):
         from mcp.shared.auth import OAuthToken
@@ -26,6 +33,7 @@ class Storage:
 
     async def set_tokens(self, value):
         self.data['tokens'] = value.model_dump(mode='json', exclude_none=True)
+        self._register()
         self.data['expires_at'] = time.time() + value.expires_in if value.expires_in is not None else None
         for name in ('oauth_metadata', 'protected_resource_metadata'):
             metadata = getattr(getattr(self, 'context', None), name, None)
@@ -34,6 +42,7 @@ class Storage:
 
     async def set_client_info(self, value):
         self.data['client'] = value.model_dump(mode='json', exclude_none=True)
+        self._register()
         await asyncio.to_thread(providers.secret_save, self.identity, json.dumps(self.data))
 
 

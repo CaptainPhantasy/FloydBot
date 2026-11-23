@@ -31,7 +31,7 @@ class IntegrationDeleteTest(unittest.TestCase):
         with patch.object(mcp_connections, 'disconnect') as closed, patch('floydbot.providers.secret_delete') as removed:
             mcp_connections.delete(self.store, 'c1', confirm=True)
         closed.assert_called_once_with(self.store, 'c1')
-        removed.assert_called_once_with('mcp-c1')
+        removed.assert_any_call('mcp-c1')
         self.assertIsNone(self.store.get('mcp_connections', 'c1'))
         self.assertEqual(self.bot_field('mcp_connection_ids'), ['keep'])
 

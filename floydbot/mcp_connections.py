@@ -215,6 +215,13 @@ class Connection:
             self.thread.join(timeout=5)
 
 
+def _address(url):
+    parsed = urllib.parse.urlsplit(str(url or '').strip())
+    default = 443 if parsed.scheme.lower() == 'https' else 80
+    return (parsed.scheme.lower(), (parsed.hostname or '').lower(),
+            parsed.port if parsed.port is not None else default)
+
+
 def normalize(data, old=None):
     config = dict(old or {})
     if data.get('authentication') == 'key': config.pop('oauth', None)
@@ -249,12 +256,16 @@ def save(store, data, authorization=None):
     sensitive = bool(old_config.get('token') or old_config.get('oauth') or any(old_config.get('headers', {}).values()))
     if (sensitive and not data.get('token') and not authorization
             and old_config.get('url') and config.get('url')
-            and urllib.parse.urlsplit(old_config['url']).hostname != urllib.parse.urlsplit(config['url']).hostname):
+            and _address(old_config['url']) != _address(config['url'])):
         raise ValueError('The server address changed. Enter its access key again so it is saved for the new address.')
     connection = Connection(config, authorization)
     try: discovered = connection.request('discover')
     finally: connection.close()
     providers.secret_save('mcp-' + identity, json.dumps(config))
+    old_oauth = (old_config.get('oauth') or {}).get('identity')
+    new_oauth = (config.get('oauth') or {}).get('identity')
+    if old_oauth and old_oauth != new_oauth:
+        providers.secret_delete('mcp-oauth-' + old_oauth)
     disconnect(store, identity)
     record = {**old, **discovered, 'id': identity, 'name': str(data.get('name') or old.get('name') or 'My connection'),
         'authentication': 'oauth' if config.get('oauth') else 'key',
@@ -279,8 +290,13 @@ def delete(store, identity, confirm=False):
     plan = {'confirm': bool(confirm), 'connection': public(record),
             'bots': [{'id': bot['id'], 'name': bot.get('name', '')} for bot in bots]}
     if not confirm: return plan
+    try: old_config = credentials(record)
+    except Exception: old_config = {}
+    oauth_identity = (old_config.get('oauth') or {}).get('identity')
     disconnect(store, identity)
     providers.secret_delete('mcp-' + identity)
+    if oauth_identity:
+        providers.secret_delete('mcp-oauth-' + oauth_identity)
     store.delete_document('mcp_connections', identity)
     for bot in bots:
         store.put('bots', {**bot, 'mcp_connection_ids': [x for x in bot['mcp_connection_ids'] if x != identity]})
