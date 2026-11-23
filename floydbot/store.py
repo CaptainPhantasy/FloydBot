@@ -424,6 +424,142 @@ class Store:
             self.db.commit()
         return len(ids)
 
+    def media_for_owner(self, owner_kind, owner_id):
+        with self.lock:
+            rows = self.db.execute('SELECT * FROM media WHERE owner_kind=? AND owner_id=? ORDER BY created',
+                                   (owner_kind, owner_id)).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            item['path'] = self.directory / 'media' / item['filename']
+            result.append(item)
+        return result
+
+    def purge_bot(self, bot_id):
+        """Delete a bot and every record that belongs to it in one transaction.
+
+        Returns the deleted counts, media files that the caller must unlink, and
+        the specialists that were detached from it.
+        """
+        with self.lock:
+            def select(sql, values=()):
+                return [row[0] for row in self.db.execute(sql, values)]
+
+            def delete_rows(table, column, identities):
+                if not identities:
+                    return
+                marks = ','.join('?' for _ in identities)
+                self.db.execute(f'DELETE FROM {table} WHERE {column} IN ({marks})', identities)
+
+            def delete_fts(table, identities):
+                if not identities:
+                    return
+                marks = ','.join('?' for _ in identities)
+                self.db.execute(f'DELETE FROM {table} WHERE key IN ({marks})', identities)
+
+            def delete_docs(kind, identities):
+                if not identities:
+                    return
+                marks = ','.join('?' for _ in identities)
+                self.db.execute(f'DELETE FROM documents WHERE kind=? AND id IN ({marks})',
+                                [kind, *identities])
+
+            chat_ids = select("SELECT id FROM documents WHERE kind='chats' AND json_extract(body,'$.bot_id')=?",
+                              (bot_id,))
+            chat_marks = ','.join('?' for _ in chat_ids)
+            if chat_ids:
+                run_ids = select(f'SELECT id FROM runs WHERE bot_id=? OR chat_id IN ({chat_marks})',
+                                 [bot_id, *chat_ids])
+                message_ids = select(f'SELECT id FROM messages WHERE chat_id IN ({chat_marks})', chat_ids)
+            else:
+                run_ids = select('SELECT id FROM runs WHERE bot_id=?', (bot_id,))
+                message_ids = []
+            run_marks = ','.join('?' for _ in run_ids)
+            artifact_clauses, artifact_values = ['bot_id=?'], [bot_id]
+            if chat_ids:
+                artifact_clauses.append(f'chat_id IN ({chat_marks})')
+                artifact_values.extend(chat_ids)
+            if run_ids:
+                artifact_clauses.append(f'run_id IN ({run_marks})')
+                artifact_values.extend(run_ids)
+            artifact_ids = select('SELECT id FROM artifacts WHERE ' + ' OR '.join(artifact_clauses),
+                                  artifact_values)
+            knowledge_ids = select('SELECT id FROM knowledge_docs WHERE bot_id=?', (bot_id,))
+            knowledge_marks = ','.join('?' for _ in knowledge_ids)
+            chunk_ids = select(f'SELECT id FROM knowledge_chunks WHERE doc_id IN ({knowledge_marks})',
+                               knowledge_ids) if knowledge_ids else []
+            memory_ids = select('SELECT id FROM memories WHERE bot_id=?', (bot_id,))
+            task_ids = select('SELECT id FROM tasks WHERE bot_id=? OR assignee_id=?', (bot_id, bot_id))
+            schedule_ids = select("SELECT id FROM documents WHERE kind='schedules' AND json_extract(body,'$.bot_id')=?",
+                                  (bot_id,))
+            report_ids = select("SELECT id FROM documents WHERE kind='reports' AND "
+                                "(json_extract(body,'$.orchestrator_id')=? OR json_extract(body,'$.worker_bot_id')=?)",
+                                (bot_id, bot_id))
+            question_clauses, question_values = ["json_extract(body,'$.bot_id')=?"], [bot_id]
+            if chat_ids:
+                question_clauses.append(f"json_extract(body,'$.chat_id') IN ({chat_marks})")
+                question_values.extend(chat_ids)
+            if run_ids:
+                question_clauses.append(f"json_extract(body,'$.run_id') IN ({run_marks})")
+                question_values.extend(run_ids)
+            question_ids = select("SELECT id FROM documents WHERE kind='questions' AND (" +
+                                  ' OR '.join(question_clauses) + ')', question_values)
+            notification_clauses, notification_values = [], []
+            if chat_ids:
+                notification_clauses.append(f'chat_id IN ({chat_marks})')
+                notification_values.extend(chat_ids)
+            if run_ids:
+                notification_clauses.append(f'run_id IN ({run_marks})')
+                notification_values.extend(run_ids)
+            notification_ids = select('SELECT id FROM notifications WHERE ' + ' OR '.join(notification_clauses),
+                                      notification_values) if notification_clauses else []
+            media_rows = self.db.execute(
+                "SELECT id, filename FROM media WHERE owner_kind='bot' AND owner_id=?", (bot_id,)).fetchall()
+            children = [dict(row) for row in self.all('bots') if row.get('orchestrator_id') == bot_id]
+
+            delete_fts('messages_fts', message_ids)
+            delete_fts('artifacts_fts', artifact_ids)
+            delete_fts('memories_fts', memory_ids)
+            delete_fts('knowledge_fts', chunk_ids)
+            delete_rows('message_parts', 'message_id', message_ids)
+            if chat_ids:
+                self.db.execute(f'DELETE FROM messages WHERE chat_id IN ({chat_marks})', chat_ids)
+                self.db.execute(f'DELETE FROM drafts WHERE chat_id IN ({chat_marks})', chat_ids)
+                self.db.execute(f'DELETE FROM chat_summaries WHERE chat_id IN ({chat_marks})', chat_ids)
+            delete_rows('notifications', 'id', notification_ids)
+            delete_rows('run_steps', 'run_id', run_ids)
+            delete_rows('events', 'run_id', run_ids)
+            delete_rows('runs', 'id', run_ids)
+            delete_rows('artifacts', 'id', artifact_ids)
+            delete_rows('memories', 'id', memory_ids)
+            delete_rows('knowledge_chunks', 'id', chunk_ids)
+            delete_rows('knowledge_docs', 'id', knowledge_ids)
+            delete_rows('tasks', 'id', task_ids)
+            delete_rows('media', 'id', [row['id'] for row in media_rows])
+            delete_docs('chats', chat_ids)
+            delete_docs('schedules', schedule_ids)
+            self.db.execute("DELETE FROM documents WHERE kind='heartbeats' AND id=?", (bot_id,))
+            delete_docs('reports', report_ids)
+            delete_docs('questions', question_ids)
+            self.db.execute("DELETE FROM documents WHERE kind='agent_context' AND id=?", (bot_id,))
+            self.db.execute("DELETE FROM documents WHERE kind='bots' AND id=?", (bot_id,))
+            for child in children:
+                child = {**child, 'orchestrator_id': '', 'report_only_to_orchestrator': False}
+                self.db.execute("UPDATE documents SET body=? WHERE kind='bots' AND id=?",
+                                (json.dumps(child), child['id']))
+            counts = {'chats': len(chat_ids), 'messages': len(message_ids), 'runs': len(run_ids),
+                      'schedules': len(schedule_ids), 'tasks': len(task_ids), 'memories': len(memory_ids),
+                      'knowledge': len(knowledge_ids), 'reports': len(report_ids),
+                      'artifacts': len(artifact_ids), 'media': len(media_rows),
+                      'notifications': len(notification_ids), 'questions': len(question_ids)}
+            self.db.execute('INSERT INTO audit VALUES(?,?,?,?,?,?)',
+                            (uid(), 'action', 'bot-delete', bot_id,
+                             json.dumps({'counts': counts, 'detached': [child['id'] for child in children]}),
+                             time.time()))
+            self.db.commit()
+        return {'counts': counts, 'media_files': [row['filename'] for row in media_rows],
+                'children': children}
+
     def delete_message(self, identity):
         with self.lock:
             self.db.execute('DELETE FROM message_parts WHERE message_id=?', (identity,))

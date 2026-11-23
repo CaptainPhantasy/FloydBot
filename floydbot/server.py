@@ -586,6 +586,8 @@ def make_server(port, directory):
                 return self.send_json({'models': providers.models(p)})
             if path == '/api/bots':
                 return self.send_json(bots.save(store, d))
+            if path == '/api/bot-delete':
+                return self.send_json(bots.delete(store, d.get('id', ''), confirm=d.get('confirm') is True))
             if path == '/api/bot-context':
                 bot = store.get('bots', d['id'])
                 if not bot: raise ValueError('Bot not found.')
