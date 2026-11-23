@@ -814,6 +814,8 @@ def make_server(port, directory):
                 return self.send_json({'worktrees': coding.worktrees(store)})
             if path == '/api/model-import':
                 return self.send_json(local_models.start(store, d))
+            if path == '/api/model-uninstall':
+                return self.send_json(local_models.uninstall(store, d['id'], confirm=d.get('confirm') is True))
             if path == '/api/model-import-delete':
                 return self.send_json(local_models.delete(store, d['id']))
             if path == '/api/worktree-cleanup':

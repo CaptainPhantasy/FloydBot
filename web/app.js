@@ -289,8 +289,9 @@ function renderModelLibrary() {
   };
   $('#model-search').oninput=draw;draw();
   if(state.model_imports?.length){
-    const imports=document.createElement('section');imports.className='card';imports.innerHTML='<h2>Model imports</h2>'+state.model_imports.map(j=>`<div class="row"><span>${esc(j.name)} · ${esc(j.status)}</span><button data-import-job="${esc(j.id)}">View import</button>${['running','queued'].includes(j.status)?'':`<button data-remove-import="${esc(j.id)}" class="danger">Remove</button>`}</div>`).join('');$('#models-view').append(imports);
+    const imports=document.createElement('section');imports.className='card';imports.innerHTML='<h2>Model imports</h2>'+state.model_imports.map(j=>`<div class="row"><span>${esc(j.name)} · ${esc(j.status)}</span><button data-import-job="${esc(j.id)}">View import</button>${['running','queued'].includes(j.status)?'':`<button data-uninstall-import="${esc(j.id)}">Uninstall model…</button><button data-remove-import="${esc(j.id)}" class="danger">Remove record</button>`}</div>`).join('');$('#models-view').append(imports);
     imports.querySelectorAll('[data-import-job]').forEach(b=>b.onclick=safe(()=>showModelImport(state.model_imports.find(j=>j.id===b.dataset.importJob))));
+    imports.querySelectorAll('[data-uninstall-import]').forEach(b=>b.onclick=()=>uninstallModel(state.model_imports.find(j=>j.id===b.dataset.uninstallImport)));
     imports.querySelectorAll('[data-remove-import]').forEach(b=>b.onclick=safe(async()=>{await api('model-import-delete',{id:b.dataset.removeImport});await refresh();view('models');toast('Import record removed.');}));
   }
   if(!catalogSync&&state.providers.some(p=>!p.catalog_checked||Date.now()/1000-p.catalog_checked>=3600)){
@@ -402,6 +403,14 @@ function deleteReport(report){
     toast('Report dismissed.');
   });
   $('#editor-form [type=submit]').textContent='Dismiss report';
+  $('#editor-form [type=submit]').classList.add('danger-fill');
+}
+function uninstallModel(job){
+  dialog(`<h2>Uninstall ${esc(job.name)} from Ollama?</h2><p>This removes the imported model and frees its disk space. It is refused while a bot, conversation, schedule or your default still selects it. Your import record is removed after a successful uninstall.</p>`,async()=>{
+    await api('model-uninstall',{id:job.id,confirm:true});
+    toast(job.name+' uninstalled.');
+  });
+  $('#editor-form [type=submit]').textContent='Uninstall model';
   $('#editor-form [type=submit]').classList.add('danger-fill');
 }
 function renderAttachments() {$('#attachment-list').innerHTML=attachments.map((a,i)=>`<span>${esc(a.name)} <button data-remove="${i}" title="Remove attachment">×</button></span>`).join('');$('#attachment-list').querySelectorAll('button').forEach(b=>b.onclick=()=>{attachments.splice(+b.dataset.remove,1);renderAttachments();});}

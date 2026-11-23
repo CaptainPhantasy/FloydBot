@@ -118,6 +118,55 @@ def start(store, data):
     return job
 
 
+def uninstall(store, identity, confirm=False):
+    """Report, then remove, a model this app imported into Ollama."""
+    job = store.get('model_imports', identity)
+    if not job: raise ValueError('Import not found.')
+    with _lock:
+        if identity in _active or job.get('status') == 'running':
+            raise ValueError('Stop the import before uninstalling the model.')
+    provider = store.get('providers', job.get('provider_id', ''))
+    if not provider: raise ValueError('The provider for this import no longer exists.')
+    if provider.get('kind') != 'ollama':
+        raise ValueError('Only models imported into Ollama can be uninstalled here.')
+    name = str(job.get('name') or '')
+    if not name: raise ValueError('This import has no model name.')
+    variants = (name, name + ':latest')
+    settings = store.get('settings', 'main') or {}
+    bots = [bot.get('name', '') for bot in store.all('bots')
+            if bot.get('provider_id') == provider['id'] and bot.get('model') in variants]
+    chats = [chat.get('title', '') for chat in store.all('chats')
+             if chat.get('provider_id') == provider['id'] and chat.get('model') in variants]
+    schedules = [schedule.get('name', '') for schedule in store.all('schedules')
+                 if schedule.get('provider_id') == provider['id'] and schedule.get('model') in variants]
+    default = settings.get('provider_id') == provider['id'] and settings.get('model') in variants
+    blockers = {'bots': bots, 'chats': chats, 'schedules': schedules, 'default': default}
+    plan = {'confirm': bool(confirm), 'model': name, 'provider': provider.get('name', ''),
+            'blockers': blockers}
+    if not confirm: return plan
+    if any((bots, chats, schedules, default)):
+        parts = [label for label, values in (('bots', bots), ('chats', chats), ('schedules', schedules)) if values]
+        detail = ', '.join(parts + (['your default model'] if default else []))
+        raise ValueError('This model is still selected by ' + detail + '. Choose another model first.')
+    executable = shutil.which('ollama')
+    if not executable: raise ValueError('Install Ollama on this Mac to uninstall model files.')
+    result = subprocess.run([executable, 'rm', name], capture_output=True, text=True, timeout=300,
+                            env={**os.environ, 'OLLAMA_HOST': provider['base_url']})
+    if result.returncode:
+        raise ValueError('Ollama could not remove the model: ' + (result.stderr or result.stdout or 'no detail')[-1000:])
+    with store.lock:
+        current = store.get('providers', provider['id'])
+        if current:
+            current['models'] = [model for model in providers.saved_models(current) if model not in variants]
+            if current.get('model') in variants: current['model'] = ''
+            store.put('providers', current)
+    try: providers.sync(store, provider['id'], force=True)
+    except Exception: pass
+    store.delete_document('model_imports', identity)
+    store.audit('model.uninstall', name, detail={'provider_id': provider['id']})
+    return {**plan, 'uninstalled': name}
+
+
 def recover(store):
     """Mark imports interrupted by a previous process so they never show as forever running."""
     changed = 0
