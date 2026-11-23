@@ -22,9 +22,10 @@ def configure(engine, data):
             job['next_run'] = time.time() + interval * 60
         store.put('heartbeats', job)
         if not enabled:
-            for run in store.runs_page(bot_id=bot['id'], status='running', limit=100):
-                if run.get('trigger') == 'heartbeat':
-                    engine.stop(run['id'])
+            for status in ('running', 'waiting'):
+                for run in store.runs_page(bot_id=bot['id'], status=status, limit=100):
+                    if run.get('trigger') == 'heartbeat':
+                        engine.stop(run['id'])
         return job
 
 

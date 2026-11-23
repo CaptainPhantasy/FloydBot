@@ -610,6 +610,7 @@ class Engine:
             run = self.store.get('runs', ctx.run.get('id', '')) or ctx.run
             run['status'] = 'waiting'; run['question_id'] = record['id']
             self.store.put('runs', run)
+        notifier.question(self.store, run, ctx.chat, ctx.bot, record)
         return json.dumps({'waiting': True, 'question_id': record['id'],
                            'note': 'The owner will answer in the conversation; do not guess.'})
 

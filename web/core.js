@@ -514,7 +514,7 @@ setInterval(() => { if (!document.hidden) refreshNotifications(); }, 20000);
 setInterval(() => { if (!document.hidden && currentChat && !activeRun) api('chats/' + encodeURIComponent(currentChat)).then(d => { const r=(d.runs||[])[0]; if(r&&(r.status==='running'||r.status==='waiting')) followRun(r.id); }).catch(()=>{}); }, 15000);
 
 $('#search').oninput = () => { renderChatList(); clearTimeout(searchTimer); const q = $('#search').value.trim(); if (q.length > 1) searchTimer = setTimeout(() => searchConversations(q), 250); };
-$('#notification-bell').onclick = openNotifications;
+$('#notification-bell').onclick = async () => { await refreshNotifications(); openNotifications(); };
 $('#jump-to-latest').onclick = () => { stickBottom = true; scrollBottom(); $('#jump-to-latest').hidden = true; };
 document.addEventListener('click', e => { if (e.target?.id === 'jump-to-latest') { stickBottom = true; scrollBottom(); } });
 
