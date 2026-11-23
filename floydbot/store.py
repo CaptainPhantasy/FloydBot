@@ -339,6 +339,16 @@ class Store:
             rows = self.db.execute("SELECT * FROM runs WHERE status IN ('queued','running','waiting') ORDER BY started").fetchall()
         return [self._row_run(r) for r in rows]
 
+    def active_parent_for(self, run_id):
+        """Return the active parent run that still needs this run's result, if any."""
+        run = self.get('runs', run_id)
+        if not run or not run.get('parent_run_id'):
+            return None
+        parent = self.get('runs', run['parent_run_id'])
+        if parent and parent.get('status') in ('queued', 'running', 'waiting'):
+            return parent
+        return None
+
     # -------------------------------------------------------------- messages
     def message(self, chat_id, body):
         identity = uid()
@@ -1005,9 +1015,14 @@ class Store:
 
     def task_delete(self, identity):
         with self.lock:
-            row = self.db.execute('SELECT 1 FROM tasks WHERE id=?', (identity,)).fetchone()
-            if not row:
+            task = self.task(identity)
+            if not task:
                 raise ValueError('Task not found.')
+            run = self.get('runs', task.get('run_id', '')) if task.get('run_id') else None
+            if run and run.get('status') in ('queued', 'running', 'waiting'):
+                raise ValueError('This task is still running. Cancel it before deleting.')
+            if task.get('run_id') and self.active_parent_for(task['run_id']):
+                raise ValueError('This task belongs to an active delegated batch. Let the orchestrator finish before deleting it.')
             self.db.execute('DELETE FROM tasks WHERE id=?', (identity,))
             self.db.commit()
         return identity
@@ -1016,11 +1031,23 @@ class Store:
         statuses = ('complete', 'error', 'cancelled')
         marks = ','.join('?' for _ in statuses)
         with self.lock:
-            count = self.db.execute(f'SELECT COUNT(*) FROM tasks WHERE status IN ({marks})',
-                                    statuses).fetchone()[0]
-            self.db.execute(f'DELETE FROM tasks WHERE status IN ({marks})', statuses)
-            self.db.commit()
-        return count
+            rows = self.db.execute(f'SELECT id,run_id FROM tasks WHERE status IN ({marks})',
+                                   statuses).fetchall()
+            deletable = []
+            for row in rows:
+                run_id = row['run_id']
+                if run_id:
+                    run = self.get('runs', run_id)
+                    if run and run.get('status') in ('queued', 'running', 'waiting'):
+                        continue
+                    if self.active_parent_for(run_id):
+                        continue
+                deletable.append(row['id'])
+            if deletable:
+                marks2 = ','.join('?' for _ in deletable)
+                self.db.execute(f'DELETE FROM tasks WHERE id IN ({marks2})', deletable)
+                self.db.commit()
+            return len(deletable)
 
     def task(self, identity):
         with self.lock:
