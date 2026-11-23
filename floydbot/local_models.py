@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import urllib.parse
 from pathlib import Path
 from . import providers
 from .store import uid
@@ -118,6 +119,13 @@ def start(store, data):
     return job
 
 
+def _endpoint(profile):
+    url = urllib.parse.urlsplit(str(profile.get('base_url') or '').strip())
+    scheme = url.scheme.lower()
+    port = url.port if url.port is not None else (443 if scheme == 'https' else 80)
+    return scheme, (url.hostname or '').lower(), port
+
+
 def uninstall(store, identity, confirm=False):
     """Report, then remove, a model this app imported into Ollama."""
     job = store.get('model_imports', identity)
@@ -134,10 +142,20 @@ def uninstall(store, identity, confirm=False):
     base_name = name[:-7] if name.endswith(':latest') else name
     variants = {base_name, base_name + ':latest'}
     settings = store.get('settings', 'main') or {}
+    profiles = {item['id']: item for item in store.all('providers') if item.get('kind') == 'ollama'}
+    endpoint = _endpoint(provider)
+    matching = {item_id: item for item_id, item in profiles.items() if _endpoint(item) == endpoint}
+    matching[provider['id']] = provider
 
     def selects(record):
-        if record.get('provider_id') != provider['id']: return False
-        return (record.get('model') or provider.get('model') or '') in variants
+        provider_id = record.get('provider_id')
+        if provider_id not in matching: return False
+        model = record.get('model') or matching[provider_id].get('model') or ''
+        return base_name_of(model) in variants
+
+    def base_name_of(value):
+        value = str(value or '')
+        return value[:-7] if value.endswith(':latest') else value
 
     bots = [bot.get('name', '') for bot in store.all('bots') if selects(bot)]
     chats = [chat.get('title', '') for chat in store.all('chats') if selects(chat)]
@@ -145,7 +163,8 @@ def uninstall(store, identity, confirm=False):
     default = selects({'provider_id': settings.get('provider_id'),
                        'model': settings.get('model')})
     active = [run for run in store.active_runs()
-              if run.get('provider_id') == provider['id'] and run.get('model') in variants]
+              if run.get('provider_id') in matching
+              and base_name_of(run.get('model') or matching[run['provider_id']].get('model')) in variants]
     blockers = {'bots': bots, 'chats': chats, 'schedules': schedules, 'default': default,
                 'active_runs': len(active)}
     plan = {'confirm': bool(confirm), 'model': name, 'provider': provider.get('name', ''),
@@ -163,10 +182,12 @@ def uninstall(store, identity, confirm=False):
     if result.returncode:
         raise ValueError('Ollama could not remove the model: ' + (result.stderr or result.stdout or 'no detail')[-1000:])
     with store.lock:
-        current = store.get('providers', provider['id'])
-        if current:
-            current['models'] = [model for model in providers.saved_models(current) if model not in variants]
-            if current.get('model') in variants: current['model'] = ''
+        for profile_id in matching:
+            current = store.get('providers', profile_id)
+            if not current: continue
+            current['models'] = [model for model in providers.saved_models(current)
+                                 if base_name_of(model) not in variants]
+            if base_name_of(current.get('model')) in variants: current['model'] = ''
             store.put('providers', current)
     try: providers.sync(store, provider['id'], force=True)
     except Exception: pass

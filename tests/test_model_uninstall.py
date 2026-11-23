@@ -37,6 +37,16 @@ class ModelUninstallTest(unittest.TestCase):
         self.assertIsNone(self.store.get('model_imports', 'job'))
         self.assertNotIn('imported', self.store.get('providers', 'p')['models'])
 
+    def test_a_second_profile_for_the_same_ollama_endpoint_blocks_uninstall(self):
+        self.store.put('providers', {'id': 'p2', 'kind': 'ollama', 'name': 'Second',
+                                     'base_url': 'http://127.0.0.1:11434',
+                                     'model': 'imported', 'models': ['imported']})
+        self.store.put('bots', {'id': 'b2', 'name': 'Floyd Two', 'provider_id': 'p2', 'model': 'imported'})
+        with patch.object(local_models.subprocess, 'run') as run:
+            with self.assertRaisesRegex(ValueError, 'still selected'):
+                local_models.uninstall(self.store, 'job', confirm=True)
+        run.assert_not_called()
+
     def test_explicit_latest_import_matches_the_untagged_selection(self):
         self.store.put('providers', {**self.store.get('providers', 'p'), 'model': ''})
         self.store.put('model_imports', {'id': 'job', 'name': 'imported:latest', 'provider_id': 'p',
