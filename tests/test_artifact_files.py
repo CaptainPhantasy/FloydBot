@@ -26,6 +26,17 @@ class ArtifactFilesTest(unittest.TestCase):
         self.store.artifact_delete(record['id'], delete_file=True)
         self.assertTrue(outside.is_file())
 
+    def test_removing_a_record_without_deleting_its_file_keeps_the_file_through_a_sweep(self):
+        retained = self.store.directory / 'artifacts' / 'run1' / 'deliverable.txt'
+        retained.parent.mkdir(parents=True); retained.write_text('keep this')
+        record = self.store.artifact(path=str(retained), kind='text', title='deliverable')
+        self.store.artifact_delete(record['id'])
+        self.assertTrue(retained.is_file())
+        directory = self.store.directory
+        self.store.db.close()
+        self.store = Store(directory)
+        self.assertTrue(retained.is_file())
+
     def test_sweep_removes_only_unreferenced_files_and_thumbnails(self):
         kept = self.store.directory / 'artifacts' / 'run1' / 'kept.png'
         kept.parent.mkdir(parents=True); kept.write_bytes(b'png')

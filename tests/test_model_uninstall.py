@@ -38,12 +38,20 @@ class ModelUninstallTest(unittest.TestCase):
         self.assertNotIn('imported', self.store.get('providers', 'p')['models'])
 
     def test_uninstall_is_refused_while_the_model_is_selected_or_importing(self):
-        self.store.put('bots', {'id': 'b', 'name': 'Floyd', 'provider_id': 'p', 'model': 'imported'})
+        self.store.put('providers', {**self.store.get('providers', 'p'), 'model': 'imported'})
+        self.store.put('bots', {'id': 'b', 'name': 'Floyd', 'provider_id': 'p', 'model': ''})
         with patch.object(local_models.subprocess, 'run') as run:
             with self.assertRaisesRegex(ValueError, 'still selected'):
                 local_models.uninstall(self.store, 'job', confirm=True)
         run.assert_not_called()
         self.assertIsNotNone(self.store.get('model_imports', 'job'))
+        self.store.delete_document('bots', 'b')
+        self.store.put('settings', {**(self.store.get('settings', 'main') or {}),
+                                    'provider_id': 'p', 'model': ''})
+        with patch.object(local_models.subprocess, 'run') as run:
+            with self.assertRaisesRegex(ValueError, 'default model'):
+                local_models.uninstall(self.store, 'job', confirm=True)
+        run.assert_not_called()
         self.store.put('model_imports', {'id': 'job', 'name': 'imported', 'provider_id': 'p', 'status': 'running'})
         with self.assertRaisesRegex(ValueError, 'Stop the import'):
             local_models.uninstall(self.store, 'job', confirm=True)

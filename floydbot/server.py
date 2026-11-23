@@ -210,11 +210,16 @@ def import_knowledge(store, bot_id, path, scope='bot'):
 
 def adopt_attachments(store, chat, attachments):
     """Move uploads made before the conversation existed into its own folder."""
+    adopted, moved = adopt_attachments_with_rollback(store, chat, attachments)
+    return adopted
+
+
+def adopt_attachments_with_rollback(store, chat, attachments):
     if not attachments:
-        return attachments
+        return attachments, []
     source_root = (store.directory / 'attachments' / 'unfiled').resolve()
     target_root = _chat_attachment_path(store, chat['id']).resolve()
-    adopted = []
+    adopted, moves = [], []
     for item in attachments:
         if not isinstance(item, dict) or not item.get('path'):
             adopted.append(item)
@@ -236,9 +241,22 @@ def adopt_attachments(store, chat, attachments):
         if artifact:
             store.artifact_rehome(artifact['id'], str(destination), chat['id'], chat.get('bot_id', ''))
         adopted.append({**item, 'path': str(destination)})
+        moves.append((str(source), str(destination), artifact.get('id') if artifact else ''))
     try: source_root.rmdir()
     except OSError: pass
-    return adopted
+    return adopted, moves
+
+
+def undo_attachment_adoption(store, chat, moves):
+    for old_path, new_path, artifact_id in moves:
+        source = Path(new_path)
+        if not source.is_file():
+            continue
+        Path(old_path).parent.mkdir(parents=True, exist_ok=True)
+        try: shutil.move(str(source), old_path)
+        except OSError: continue
+        if artifact_id:
+            store.artifact_rehome(artifact_id, old_path, '', '')
 
 
 def fork_chat(store, chat_id, message_id):
@@ -914,8 +932,13 @@ def make_server(port, directory):
             if path == '/api/run':
                 chat = store.get('chats', d['chat_id'])
                 if not chat: raise ValueError('Chat not found.')
-                attachments = adopt_attachments(store, chat, d.get('attachments') or [])
-                return self.send_json(engine.start(d['chat_id'], d['prompt'], d.get('mode', 'chat'), attachments))
+                attachments, moves = adopt_attachments_with_rollback(store, chat, d.get('attachments') or [])
+                try:
+                    run = engine.start(d['chat_id'], d['prompt'], d.get('mode', 'chat'), attachments)
+                except Exception:
+                    undo_attachment_adoption(store, chat, moves)
+                    raise
+                return self.send_json(run)
             if path == '/api/stop':
                 if not engine.stop(d['id']):
                     raise ValueError('This run is not active. If it was interrupted, open its conversation to resume it.')

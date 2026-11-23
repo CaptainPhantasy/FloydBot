@@ -206,11 +206,11 @@ def restore(store, archive_path, confirm):
                     store.db.backup(snapshot)
                 finally:
                     snapshot.close()
-                (safety / 'manifest.json').write_text(_manifest(store))
                 for directory in DIRECTORIES:
                     current = store.directory / directory
                     if current.is_dir():
                         shutil.copytree(current, safety / directory, dirs_exist_ok=True, symlinks=False)
+                (safety / 'manifest.json').write_text(_manifest(store))
                 with store.db:
                     for table in TABLES:
                         restored[table] = _copy_table(source, store.db, table)

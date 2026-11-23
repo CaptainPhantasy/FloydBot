@@ -847,6 +847,16 @@ class Store:
             self.db.execute('INSERT INTO artifacts_fts(key,owner,text) VALUES(?,?,?)',
                             (identity, chat_id, (row['title'] or '') + ' ' + str(path)))
 
+    def keep_artifact_file(self, path):
+        """Remember a managed file the owner chose to retain without its library record."""
+        try: resolved = str(Path(str(path or '')).resolve())
+        except OSError: return
+        if not Path(resolved).is_file():
+            return
+        with self.lock, self.db:
+            self.db.execute("INSERT OR REPLACE INTO documents VALUES('kept_artifacts',?,?)",
+                            (resolved, json.dumps({'id': resolved, 'path': resolved})))
+
     def discard_artifact_file(self, path):
         """Remove a file only when it lives in FloydBot's own artifacts folder."""
         root = (self.directory / 'artifacts').resolve()
@@ -867,12 +877,16 @@ class Store:
         thumbs = self.directory / 'thumbs'
         with self.lock:
             rows = self.db.execute('SELECT id,path FROM artifacts').fetchall()
+            kept = self.db.execute("SELECT body FROM documents WHERE kind='kept_artifacts'").fetchall()
         ids = {row['id'] for row in rows}
         known = set()
         for row in rows:
             if row['path']:
                 try: known.add(str(Path(row['path']).resolve()))
                 except OSError: pass
+        for row in kept:
+            try: known.add(str(Path(_json(row['body'], {}).get('path', '')).resolve()))
+            except OSError: pass
         removed = 0
         if root.is_dir():
             for path in sorted(root.rglob('*'), key=lambda item: len(item.parts), reverse=True):
@@ -902,6 +916,11 @@ class Store:
         (self.directory / 'thumbs' / (identity + '.png')).unlink(missing_ok=True)
         if delete_file:
             self.discard_artifact_file(record.get('path'))
+        elif record.get('path'):
+            root = (self.directory / 'artifacts').resolve()
+            try: managed = Path(record['path']).resolve().is_relative_to(root)
+            except OSError: managed = False
+            if managed: self.keep_artifact_file(record['path'])
         return identity
 
     def artifact_for_path(self, path):

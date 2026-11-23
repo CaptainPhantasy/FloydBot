@@ -294,9 +294,9 @@ def delete(store, identity, confirm=False):
     except Exception: old_config = {}
     oauth_identity = (old_config.get('oauth') or {}).get('identity')
     disconnect(store, identity)
-    providers.secret_delete('mcp-' + identity)
     if oauth_identity:
         providers.secret_delete('mcp-oauth-' + oauth_identity)
+    providers.secret_delete('mcp-' + identity)
     store.delete_document('mcp_connections', identity)
     for bot in bots:
         store.put('bots', {**bot, 'mcp_connection_ids': [x for x in bot['mcp_connection_ids'] if x != identity]})

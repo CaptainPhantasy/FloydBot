@@ -240,14 +240,18 @@ class Engine:
             known = {run['id'] for run in runs}
             runs = runs + [{'id': identity} for identity in self.active if identity not in known]
         for run in runs:
-            current = self.store.get('runs', run['id'])
-            if (current and current.get('status') == 'running' and run['id'] not in self.active):
-                current.update(status='interrupted', resumable=True, finished=time.time(),
-                               error='No worker was running this work; it was marked interrupted.')
-                self.store.put('runs', current)
-                try: self.store.task_sync_run(current)
+            reconciled = None
+            with self.lock:
+                current = self.store.get('runs', run['id'])
+                if current and current.get('status') == 'running' and run['id'] not in self.active:
+                    current.update(status='interrupted', resumable=True, finished=time.time(),
+                                   error='No worker was running this work; it was marked interrupted.')
+                    self.store.put('runs', current)
+                    reconciled = current
+            if reconciled:
+                try: self.store.task_sync_run(reconciled)
                 except Exception: pass
-                self.store.event(run['id'], 'done', current)
+                self.store.event(run['id'], 'done', reconciled)
                 continue
             self.stop(run['id'])
         return [run['id'] for run in runs]

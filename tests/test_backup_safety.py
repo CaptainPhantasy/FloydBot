@@ -45,6 +45,20 @@ class BackupSafetyTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'readable'):
             backup.restore(self.store, bad, 'RESTORE')
 
+    def test_a_failed_file_copy_never_publishes_a_restorable_safety_copy(self):
+        media = self.store.directory / 'media'; media.mkdir()
+        (media / 'image.bin').write_bytes(b'data')
+        made = backup.create(self.store)
+        with patch.object(backup.shutil, 'copytree', side_effect=OSError('disk full')):
+            with self.assertRaisesRegex(OSError, 'disk full'):
+                backup.restore(self.store, made['path'], 'RESTORE')
+        safety = [item for item in backup.listing(self.store) if item['kind'] == 'safety']
+        self.assertEqual(len(safety), 1)
+        self.assertFalse(safety[0]['valid'])
+        self.assertFalse(safety[0]['restorable'])
+        folder = self.store.directory / 'backups' / safety[0]['name']
+        self.assertFalse((folder / 'manifest.json').exists())
+
     def test_restore_reconciles_running_runs_tasks_and_notifications(self):
         self.store.put('bots', {'id': 'floyd', 'name': 'Floyd'})
         self.store.put('chats', {'id': 'c', 'title': 'Work', 'bot_id': 'floyd', 'created': 1, 'updated': 1})

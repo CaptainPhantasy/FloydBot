@@ -133,13 +133,16 @@ def uninstall(store, identity, confirm=False):
     if not name: raise ValueError('This import has no model name.')
     variants = (name, name + ':latest')
     settings = store.get('settings', 'main') or {}
-    bots = [bot.get('name', '') for bot in store.all('bots')
-            if bot.get('provider_id') == provider['id'] and bot.get('model') in variants]
-    chats = [chat.get('title', '') for chat in store.all('chats')
-             if chat.get('provider_id') == provider['id'] and chat.get('model') in variants]
-    schedules = [schedule.get('name', '') for schedule in store.all('schedules')
-                 if schedule.get('provider_id') == provider['id'] and schedule.get('model') in variants]
-    default = settings.get('provider_id') == provider['id'] and settings.get('model') in variants
+
+    def selects(record):
+        if record.get('provider_id') != provider['id']: return False
+        return (record.get('model') or provider.get('model') or '') in variants
+
+    bots = [bot.get('name', '') for bot in store.all('bots') if selects(bot)]
+    chats = [chat.get('title', '') for chat in store.all('chats') if selects(chat)]
+    schedules = [schedule.get('name', '') for schedule in store.all('schedules') if selects(schedule)]
+    default = selects({'provider_id': settings.get('provider_id'),
+                       'model': settings.get('model')})
     blockers = {'bots': bots, 'chats': chats, 'schedules': schedules, 'default': default}
     plan = {'confirm': bool(confirm), 'model': name, 'provider': provider.get('name', ''),
             'blockers': blockers}

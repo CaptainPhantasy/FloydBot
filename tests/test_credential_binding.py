@@ -80,7 +80,7 @@ class CredentialBindingTest(unittest.TestCase):
              patch('floydbot.providers.secret_delete') as removed:
             mcp_connections.delete(self.store, 'm', confirm=True)
         self.assertEqual([call.args[0] for call in removed.call_args_list],
-                         ['mcp-m', 'mcp-oauth-m-abc123'])
+                         ['mcp-oauth-m-abc123', 'mcp-m'])
 
     def test_environment_provider_keys_are_registered_for_redaction(self):
         with patch.dict(os.environ, {'AUDIT_PROVIDER_KEY': 'env-secret-value'}):
