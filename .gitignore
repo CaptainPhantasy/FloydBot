@@ -6,10 +6,21 @@ __pycache__/
 .env
 test-results/
 workspace/
-evidence/source-excerpts.json
-evidence/tailscale-serve-before.json
-evidence/screenshots/*failure*
-evidence/**/failure*.png
+
+# Local evidence, audits and internal notes stay on this Mac.
+evidence/
+dogfood-output/
+docs/
+BLUEPRINT.md
+AGENTS.md
+CLAUDE.md
+REQUIREMENTS.md
+tools/verify_mvp.py
+tools/inspect_grokbot.py
+
+# Scratch work
+.tmp/
+.scratch/
 
 *.floydbot-backup-*
 

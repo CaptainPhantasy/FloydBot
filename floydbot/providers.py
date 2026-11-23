@@ -116,6 +116,57 @@ def secret_save(identity, value):
         raise ValueError('API key was not saved to macOS Keychain. You can use an environment variable instead.')
 
 
+def secret_delete(identity):
+    # 44 is the documented "item not found" status.
+    p = subprocess.run(['/usr/bin/security', 'delete-generic-password', '-s', 'FLOYDBOT', '-a', identity],
+                       capture_output=True, text=True)
+    if p.returncode not in (0, 44):
+        raise ValueError('The saved API key could not be removed from macOS Keychain.')
+
+
+def delete(store, identity, confirm=False):
+    """Report, then remove, a provider and its saved key."""
+    profile = store.get('providers', identity)
+    if not profile:
+        raise ValueError('Provider not found.')
+    bots = [bot for bot in store.all('bots') if bot.get('provider_id') == identity]
+    settings = store.get('settings', 'main') or {}
+    chats = [chat for chat in store.all('chats') if chat.get('provider_id') == identity]
+    schedules = [job for job in store.all('schedules') if job.get('provider_id') == identity]
+    active = [run for run in store.active_runs() if run.get('provider_id') == identity]
+    blockers = {'bots': [bot.get('name', '') for bot in bots],
+                'default': settings.get('provider_id') == identity,
+                'chats': [chat.get('title', '') for chat in chats],
+                'schedules': [job.get('name', '') for job in schedules],
+                'active_runs': len(active)}
+    blocked = any((blockers['bots'], blockers['default'], blockers['chats'],
+                   blockers['schedules'], blockers['active_runs']))
+    plan = {'provider': {'id': identity, 'name': profile.get('name', '')},
+            'models': list(profile.get('models') or []),
+            'key_stored': bool(profile.get('has_key')),
+            'blockers': blockers}
+    if not confirm:
+        return plan
+    if blocked:
+        parts = []
+        if blockers['bots']:
+            parts.append(f"{len(blockers['bots'])} bot(s): " + ', '.join(blockers['bots']))
+        if blockers['default']:
+            parts.append('your default model')
+        if blockers['chats']:
+            parts.append(f"{len(blockers['chats'])} conversation(s): " + ', '.join(blockers['chats'][:5]))
+        if blockers['schedules']:
+            parts.append(f"{len(blockers['schedules'])} schedule(s): " + ', '.join(blockers['schedules'][:5]))
+        if blockers['active_runs']:
+            parts.append(f"{blockers['active_runs']} active run(s)")
+        raise ValueError('This provider is still in use. Reassign or remove: ' + '; '.join(parts))
+    if profile.get('has_key'):
+        secret_delete(identity)
+    store.delete_document('providers', identity)
+    store.audit('provider-delete', identity, detail={'name': profile.get('name', '')})
+    return {**plan, 'deleted': identity}
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         raise ValueError('Provider redirected the request. Set its final API address in settings.')

@@ -15,7 +15,8 @@ async function refresh() {
   document.body.classList.toggle('light',state.settings.theme==='light');
   $('#workspace-name').textContent = state.settings.workspace;
   $('#bot-select').innerHTML=state.bots.map(b=>`<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
-  $('#bot-select').value=state.chats.find(c=>c.id===currentChat)?.bot_id||selectedBot;
+  const selected=state.bots.some(b=>b.id===selectedBot)?selectedBot:'floyd';
+  $('#bot-select').value=state.chats.find(c=>c.id===currentChat)?.bot_id||selected;
   $('#mode-label').textContent=state.settings.coding?.label || 'Choose your coding tool';
   renderChatList();updateConnectionLabel();
 }
@@ -56,13 +57,26 @@ function view(name) {
   if(name==='files')safe(()=>renderFiles())();
 }
 let filePath='', fileFolder='';
+function trashFile(path,directory,currentFolder){
+  dialog(`<h2>Move ${esc(path.split('/').pop()||path)} to the Trash?</h2><p>${directory?'This folder and everything inside it':'This item'} moves to your Mac’s Trash, where you can restore it. Nothing is permanently erased.</p>`,async()=>{
+    await api('file-delete',{path,confirm:true});
+    await renderFiles(currentFolder);
+    toast('Moved to Trash.');
+  });
+  $('#editor-form [type=submit]').textContent='Move to Trash';
+  $('#editor-form [type=submit]').classList.add('danger-fill');
+}
+
 async function renderFiles(path=fileFolder||state.settings.workspace) {
   const d=await api('files?path='+encodeURIComponent(path));fileFolder=d.path;
-  $('#files-view').innerHTML=`<div class="page-intro"><div><h1>Files & drives</h1><p>Open, edit, upload, and download files from this device.</p></div></div><div class="drive-shortcuts"><button data-folder="${esc(state.settings.workspace)}">Workspace</button><button data-folder="/Volumes">All drives</button>${d.drives.map(v=>`<button data-folder="${esc(v.path)}">▤ ${esc(v.name)}</button>`).join('')}</div><form id="path-form" class="path-form"><button type="button" id="folder-up" aria-label="Parent folder">↑</button><input aria-label="Folder path" name="path" value="${esc(d.path)}"><button class="primary">Open</button></form><div class="row"><button id="new-file">＋ New file</button><button id="new-folder">＋ Folder</button><button id="upload-file">Upload from this device</button><input id="drive-upload" type="file" multiple hidden><button id="use-folder">Use as workspace</button></div><div class="file-list" data-path="${esc(d.path)}">${d.entries.map(e=>`<div class="file-row"><button data-file="${esc(e.path)}" data-directory="${e.directory}"><span>${e.directory?'▤':'◇'}</span> ${esc(e.name)}</button><small>${e.directory?'Folder':e.bytes===null?'Unavailable':e.bytes.toLocaleString()+' B'}</small>${e.directory?'':`<a href="/api/file-download?path=${encodeURIComponent(e.path)}" download title="Download ${esc(e.name)}">↓</a>`}</div>`).join('')||'<div class="empty">This folder is empty.</div>'}</div><div id="file-editor"></div>`;
+  const systemDrive=/^(\.|Recovery$|Preboot$|VM$|Update$|com\.apple\.)/i;
+  const driveButtons=d.drives.filter(v=>!systemDrive.test(v.name)).map(v=>`<button data-folder="${esc(v.path)}">▤ ${esc(v.name)}</button>`).join('');
+  $('#files-view').innerHTML=`<div class="page-intro"><div><h1>Files & drives</h1><p>Open, edit, upload, and download files from this device.</p></div></div><div class="drive-shortcuts"><button data-folder="${esc(state.settings.workspace)}">Workspace</button><button data-folder="/Volumes">All drives</button>${driveButtons}</div><form id="path-form" class="path-form"><button type="button" id="folder-up" aria-label="Parent folder">↑</button><input aria-label="Folder path" name="path" value="${esc(d.path)}"><button class="primary">Open</button></form><div class="row"><button id="new-file">＋ New file</button><button id="new-folder">＋ Folder</button><button id="upload-file">Upload from this device</button><input id="drive-upload" type="file" multiple hidden><button id="use-folder">Use as workspace</button></div><div class="file-list" data-path="${esc(d.path)}">${d.entries.map(e=>`<div class="file-row"><button data-file="${esc(e.path)}" data-directory="${e.directory}"><span>${e.directory?'▤':'◇'}</span> ${esc(e.name)}</button><small>${e.directory?'Folder':e.bytes===null?'Unavailable':e.bytes.toLocaleString()+' B'}</small>${e.directory?'':`<a href="/api/file-download?path=${encodeURIComponent(e.path)}" download title="Download ${esc(e.name)}">↓</a>`}<button data-delete-file="${esc(e.path)}" data-directory="${e.directory}" class="danger" title="Move to Trash">Delete</button></div>`).join('')||'<div class="empty">This folder is empty.</div>'}</div><div id="file-editor"></div>`;
   document.querySelectorAll('[data-folder]').forEach(b=>b.onclick=safe(()=>renderFiles(b.dataset.folder)));
   $('#folder-up').onclick=safe(()=>renderFiles(d.parent));
   $('#path-form').onsubmit=safe(e=>{e.preventDefault();return renderFiles(new FormData(e.target).get('path'));});
   $('#use-folder').onclick=safe(async()=>{await api('settings',{workspace:d.path});await refresh();toast('Default workspace: '+d.path);});
+  document.querySelectorAll('[data-delete-file]').forEach(b=>b.onclick=()=>trashFile(b.dataset.deleteFile,b.dataset.directory==='true',d.path));
   document.querySelectorAll('[data-file]').forEach(b=>b.onclick=safe(async()=>{
     if(b.dataset.directory==='true')return renderFiles(b.dataset.file);
     const f=await api('file?path='+encodeURIComponent(b.dataset.file));openFileEditor(f.path,f.content);
@@ -72,17 +86,57 @@ async function renderFiles(path=fileFolder||state.settings.workspace) {
   $('#upload-file').onclick=()=>$('#drive-upload').click();
   $('#drive-upload').onchange=safe(async e=>{for(const f of e.target.files){const bytes=new Uint8Array(await f.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));await api('file-upload',{path:d.path+'/'+f.name,base64:btoa(binary)});}await renderFiles(d.path);toast('Upload complete.');});
 }
+let fileDraftWriters=new Map();
+const fileDraftKey=path=>'floydbot-file-draft:'+path;
+function readFileDraft(path){try{return localStorage.getItem(fileDraftKey(path));}catch{return null;}}
+function writeFileDraft(path,content,writer){try{localStorage.setItem(fileDraftKey(path),content);}catch{}if(writer)fileDraftWriters.set(path,writer);}
+function clearFileDraft(path){try{localStorage.removeItem(fileDraftKey(path));}catch{}fileDraftWriters.delete(path);}
+let fileDraftTimer=null,fileDraftFlush=null,fileDraftOwner=null,fileEditorOwner=null,filePathGeneration=new Map();
+function flushFileDraft(){clearTimeout(fileDraftTimer);fileDraftTimer=null;const flush=fileDraftFlush;fileDraftFlush=null;fileDraftOwner=null;if(flush)flush();}
+window.addEventListener('beforeunload',flushFileDraft);
 function openFileEditor(path,content) {
-  filePath=path;$('#file-editor').innerHTML=`<div class="card"><div class="row end"><h2>File editor</h2><button id="close-file">Close editor</button></div><form id="save-file">${field('File path','path',path)}<label class="field">File content<textarea name="content" id="file-content" spellcheck="false">${esc(content)}</textarea></label><div class="row"><button type="submit" class="primary">Save file</button><a id="download-edited" href="/api/file-download?path=${encodeURIComponent(path)}" download>Download to this device ↓</a></div><p id="file-save-status">Saving an existing file keeps a timestamped copy of its previous contents.</p></form></div>`;
+  flushFileDraft();
+  const owner={};fileEditorOwner=owner;
+  filePathGeneration.set(path,(filePathGeneration.get(path)||0)+1);
+  filePath=path;
+  let draftPath=path;
+  const saved=readFileDraft(draftPath),restored=saved!==null&&saved!==content;
+  if(saved!==null)fileDraftWriters.set(draftPath,owner);
+  let baseline=content;
+  $('#file-editor').innerHTML=`<div class="card"><div class="row end"><h2>File editor</h2><button id="close-file">Close editor</button></div><form id="save-file">${field('File path','path',path)}<label class="field">File content<textarea name="content" id="file-content" spellcheck="false">${esc(restored?saved:content)}</textarea></label><div class="row"><button type="submit" class="primary">Save file</button><button type="button" id="discard-file-draft" ${restored?'':'hidden'}>Discard draft</button><a id="download-edited" href="/api/file-download?path=${encodeURIComponent(path)}" download>Download to this device ↓</a></div><p id="file-save-status" role="status">${restored?'Unsaved draft restored on this device. Saving replaces the file on your Mac.':'Saving an existing file keeps a timestamped copy of its previous contents.'}</p></form></div>`;
   $('#file-editor').scrollIntoView({behavior:'smooth',block:'start'});
-  $('#close-file').onclick=()=>$('#file-editor').innerHTML='';
-  $('#save-file').onsubmit=safe(async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));const r=await api('file-save',d);filePath=r.written;$('#file-save-status').textContent='Saved '+r.bytes+' bytes to '+r.written;$('#download-edited').href='/api/file-download?path='+encodeURIComponent(r.written);toast('File saved on your Mac.');});
+  const area=$('#file-content'),status=$('#file-save-status'),discard=$('#discard-file-draft'),download=$('#download-edited');
+  const saveDraft=()=>{if(area.value===baseline)clearFileDraft(draftPath);else writeFileDraft(draftPath,area.value,owner);};
+  fileDraftFlush=saveDraft;fileDraftOwner=owner;
+  area.oninput=()=>{fileDraftFlush=saveDraft;fileDraftOwner=owner;clearTimeout(fileDraftTimer);fileDraftTimer=setTimeout(saveDraft,250);};
+  discard.onclick=()=>{if(fileEditorOwner!==owner)return;if(fileDraftOwner===owner){clearTimeout(fileDraftTimer);fileDraftFlush=null;fileDraftOwner=null;}clearFileDraft(draftPath);area.value=baseline;discard.hidden=true;status.textContent='Draft discarded. The file on your Mac is unchanged.';};
+  $('#close-file').onclick=()=>{if(fileEditorOwner!==owner)return;if(fileDraftOwner===owner)flushFileDraft();else{const value=area.value;if(value!==baseline)writeFileDraft(draftPath,value,owner);else clearFileDraft(draftPath);}if(area.value!==baseline)toast('Draft kept on this device.');fileEditorOwner=null;$('#file-editor').innerHTML='';};
+  $('#save-file').onsubmit=safe(async e=>{
+    e.preventDefault();clearTimeout(fileDraftTimer);
+    const d=Object.fromEntries(new FormData(e.target)),submitted=String(d.content);
+    const generations=new Map(filePathGeneration);
+    const r=await api('file-save',d);
+    const stillActive=fileEditorOwner===owner,originalPath=draftPath;
+    const canMutate=path=>filePathGeneration.get(path)===generations.get(path);
+    const replaceDraft=(path,value)=>{if(!canMutate(path))return;const writer=fileDraftWriters.get(path);if(writer!==undefined&&writer!==owner)return;if(value===null)clearFileDraft(path);else writeFileDraft(path,value,owner);};
+    if(originalPath!==r.written&&canMutate(originalPath))replaceDraft(originalPath,null);
+    draftPath=r.written;baseline=submitted;
+    if(stillActive)filePath=r.written;
+    if(canMutate(r.written)){
+      if(area.value!==submitted)replaceDraft(r.written,area.value);
+      else replaceDraft(r.written,null);
+    }
+    if(stillActive&&area.value!==submitted){fileDraftFlush=saveDraft;fileDraftOwner=owner;discard.hidden=false;status.textContent='Saved '+r.bytes+' bytes to '+r.written+'. Newer edits are kept as a draft on this device.';}
+    else if(stillActive){fileDraftFlush=null;fileDraftOwner=null;discard.hidden=true;status.textContent='Saved '+r.bytes+' bytes to '+r.written;}
+    download.href='/api/file-download?path='+encodeURIComponent(r.written);
+    toast('File saved on your Mac.');
+  });
 }
 function welcome() {
   currentChat=null; activeRun=null;
   $('#send').disabled=false; $('#stop').hidden=true;
   $('#chat-workspace').textContent=state.settings.workspace;
-  $('#export-chat').hidden=true;$('#archive-chat').hidden=true;
+  $('#export-chat').hidden=true;$('#archive-chat').hidden=true;$('#rename-chat').hidden=true;$('#delete-chat').hidden=true;
   $('#conversation').innerHTML=`<div class="welcome"><div class="eyebrow">A LITTLE LESS FRICTION. A LOT MORE FLOYD.</div><h1>Your next idea.<br><em>Already in motion.</em></h1><p>A personal assistant that works where you do. Connect your models, bring your tools, and make something happen.</p><div class="suggestions"><button class="suggestion" data-prompt="Explore my workspace and tell me what projects are here."><span>⌘</span><strong>Build something</strong><small>Explore a project or work on code</small></button><button class="suggestion" data-prompt="Help me turn an idea into a concrete plan."><span>↗</span><strong>Think it through</strong><small>Make a plan and find your next step</small></button><button class="suggestion" data-prompt="List the files in my workspace and help me find what I need."><span>▤</span><strong>Work with my files</strong><small>Read, organize, and create locally</small></button></div><div class="workspace-strip"><span>LOCAL WORKSPACE</span> Connected to your computer</div></div>`;
   $('#conversation').querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>{$('#prompt').value=b.dataset.prompt;$('#prompt').focus();});
   renderChatList();updateConnectionLabel();
@@ -109,7 +163,7 @@ async function openChat(id, follow=true) {
   const d=await api('chats/'+id);
   $('#bot-select').value=d.chat.bot_id;
   $('#chat-workspace').textContent=d.chat.workspace||state.settings.workspace;
-  $('#export-chat').hidden=false;$('#archive-chat').hidden=false;$('#archive-chat').textContent=d.chat.archived?'Restore':'Archive';
+  $('#export-chat').hidden=false;$('#archive-chat').hidden=false;$('#rename-chat').hidden=false;$('#delete-chat').hidden=false;$('#archive-chat').textContent=d.chat.archived?'Restore':'Archive';
   const bot=state.bots.find(x=>x.id===d.chat.bot_id), parent=state.bots.find(x=>x.id===bot?.orchestrator_id);
   const report=d.runs.find(r=>r.report_id);
   $('#conversation').innerHTML=(parent?`<div class="team-chat-note">${botAvatar(bot,'avatar-small')} ${esc(bot.name)} · ${bot.report_only_to_orchestrator?'Reports only to':'Assigned to'} ${esc(parent.name)}. You can work with this bot directly.${report?' Latest report delivered.':''}</div>`:'')+d.messages.map(renderMessage).join('');
@@ -158,7 +212,7 @@ async function pollRun(id) {
 }
 function field(label,name,value='',type='text',help='') {return `<label class="field">${label}<input name="${name}" type="${type}" value="${esc(value)}">${help?'<small>'+help+'</small>':''}</label>`;}
 function textarea(label,name,value='',help='') {return `<label class="field">${label}<textarea name="${name}">${esc(value)}</textarea>${help?'<small>'+help+'</small>':''}</label>`;}
-function dialog(html,submit) {$('#editor-form [type=submit]').hidden=false;$('#editor-form [type=submit]').textContent='Save';$('#editor-content').innerHTML=html;$('#editor').showModal();$('#editor-form').onsubmit=safe(async e=>{e.preventDefault();const b=$('#editor-form button[type=submit]');b.disabled=true;try{await submit(Object.fromEntries(new FormData(e.target)));$('#editor').close();await refresh();view(currentView);}finally{b.disabled=false;}});}
+function dialog(html,submit) {$('#editor-form [type=submit]').hidden=false;$('#editor-form [type=submit]').textContent='Save';$('#editor-content').innerHTML=html;if(!$('#editor').open)$('#editor').showModal();$('#editor-form').onsubmit=safe(async e=>{e.preventDefault();const b=$('#editor-form button[type=submit]');b.disabled=true;try{await submit(Object.fromEntries(new FormData(e.target)));$('#editor').close();await refresh();view(currentView);}finally{b.disabled=false;}});}
 function editProvider(profile={}) {
   dialog(`<h2>${profile.id?'Edit':'Connect'} a model provider</h2><p>Use your own account or a local server. The API address and model name are yours to choose.</p>${field('Connection name','name',profile.name||'')}
   <label class="field">API format<select name="kind"><option value="openai">OpenAI-compatible (OpenAI, xAI, OpenRouter, custom)</option><option value="anthropic">Anthropic-compatible</option><option value="ollama">Ollama</option></select></label>
@@ -184,11 +238,23 @@ function renderSettings() {
   <div class="card"><h2>Model library</h2><p>Save providers and models, then assign each bot the connection you choose.</p><button id="open-model-library">Open Models & providers ↗</button></div>
   <div class="card"><h2>Agent browser · Safari</h2><p>Bots use Apple’s separate Safari automation session. It does not use your ordinary profiles or personal AutoFill passwords. Your Chrome browser stays yours.</p><button id="check-browser">Check Safari connection</button><p id="browser-status" role="status"></p><button id="open-browser-logins">Choose browser logins ↗</button></div>
   <form id="preferences"><div class="card"><h2>Your coding platform</h2><p>Coding mode runs the program you choose. Each program keeps its own account and settings. The built-in agent uses the provider and model you assigned to the bot.</p><label class="field">Default coding platform<select id="coding-select" name="coding_id"><option value="">Choose during setup…</option>${state.coding_platforms.map(p=>`<option value="${p.id}">${esc(p.label)}${p.available||p.id==='custom'?'':' · not installed'}</option>`).join('')}</select></label><button type="button" id="browse-coding-command">Browse programs…</button><div id="coding-fields">${field('Command or full executable path','command',c.command||'')}${textarea('Arguments (JSON array)','args',JSON.stringify(c.args||['{prompt}']),'The {prompt} placeholder is replaced with your request. Arguments are passed directly to the program, without a shell.')}</div></div>
+  <div class="card"><h2>Version history</h2><p>Copies saved when files are overwritten or edited. Clearing history frees these copies; your current files are unchanged.</p><div class="row"><button id="refresh-versions">Refresh</button><button id="clear-versions" class="danger">Clear version history…</button></div><p id="version-summary" class="subtle">Checking…</p></div>
+  <div class="card"><h2>Coding worktrees</h2><p>Isolated copies made for coding runs. Cleanup removes copies whose runs have finished; uncommitted changes inside them are discarded.</p><div class="row"><button id="refresh-worktrees">Refresh</button><button id="cleanup-worktrees" class="danger">Clean up finished…</button></div><div id="worktree-list" class="backup-list"></div></div>
+  <div class="card"><h2>Backups</h2><p>Snapshots of your conversations, bots, knowledge, settings and managed files. Restoring replaces this instance; a safety copy is made first.</p><div class="row"><button id="create-backup" class="primary">Create backup now</button><button id="refresh-backups">Refresh</button></div><div id="backup-list" class="backup-list"></div></div>
   <div class="card"><h2>Workspace & appearance</h2>${field('Default working directory','workspace',state.settings.workspace)}<button type="button" id="browse-workspace">Browse folders…</button><label class="field">Appearance<select name="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label><p>Local tools execute your requests directly. Your operating system and selected coding program retain their own permissions.</p><button class="primary" type="submit">Save preferences</button></div></form>`;
   $('#open-model-library').onclick=()=>view('models');
   $('#browse-coding-command').onclick=safe(()=>pickMacPath({title:'Choose coding program',kind:'executable',start:'/usr/local/bin',onChoose:path=>{$('#preferences [name=command]').value=path;$('#coding-select').value='custom';$('#coding-fields').hidden=false;}}));
   $('#browse-workspace').onclick=safe(()=>pickMacPath({title:'Choose working folder',kind:'folder',onChoose:path=>{$('#preferences [name=workspace]').value=path;}}));
   $('#open-browser-logins').onclick=()=>view('logins');
+  $('#create-backup').onclick=safe(async()=>{const made=await api('backup',{});toast('Backup created · '+Math.round(made.bytes/1024)+' KB.');await renderBackups();});
+  $('#refresh-backups').onclick=safe(renderBackups);
+  renderBackups();
+  $('#refresh-worktrees').onclick=safe(renderWorktrees);
+  $('#cleanup-worktrees').onclick=()=>cleanupWorktrees();
+  renderWorktrees();
+  $('#refresh-versions').onclick=safe(renderVersionStorage);
+  $('#clear-versions').onclick=()=>clearVersions();
+  renderVersionStorage();
   $('#check-browser').onclick=safe(async()=>{const target=$('#browser-status');target.textContent='Connecting to Safari…';try{const r=await api('browser-status');target.textContent=r.version+' · '+r.tool_count+' native tools connected.';}catch(e){target.textContent=e.message;}});
   $('#coding-select').value=c.id||'';$('#preferences [name=theme]').value=state.settings.theme;
   $('#coding-fields').hidden=c.id==='builtin';
@@ -204,11 +270,12 @@ function renderModelLibrary() {
     const q=$('#model-search').value.toLowerCase();
     $('#provider-library').innerHTML=state.providers.filter(p=>[p.name,...modelNames(p)].some(x=>String(x).toLowerCase().includes(q))).map(p=>{
       const names=modelNames(p).filter(m=>String(p.name||'').toLowerCase().includes(q)||m.toLowerCase().includes(q));
-      return `<section class="card provider-card" data-library-provider="${esc(p.id)}"><div class="row end"><div><h2>${esc(p.name)}</h2><p>${esc({openai:'OpenAI-compatible',anthropic:'Anthropic-compatible',ollama:'Ollama'}[p.kind])} · ${esc(p.base_url)}</p></div><div class="row"><button data-discover="${esc(p.id)}">Discover models</button><button data-provider="${esc(p.id)}">Edit provider</button></div></div><p role="status">${p.catalog_error?'Could not refresh models: '+esc(p.catalog_error):p.catalog_updated?'Models updated '+new Date(p.catalog_updated*1000).toLocaleString():'Models will import automatically.'}</p>${p.catalog_warning?`<p>${esc(p.catalog_warning)}</p>`:''}<div class="model-list">${names.map(m=>`<div class="model-row"><span>${esc(m)}</span>${p.id===state.settings.provider_id&&m===defaultModel?'<span class="badge">YOUR DEFAULT</span>':`<button data-default-provider="${esc(p.id)}" data-default-model="${esc(m)}">Use as default</button>`}</div>`).join('')||'<p>No saved models. Edit this provider to add names, or discover models.</p>'}</div><div id="discovered-${esc(p.id)}"></div></section>`;
+      return `<section class="card provider-card" data-library-provider="${esc(p.id)}"><div class="row end"><div><h2>${esc(p.name)}</h2><p>${esc({openai:'OpenAI-compatible',anthropic:'Anthropic-compatible',ollama:'Ollama'}[p.kind])} · ${esc(p.base_url)}</p></div><div class="row"><button data-discover="${esc(p.id)}">Discover models</button><button data-provider="${esc(p.id)}">Edit provider</button><button data-delete-provider="${esc(p.id)}" class="danger">Delete</button></div></div><p role="status">${p.catalog_error?'Could not refresh models: '+esc(p.catalog_error):p.catalog_updated?'Models updated '+new Date(p.catalog_updated*1000).toLocaleString():'Models will import automatically.'}</p>${p.catalog_warning?`<p>${esc(p.catalog_warning)}</p>`:''}<div class="model-list">${names.map(m=>`<div class="model-row"><span>${esc(m)}</span>${p.id===state.settings.provider_id&&m===defaultModel?'<span class="badge">YOUR DEFAULT</span>':`<button data-default-provider="${esc(p.id)}" data-default-model="${esc(m)}">Use as default</button>`}</div>`).join('')||'<p>No saved models. Edit this provider to add names, or discover models.</p>'}</div><div id="discovered-${esc(p.id)}"></div></section>`;
     }).join('')||'<div class="empty">No matching providers or models.</div>';
     $('#provider-library').querySelectorAll('[data-provider]').forEach(b=>b.onclick=()=>editProvider(state.providers.find(p=>p.id===b.dataset.provider)));
     if (typeof appendSpendingControls === 'function') appendSpendingControls();
     $('#provider-library').querySelectorAll('[data-default-provider]').forEach(b=>b.onclick=safe(async()=>{await api('default-model',{provider_id:b.dataset.defaultProvider,model:b.dataset.defaultModel});await refresh();renderModelLibrary();toast('Your default model is saved.');}));
+    $('#provider-library').querySelectorAll('[data-delete-provider]').forEach(b=>b.onclick=safe(async()=>{const plan=await api('provider-delete',{id:b.dataset.deleteProvider});const bl=plan.blockers,problems=[];if(bl.bots.length)problems.push(bl.bots.length+' bot'+(bl.bots.length===1?'':'s')+': '+bl.bots.join(', '));if(bl.default)problems.push('your default model');if(bl.chats.length)problems.push(bl.chats.length+' conversation'+(bl.chats.length===1?'':'s')+': '+bl.chats.slice(0,5).join(', '));if(bl.schedules.length)problems.push(bl.schedules.length+' schedule'+(bl.schedules.length===1?'':'s')+': '+bl.schedules.slice(0,5).join(', '));if(bl.active_runs)problems.push(bl.active_runs+' active run'+(bl.active_runs===1?'':'s'));if(problems.length){toast('This provider is still in use. Reassign or remove: '+problems.join('; ')+'.');return;}dialog(`<h2>Delete ${esc(plan.provider.name)}?</h2><p>This removes the provider, its ${plan.models.length} saved model${plan.models.length===1?'':'s'}${plan.key_stored?' and its saved API key':''}. Other connections stay.</p>`,async()=>{await api('provider-delete',{id:plan.provider.id,confirm:true});});$('#editor-form [type=submit]').textContent='Delete provider';$('#editor-form [type=submit]').classList.add('danger-fill');}));
     $('#provider-library').querySelectorAll('[data-discover]').forEach(b=>b.onclick=safe(async()=>{
       b.disabled=true;try{
         const result=await syncModelLibrary(true,b.dataset.discover);const d={models:result.providers[0].catalog||[]};if(result.providers[0].catalog_error)throw new Error(result.providers[0].catalog_error);
@@ -222,8 +289,9 @@ function renderModelLibrary() {
   };
   $('#model-search').oninput=draw;draw();
   if(state.model_imports?.length){
-    const imports=document.createElement('section');imports.className='card';imports.innerHTML='<h2>Model imports</h2>'+state.model_imports.map(j=>`<div class="row"><span>${esc(j.name)} · ${esc(j.status)}</span><button data-import-job="${esc(j.id)}">View import</button></div>`).join('');$('#models-view').append(imports);
+    const imports=document.createElement('section');imports.className='card';imports.innerHTML='<h2>Model imports</h2>'+state.model_imports.map(j=>`<div class="row"><span>${esc(j.name)} · ${esc(j.status)}</span><button data-import-job="${esc(j.id)}">View import</button>${['running','queued'].includes(j.status)?'':`<button data-remove-import="${esc(j.id)}" class="danger">Remove</button>`}</div>`).join('');$('#models-view').append(imports);
     imports.querySelectorAll('[data-import-job]').forEach(b=>b.onclick=safe(()=>showModelImport(state.model_imports.find(j=>j.id===b.dataset.importJob))));
+    imports.querySelectorAll('[data-remove-import]').forEach(b=>b.onclick=safe(async()=>{await api('model-import-delete',{id:b.dataset.removeImport});await refresh();view('models');toast('Import record removed.');}));
   }
   if(!catalogSync&&state.providers.some(p=>!p.catalog_checked||Date.now()/1000-p.catalog_checked>=3600)){
     syncModelLibrary().then(()=>{if(currentView==='models')renderModelLibrary();}).catch(e=>toast(e.message));
@@ -236,7 +304,19 @@ function editBot(b={}) {
   let selectedAvatar=b.avatar||'', avatarRead=0;
   const managers=state.bots.filter(x=>x.is_orchestrator&&x.id!==b.id);
   const children=state.bots.filter(x=>x.orchestrator_id===b.id);
-  dialog(`<h2>${b.id?'Edit':'Create'} a bot</h2><div class="avatar-editor"><div id="avatar-preview">${botAvatar(b)}</div><div><label class="field">Avatar · PNG or JPEG<input type="file" id="bot-avatar-file" accept="image/png,image/jpeg,.png,.jpg,.jpeg"></label><button type="button" id="remove-bot-avatar">Remove avatar</button><small id="avatar-status" role="status"></small></div></div>${field('Name','name',b.name||'')}<label class="field">Provider for this bot<select name="provider_id"><option value="">Use my default</option>${state.providers.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label><div id="bot-model-field"><label class="field">Model for this bot<select name="model"></select></label></div><p id="bot-choice-note"></p><fieldset class="bot-team-settings"><legend>Role & reporting</legend><label class="login-choice"><input type="checkbox" name="is_orchestrator" ${b.is_orchestrator?'checked':''}> Make this bot an orchestrator</label><p>Orchestrators assign specialists in parallel, check their work, and own the complete deliverable.</p>${children.length?`<p id="demote-note" hidden>Removing this role makes its ${children.length} assigned bot${children.length===1?'':'s'} independent. Their model choices and instructions stay saved.</p>`:''}<label class="field">Reports to<select name="orchestrator_id"><option value="">Independent · no orchestrator</option>${managers.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label><label class="login-choice"><input type="checkbox" name="report_only_to_orchestrator" ${b.report_only_to_orchestrator?'checked':''}> Report only to the selected orchestrator</label><p id="report-choice-note"></p></fieldset>${textarea('Instructions · this bot’s specialty','instructions',b.instructions||'')}${textarea('Knowledge & reference material','knowledge',b.knowledge||'','Included in this bot’s conversations. You can also attach text files to individual messages.')}`,d=>api('bots',{...b,...d,avatar:selectedAvatar,is_orchestrator:$('#editor [name=is_orchestrator]').checked,report_only_to_orchestrator:$('#editor [name=report_only_to_orchestrator]').checked}));
+  dialog(`<h2>${b.id?'Edit':'Create'} a bot</h2><div class="avatar-editor"><div id="avatar-preview">${botAvatar(b)}</div><div><label class="field">Avatar · PNG or JPEG<input type="file" id="bot-avatar-file" accept="image/png,image/jpeg,.png,.jpg,.jpeg"></label><button type="button" id="remove-bot-avatar">Remove avatar</button><small id="avatar-status" role="status"></small></div></div>${field('Name','name',b.name||'')}<label class="field">Provider for this bot<select name="provider_id"><option value="">Use my default</option>${state.providers.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label><div id="bot-model-field"><label class="field">Model for this bot<select name="model"></select></label></div><p id="bot-choice-note"></p><fieldset class="bot-team-settings"><legend>Role & reporting</legend><label class="login-choice"><input type="checkbox" name="is_orchestrator" ${b.is_orchestrator?'checked':''}> Make this bot an orchestrator</label><p>Orchestrators assign specialists in parallel, check their work, and own the complete deliverable.</p>${children.length?`<p id="demote-note" hidden>Removing this role makes its ${children.length} assigned bot${children.length===1?'':'s'} independent. Their model choices and instructions stay saved.</p>`:''}<label class="field">Reports to<select name="orchestrator_id"><option value="">Independent · no orchestrator</option>${managers.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label><label class="login-choice"><input type="checkbox" name="report_only_to_orchestrator" ${b.report_only_to_orchestrator?'checked':''}> Report only to the selected orchestrator</label><p id="report-choice-note"></p></fieldset>${textarea('Instructions · this bot’s specialty','instructions',b.instructions||'')}${textarea('Knowledge & reference material','knowledge',b.knowledge||'','Included in this bot’s conversations. You can also attach text files to individual messages.')}${b.id&&b.id!=='floyd'?'<div class="danger-zone"><button type="button" id="delete-bot" class="danger-fill">Delete bot</button></div>':''}`,d=>api('bots',{...b,...d,avatar:selectedAvatar,is_orchestrator:$('#editor [name=is_orchestrator]').checked,report_only_to_orchestrator:$('#editor [name=report_only_to_orchestrator]').checked}));
+  if(b.id&&b.id!=='floyd') $('#delete-bot').onclick=safe(async()=>{
+    const plan=await api('bot-delete',{id:b.id});
+    const labels={chats:['conversation','conversations'],messages:['message','messages'],runs:['run','runs'],schedules:['scheduled task','scheduled tasks'],tasks:['task','tasks'],memories:['memory','memories'],knowledge:['knowledge document','knowledge documents'],reports:['work report','work reports'],artifacts:['artifact','artifacts'],media:['media file','media files'],context_files:['context file','context files']};
+    const items=Object.entries(labels).map(([key,[one,many]])=>{const n=plan.counts[key]||0;return n?`<li>${n} ${n===1?one:many}</li>`:'';}).filter(Boolean);
+    const children=plan.children.length?`<p><strong>${plan.children.length} specialist${plan.children.length===1?'':'s'}</strong> will become independent: ${plan.children.map(x=>esc(x.name)).join(', ')}.</p>`:'';
+    dialog(`<h2>Delete ${esc(b.name)}?</h2><p>This permanently removes the bot and its records. Files it wrote in your workspace are not deleted.</p>${children}<ul>${items.join('')||'<li>No dependent records.</li>'}</ul><p class="danger">This cannot be undone.</p>`,async()=>{
+      await api('bot-delete',{id:b.id,confirm:true});
+      currentChat=null;currentView='bots';toast('Bot deleted.');
+    });
+    $('#editor-form [type=submit]').textContent='Delete permanently';
+    $('#editor-form [type=submit]').classList.add('danger-fill');
+  });
   const providerSelect=$('#editor [name=provider_id]'),modelSelect=$('#editor [name=model]');
   providerSelect.value=b.provider_id||'';
   const fillModels=(initial=false)=>{
@@ -278,7 +358,7 @@ function renderBots() {
     const c=chosenModel(b.id), parent=state.bots.find(x=>x.id===b.orchestrator_id);
     const children=state.bots.filter(x=>x.orchestrator_id===b.id);
     const inbox=(state.reports||[]).filter(r=>r.orchestrator_id===b.id);
-    return `<li class="bot-branch"><div class="card" data-bot-card="${esc(b.id)}"><div class="row end"><div class="bot-identity">${botAvatar(b)}<div><h2>${esc(b.name)}</h2><span class="badge">${b.is_orchestrator?'ORCHESTRATOR':parent?'SPECIALIST':'INDEPENDENT'}</span></div></div><button data-edit-bot="${b.id}">Edit bot</button></div><p class="bot-model-label">${c.default?'Your default · ':''}${c.provider&&c.model?esc(c.provider.name+' · '+c.model):'No model selected'}</p>${parent?`<p class="bot-reporting">↳ Reports ${b.report_only_to_orchestrator?'only ':''}to <strong>${esc(parent.name)}</strong></p>`:''}<p class="bot-instructions">${esc(b.instructions||'No specialty instructions yet.')}</p>${b.is_orchestrator?`<p>${children.length} assigned specialist${children.length===1?'':'s'} · ${inbox.length} work report${inbox.length===1?'':'s'}</p>`:''}<div class="actions">${b.knowledge?'<span class="badge">HAS KNOWLEDGE</span>':''}<button data-talk-bot="${b.id}">${b.is_orchestrator?'Talk to orchestrator':'Start a conversation'} ↗</button></div>${inbox.length?`<details class="team-inbox"><summary>Work reports (${inbox.length})</summary>${inbox.map(r=>`<div class="team-report"><strong>${esc(state.bots.find(x=>x.id===r.worker_bot_id)?.name||'Specialist')}</strong> · ${esc(r.status)}<p>${esc(r.content||r.error||'No text result.')}</p><button data-report-chat="${esc(r.chat_id)}">Inspect work ↗</button></div>`).join('')}</details>`:''}</div>${children.length?`<ul class="bot-tree">${children.map(card).join('')}</ul>`:''}</li>`;
+    return `<li class="bot-branch"><div class="card" data-bot-card="${esc(b.id)}"><div class="row end"><div class="bot-identity">${botAvatar(b)}<div><h2>${esc(b.name)}</h2><span class="badge">${b.is_orchestrator?'ORCHESTRATOR':parent?'SPECIALIST':'INDEPENDENT'}</span></div></div><button data-edit-bot="${b.id}">Edit bot</button></div><p class="bot-model-label">${c.default?'Your default · ':''}${c.provider&&c.model?esc(c.provider.name+' · '+c.model):'No model selected'}</p>${parent?`<p class="bot-reporting">↳ Reports ${b.report_only_to_orchestrator?'only ':''}to <strong>${esc(parent.name)}</strong></p>`:''}<p class="bot-instructions">${esc(b.instructions||'No specialty instructions yet.')}</p>${b.is_orchestrator?`<p>${children.length} assigned specialist${children.length===1?'':'s'} · ${inbox.length} work report${inbox.length===1?'':'s'}</p>`:''}<div class="actions">${b.knowledge?'<span class="badge">HAS KNOWLEDGE</span>':''}<button data-talk-bot="${b.id}">${b.is_orchestrator?'Talk to orchestrator':'Start a conversation'} ↗</button></div>${inbox.length?`<details class="team-inbox"><summary>Work reports (${inbox.length})</summary>${inbox.map(r=>`<div class="team-report"><strong>${esc(state.bots.find(x=>x.id===r.worker_bot_id)?.name||'Specialist')}</strong> · ${esc(r.status)}<p>${esc(r.content||r.error||'No text result.')}</p><div class="row"><button data-report-chat="${esc(r.chat_id)}">Inspect work ↗</button><button data-report-delete="${esc(r.id)}" class="danger">Dismiss</button></div></div>`).join('')}</details>`:''}</div>${children.length?`<ul class="bot-tree">${children.map(card).join('')}</ul>`:''}</li>`;
   };
   const roots=state.bots.filter(b=>!b.orchestrator_id||!state.bots.some(x=>x.id===b.orchestrator_id)).sort((a,b)=>Number(!!b.is_orchestrator)-Number(!!a.is_orchestrator));
   const tree=roots.map(card).join('')+state.bots.filter(b=>!seen.has(b.id)).map(card).join('');
@@ -287,18 +367,42 @@ function renderBots() {
   document.querySelectorAll('[data-edit-bot]').forEach(b=>b.onclick=()=>editBot(state.bots.find(x=>x.id===b.dataset.editBot)));
   document.querySelectorAll('[data-talk-bot]').forEach(b=>b.onclick=safe(async()=>{const c=await api('chats',{bot_id:b.dataset.talkBot});await refresh();await openChat(c.id);$('#prompt').focus();}));
   document.querySelectorAll('[data-report-chat]').forEach(b=>b.onclick=safe(()=>openChat(b.dataset.reportChat)));
+  document.querySelectorAll('[data-report-delete]').forEach(b=>b.onclick=()=>deleteReport((state.reports||[]).find(r=>r.id===b.dataset.reportDelete)));
 }
 function renderSchedules() {
-  $('#schedules-view').innerHTML=`<div class="page-intro"><div><h1>Scheduled tasks</h1><p>Tasks run while the FLOYDBOT service is running on your Mac. You can close the browser; results appear as conversations.</p></div><button class="primary" id="add-schedule">＋ Schedule task</button></div>${state.schedules.map(s=>`<div class="card"><div class="row end"><h2>${esc(s.name)}</h2><span class="badge">${s.enabled?'SCHEDULED':'PAUSED / FINISHED'}</span></div><p>${esc(s.prompt)}</p><p>${new Date(s.next_run*1000).toLocaleString()} · ${s.interval_minutes?'Every '+s.interval_minutes+' minutes':'Once'}</p>${s.last_error?`<p class="danger">${esc(s.last_error)}</p>`:''}<div class="actions"><button data-edit-schedule="${s.id}">Edit</button><button data-toggle-schedule="${s.id}">${s.enabled?'Pause':'Enable'}</button></div></div>`).join('')||'<div class="empty">No scheduled tasks yet.</div>'}`;
+  $('#schedules-view').innerHTML=`<div class="page-intro"><div><h1>Scheduled tasks</h1><p>Tasks run while the FLOYDBOT service is running on your Mac. You can close the browser; results appear as conversations.</p></div><button class="primary" id="add-schedule">＋ Schedule task</button></div>${state.schedules.map(s=>`<div class="card"><div class="row end"><h2>${esc(s.name)}</h2><span class="badge">${s.enabled?'SCHEDULED':'PAUSED / FINISHED'}</span></div><p>${esc(s.prompt)}</p><p>${new Date(s.next_run*1000).toLocaleString()} · ${s.interval_minutes?'Every '+s.interval_minutes+' minutes':'Once'}</p>${s.last_error?`<p class="danger">${esc(s.last_error)}</p>`:''}<div class="actions"><button data-edit-schedule="${s.id}">Edit</button><button data-toggle-schedule="${s.id}">${s.enabled?'Pause':'Enable'}</button><button data-delete-schedule="${s.id}" class="danger">Delete</button></div></div>`).join('')||'<div class="empty">No scheduled tasks yet.</div>'}`;
   const edit=s=>{const local=new Date((s.next_run||Date.now()/1000+3600)*1000);const date=new Date(local-local.getTimezoneOffset()*60000).toISOString().slice(0,16);dialog(`<h2>${s.id?'Edit':'Schedule'} a task</h2>${field('Task name','name',s.name||'')}${textarea('What should Floyd do?','prompt',s.prompt||'')}${field('First run','time',date,'datetime-local')}${field('Repeat every (minutes; 0 runs once)','interval_minutes',s.interval_minutes||0,'number')}<label class="field">Bot<select name="bot_id">${state.bots.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select></label><p>Uses the provider and model you assigned to the selected bot, or your default if that bot uses it. Runs in your default workspace.</p>`,d=>api('schedules',{...s,...d,mode:'chat',enabled:true,next_run:new Date(d.time).getTime()/1000}));$('#editor [name=bot_id]').value=s.bot_id||'floyd';};
   $('#add-schedule').onclick=()=>edit({});
   document.querySelectorAll('[data-edit-schedule]').forEach(b=>b.onclick=()=>edit(state.schedules.find(s=>s.id===b.dataset.editSchedule)));
   document.querySelectorAll('[data-toggle-schedule]').forEach(b=>b.onclick=safe(async()=>{const s=state.schedules.find(s=>s.id===b.dataset.toggleSchedule);await api('schedules',{...s,enabled:!s.enabled});await refresh();renderSchedules();}));
+  document.querySelectorAll('[data-delete-schedule]').forEach(b=>b.onclick=safe(async()=>{const s=state.schedules.find(s=>s.id===b.dataset.deleteSchedule);if(!s)return;dialog(`<h2>Delete ${esc(s.name)}?</h2><p>This stops any run started by this schedule and permanently removes the schedule. Its last conversation remains.</p>`,async()=>{await api('schedules',{id:s.id,delete:true});});$('#editor-form [type=submit]').textContent='Delete schedule';$('#editor-form [type=submit]').classList.add('danger-fill');}));
 }
 function renderActivity() {
   const runs=state.runs;const tokens=runs.reduce((n,r)=>n+(r.usage?.input_tokens||0)+(r.usage?.output_tokens||0),0);
-  $('#activity-view').innerHTML=`<div class="page-intro"><div><h1>Activity</h1><p>Actual runs and reported token usage. Provider charges stay with your provider.</p></div></div><div class="metric-grid"><div class="metric"><strong>${runs.length}</strong><span>Recent runs</span></div><div class="metric"><strong>${runs.filter(r=>r.status==='complete').length}</strong><span>Completed</span></div><div class="metric"><strong>${tokens.toLocaleString()}</strong><span>Reported tokens</span></div></div>${runs.map(r=>`<div class="card"><div class="row end"><strong>${esc(state.chats.find(c=>c.id===r.chat_id)?.title||'Conversation')}</strong><span class="status-${r.status}">${esc(r.status)}</span></div><p>${esc(r.provider)} ${esc(r.model)} · ${new Date(r.started*1000).toLocaleString()} · ${r.finished?(r.finished-r.started).toFixed(1)+'s':'running'}</p>${r.error?`<p class="danger">${esc(r.error)}</p>`:''}<button data-run-chat="${r.chat_id}">Open conversation ↗</button></div>`).join('')}`;
+  const active=runs.filter(r=>['queued','running','waiting'].includes(r.status));
+  $('#activity-view').innerHTML=`<div class="page-intro"><div><h1>Activity</h1><p>Actual runs and reported token usage. Provider charges stay with your provider.</p></div>${active.length?`<button id="stop-all-runs" class="danger">Stop all active work (${active.length})</button>`:''}</div><div class="metric-grid"><div class="metric"><strong>${runs.length}</strong><span>Recent runs</span></div><div class="metric"><strong>${runs.filter(r=>r.status==='complete').length}</strong><span>Completed</span></div><div class="metric"><strong>${tokens.toLocaleString()}</strong><span>Reported tokens</span></div></div>${runs.map(r=>`<div class="card"><div class="row end"><strong>${esc(state.chats.find(c=>c.id===r.chat_id)?.title||'Conversation')}</strong><span class="status-${r.status}">${esc(r.status)}</span></div><p>${esc(r.provider)} ${esc(r.model)} · ${new Date(r.started*1000).toLocaleString()} · ${r.finished?(r.finished-r.started).toFixed(1)+'s':'running'}</p>${r.error?`<p class="danger">${esc(r.error)}</p>`:''}<button data-run-chat="${r.chat_id}">Open conversation ↗</button></div>`).join('')}<details class="card" id="activity-log"><summary>Owner action log</summary><p class="subtle">File changes, deletions, backups and connection changes recorded on this Mac.</p><div id="audit-list">Loading…</div></details>`;
   document.querySelectorAll('[data-run-chat]').forEach(b=>b.onclick=safe(()=>openChat(b.dataset.runChat)));
+  renderAuditLog();
+  if($('#stop-all-runs'))$('#stop-all-runs').onclick=()=>{
+    dialog(`<h2>Stop all active work?</h2><p>Running and waiting runs stop, and queued work is cancelled. Completed results stay in their conversations.</p>`,async()=>{await api('stop-all',{});toast('Active work stopped.');});
+    $('#editor-form [type=submit]').textContent='Stop all';
+    $('#editor-form [type=submit]').classList.add('danger-fill');
+  };
+}
+async function renderAuditLog(){
+  const root=$('#audit-list');if(!root)return;
+  try{
+    const data=await api('audit');
+    root.innerHTML=(data.audit||[]).map(a=>`<div class="version-row"><span>${new Date(a.created*1000).toLocaleString()}</span><strong>${esc(a.action)}</strong><small>${esc(a.target||'')}</small></div>`).join('')||'<p class="subtle">No recorded actions yet.</p>';
+  }catch(e){root.textContent=e.message;}
+}
+function deleteReport(report){
+  dialog(`<h2>Dismiss this work report?</h2><p>This removes the report from the orchestrator’s inbox. The conversation, run and deliverables stay available.</p>`,async()=>{
+    await api('report-delete',{id:report.id});
+    toast('Report dismissed.');
+  });
+  $('#editor-form [type=submit]').textContent='Dismiss report';
+  $('#editor-form [type=submit]').classList.add('danger-fill');
 }
 function renderAttachments() {$('#attachment-list').innerHTML=attachments.map((a,i)=>`<span>${esc(a.name)} <button data-remove="${i}" title="Remove attachment">×</button></span>`).join('');$('#attachment-list').querySelectorAll('button').forEach(b=>b.onclick=()=>{attachments.splice(+b.dataset.remove,1);renderAttachments();});}
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=safe(async()=>{await refresh();view(b.dataset.view);}));
@@ -317,15 +421,78 @@ $('#attach').onclick=()=>$('#file-input').click();
 $('#file-input').onchange=safe(async e=>{for(const f of e.target.files){const text=await f.text();if(text.includes('\0')){toast(f.name+' is not a text file. Attach a text export instead.');continue;}attachments.push({name:f.name,text});}e.target.value='';renderAttachments();});
 $('#bot-select').onchange=safe(async e=>{const botId=e.target.value;if(currentChat){await api('chat-update',{id:currentChat,bot_id:botId,provider_id:'',model:''});await refresh();}updateConnectionLabel();});
 $('#archive-chat').onclick=safe(async()=>{const c=state.chats.find(c=>c.id===currentChat);await api('chat-update',{id:currentChat,archived:!c.archived});await refresh();welcome();});
+$('#rename-chat').onclick=()=>{const c=state.chats.find(c=>c.id===currentChat);if(!c)return;const id=currentChat;dialog(`<h2>Rename conversation</h2>${field('Title','title',c.title||'')}`,async d=>{const title=(d.title||'').trim();if(!title)throw new Error('Give the conversation a title.');await api('chat-update',{id,title});});};
+$('#delete-chat').onclick=()=>{const c=state.chats.find(c=>c.id===currentChat);if(!c)return;const id=currentChat;dialog(`<h2>Delete ${esc(c.title)}?</h2><p>This permanently removes the conversation, its messages, runs, artifacts, uploads and saved transcript. This cannot be undone.</p>`,async()=>{await api('chat-delete',{id});currentChat=null;welcome();toast('Conversation deleted.');});$('#editor-form [type=submit]').textContent='Delete conversation';$('#editor-form [type=submit]').classList.add('danger-fill');};
 $('#export-chat').onclick=safe(async()=>{const d=await api('chats/'+currentChat);const text='# '+d.chat.title+'\n\n'+d.messages.map(m=>'## '+m.role+'\n\n'+m.content).join('\n\n');const url=URL.createObjectURL(new Blob([text],{type:'text/markdown'}));const a=document.createElement('a');a.href=url;a.download=d.chat.title.replace(/[^a-z0-9 -]/gi,'').slice(0,60)+'.md';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();$('#new-chat').click();}});
 // Preview starts after its presentation controls are registered.
 
 function renderLogins() {
-  $('#logins-view').innerHTML=`<div class="page-intro"><div><h1>Browser logins</h1><p>Only logins you add and enable here are offered to the bots. Your personal Safari passwords are not imported.</p></div><button class="primary" id="add-browser-login">＋ Add login</button></div><div class="card"><p>Passwords are kept in this Mac’s Keychain. A bot asks to use an enabled login; FLOYDBOT fills it only on the exact website you saved. The password is not included in the bot’s tool result.</p><p>Disabling a login stops future filling. An existing signed-in website session may remain signed in.</p></div>${(state.browser_logins||[]).map(x=>`<div class="card"><div class="row end"><div><h2>${esc(x.name||x.origin)}</h2><p>${esc(x.origin)} · ${esc(x.username)}</p></div><button data-edit-login="${esc(x.id)}">Edit login</button></div><label class="login-choice"><input type="checkbox" data-allow-login="${esc(x.id)}" ${x.enabled?'checked':''}> Allow bots to use this login</label><p>${x.has_password?'Password saved in Keychain.':'No password saved.'}</p></div>`).join('')||'<div class="empty">No logins shared with FLOYDBOT.</div>'}`;
+  $('#logins-view').innerHTML=`<div class="page-intro"><div><h1>Browser logins</h1><p>Only logins you add and enable here are offered to the bots. Your personal Safari passwords are not imported.</p></div><button class="primary" id="add-browser-login">＋ Add login</button></div><div class="card"><p>Passwords are kept in this Mac’s Keychain. A bot asks to use an enabled login; FLOYDBOT fills it only on the exact website you saved. The password is not included in the bot’s tool result.</p><p>Disabling a login stops future filling. An existing signed-in website session may remain signed in.</p></div>${(state.browser_logins||[]).map(x=>`<div class="card"><div class="row end"><div><h2>${esc(x.name||x.origin)}</h2><p>${esc(x.origin)} · ${esc(x.username)}</p></div><div class="row"><button data-edit-login="${esc(x.id)}">Edit login</button><button data-delete-login="${esc(x.id)}">Delete…</button></div></div><label class="login-choice"><input type="checkbox" data-allow-login="${esc(x.id)}" ${x.enabled?'checked':''}> Allow bots to use this login</label><p>${x.has_password?'Password saved in Keychain.':'No password saved.'}</p></div>`).join('')||'<div class="empty">No logins shared with FLOYDBOT.</div>'}`;
   $('#add-browser-login').onclick=()=>editLogin();
   $('#logins-view').querySelectorAll('[data-edit-login]').forEach(b=>b.onclick=()=>editLogin(state.browser_logins.find(x=>x.id===b.dataset.editLogin)));
   $('#logins-view').querySelectorAll('[data-allow-login]').forEach(b=>b.onchange=safe(async()=>{await api('browser-logins',{id:b.dataset.allowLogin,enabled:b.checked});await refresh();renderLogins();}));
+  $('#logins-view').querySelectorAll('[data-delete-login]').forEach(b=>b.onclick=()=>deleteLogin(state.browser_logins.find(x=>x.id===b.dataset.deleteLogin)));
+}
+function deleteLogin(login) {
+  dialog(`<h2>Delete ${esc(login.name||login.origin)}?</h2><p>This removes the saved login and its password from this Mac’s Keychain and stops bots from using it. A website that is already signed in in Safari may remain signed in. This cannot be undone.</p>`,async()=>{
+    await api('login-delete',{id:login.id,confirm:true});
+    await refresh();renderLogins();toast('Login deleted.');
+  });
+  $('#editor-form [type=submit]').textContent='Delete login';
+  $('#editor-form [type=submit]').classList.add('danger-fill');
+}
+async function renderVersionStorage(){
+  const root=$('#version-summary');if(!root)return;
+  try{const s=await api('version-storage');root.textContent=s.records+' saved version(s) · '+(s.bytes/1048576).toFixed(1)+' MB';}catch(e){root.textContent=e.message;}
+}
+function clearVersions(){
+  dialog(`<h2>Clear version history?</h2><p>All saved version copies are removed. Your current files are unchanged. New versions will be recorded when files are edited again.</p>`,async()=>{
+    const result=await api('version-clear',{});
+    toast(result.records+' version record(s) cleared.');
+    await renderVersionStorage();
+  });
+  $('#editor-form [type=submit]').textContent='Clear history';
+  $('#editor-form [type=submit]').classList.add('danger-fill');
+}
+async function renderWorktrees(){
+  const root=$('#worktree-list');if(!root)return;
+  const data=await api('worktrees'),items=data.worktrees||[];
+  root.innerHTML=items.map(w=>`<div class="version-row"><span>${esc(w.run_id)}</span><small>${esc(w.status)} · ${(w.bytes/1048576).toFixed(1)} MB</small><small>${esc(w.repo||'No source repository recorded')}</small></div>`).join('')||'<p class="subtle">No coding worktrees.</p>';
+  $('#cleanup-worktrees').hidden=!items.some(w=>!w.active);
+}
+function cleanupWorktrees(){
+  dialog(`<h2>Clean up finished worktrees?</h2><p>Copies whose runs have finished are removed. Any uncommitted changes inside them are discarded; the source repository is unchanged. Worktrees for active runs are kept.</p>`,async()=>{
+    const result=await api('worktree-cleanup',{confirm:true});
+    toast((result.removed||[]).length+' worktree(s) removed.');
+    await renderWorktrees();
+  });
+  $('#editor-form [type=submit]').textContent='Clean up';
+  $('#editor-form [type=submit]').classList.add('danger-fill');
+}
+async function renderBackups(){
+  const root=$('#backup-list');if(!root)return;
+  const data=await api('backups'),items=data.backups||[];
+  root.innerHTML=items.map(b=>`<div class="version-row"><span>${new Date(b.created*1000).toLocaleString()}</span><small>${Math.round(b.bytes/1024)} KB</small><a href="/api/backup-download?name=${encodeURIComponent(b.name)}" download>Download</a><button data-restore-backup="${esc(b.name)}">Restore…</button><button data-delete-backup="${esc(b.name)}" class="danger">Delete…</button></div>`).join('')||'<p class="subtle">No backups yet.</p>';
+  root.querySelectorAll('[data-restore-backup]').forEach(b=>b.onclick=()=>restoreBackup(b.dataset.restoreBackup));
+  root.querySelectorAll('[data-delete-backup]').forEach(b=>b.onclick=()=>deleteBackup(b.dataset.deleteBackup));
+}
+function restoreBackup(name){
+  dialog(`<h2>Restore ${esc(name)}?</h2><p>This replaces your current conversations, bots, settings, knowledge and managed files with this backup. A safety copy of the live instance is made first. Type <strong>RESTORE</strong> to confirm.</p>${field('Confirmation','confirm','')}`,async d=>{
+    await api('restore',{name,confirm:(d.confirm||'').trim()});
+    toast('Backup restored.');
+  });
+  $('#editor-form [type=submit]').textContent='Restore backup';
+  $('#editor-form [type=submit]').classList.add('danger-fill');
+}
+function deleteBackup(name){
+  dialog(`<h2>Delete ${esc(name)}?</h2><p>The backup moves to your Mac’s Trash, where you can restore it. Your live instance is unchanged.</p>`,async()=>{
+    await api('backup-delete',{name});
+    toast('Backup moved to Trash.');
+    await renderBackups();
+  });
+  $('#editor-form [type=submit]').textContent='Move to Trash';
+  $('#editor-form [type=submit]').classList.add('danger-fill');
 }
 function editLogin(login={}) {
   dialog(`<h2>${login.id?'Edit':'Add'} a browser login</h2>${field('Login name','name',login.name||'')}${field('Website address','origin',login.origin||'','url','Use the exact site that receives the login, such as https://example.com.')}${field('Username or email','username',login.username||'')}${field('Password','password','','password',login.has_password?'A password is saved. Leave blank to keep it.':'Saved only in this Mac’s Keychain.')}<label class="login-choice"><input type="checkbox" name="enabled" ${login.enabled?'checked':''}> Allow bots to use this login</label><details><summary>Custom login fields (optional)</summary><p>Leave blank for a standard username/password form. For other forms, enter the page’s field selectors.</p>${field('Username field selector','username_selector',login.username_selector||'')}${field('Password field selector','password_selector',login.password_selector||'')}${field('Sign-in button selector','submit_selector',login.submit_selector||'')}</details>`,d=>api('browser-logins',{...login,...d,enabled:d.enabled==='on'}));

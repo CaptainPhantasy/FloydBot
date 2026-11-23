@@ -5,6 +5,7 @@ import shutil
 import signal
 import subprocess
 import threading
+from pathlib import Path
 
 PRESETS = {
     'codex': {'label': 'Codex', 'command': 'codex', 'args': ['exec', '--json', '--skip-git-repo-check', '{prompt}']},
@@ -27,6 +28,50 @@ def argv_for(config, prompt):
     if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
         raise ValueError('Coding arguments must be a JSON list of strings.')
     return [found] + [a.replace('{prompt}', prompt) for a in args]
+
+
+def worktrees(store):
+    """List isolated coding worktrees and their owning run state."""
+    folder = (store.directory / 'worktrees').resolve()
+    items = []
+    if not folder.is_dir(): return items
+    for path in folder.iterdir():
+        if not path.is_dir(): continue
+        run = store.get('runs', path.name) or {}
+        size = 0
+        for file in path.rglob('*'):
+            if file.is_file():
+                try: size += file.stat().st_size
+                except OSError: pass
+        items.append({'run_id': path.name, 'path': str(path), 'bytes': size,
+                      'status': run.get('status', 'missing'), 'repo': run.get('workspace_original', ''),
+                      'active': run.get('status') in ('queued', 'running', 'waiting')})
+    return sorted(items, key=lambda item: item['run_id'])
+
+
+def cleanup_worktrees(store, confirm=False):
+    """Report, then remove worktrees whose runs are no longer active."""
+    folder = (store.directory / 'worktrees').resolve()
+    items = worktrees(store)
+    removable = [item for item in items if not item['active']]
+    plan = {'confirm': bool(confirm), 'worktrees': removable,
+            'kept_active': len(items) - len(removable),
+            'bytes': sum(item['bytes'] for item in removable)}
+    if not confirm: return plan
+    removed = []
+    for item in removable:
+        target = Path(item['path']).resolve()
+        if target.parent != folder: continue
+        repo = item.get('repo') or ''
+        if repo and (Path(repo) / '.git').exists():
+            subprocess.run(['git', '-C', repo, 'worktree', 'remove', '--force', str(target)],
+                           capture_output=True, text=True, timeout=60)
+            subprocess.run(['git', '-C', repo, 'worktree', 'prune'],
+                           capture_output=True, text=True, timeout=60)
+        if target.exists(): shutil.rmtree(target, ignore_errors=True)
+        removed.append(item['run_id'])
+    store.audit('coding-worktree.cleanup', str(folder), detail={'removed': removed})
+    return {**plan, 'removed': removed}
 
 
 def run(config, prompt, workspace, emit, cancelled):

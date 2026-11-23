@@ -27,6 +27,10 @@ def run_finished(store, run, chat, bot):
     if run.get('status') == 'error': body = run.get('error', 'The run failed.')[:600]
     store.notify('run', title, body, chat_id=chat['id'], run_id=run['id'],
                  data={'status': run.get('status'), 'bot_id': bot.get('id')})
+    _external(settings, title, body)
+
+
+def _external(settings, title, body):
     if settings.get('notify_macos'):
         _osascript('display notification "%s" with title "%s"' % (_as(body), _as(title)))
     recipient = str(settings.get('notify_imessage') or '').strip()
@@ -35,3 +39,11 @@ def run_finished(store, run, chat, bot):
     address = str(settings.get('notify_email') or '').strip()
     if address and settings.get('notify_email_enabled'):
         _osascript('tell application "Mail"\nset m to make new outgoing message with properties {subject:"%s", content:"%s", visible:false}\ntell m\nmake new to recipient at end of to recipients with properties {address:"%s"}\nend tell\nsend m\nend tell' % (_as(title), _as(body), _as(address)), timeout=30)
+
+
+def question(store, run, chat, bot, record):
+    title = str(bot.get('name') or 'Floyd') + ' needs an answer'
+    body = str(record.get('question') or '')[:600]
+    store.notify('question', title, body, chat_id=chat.get('id', ''), run_id=run.get('id', ''),
+                 data={'question_id': record.get('id'), 'bot_id': bot.get('id')})
+    _external(store.get('settings', 'main') or {}, title, body)

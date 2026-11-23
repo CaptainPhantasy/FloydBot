@@ -144,7 +144,11 @@ def save(store, data):
     auth = credentials(old) if old.get('has_key') else {'url': ENDPOINT, 'token': ''}
     if data.get('server_url') or data.get('token'):
         embedded = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(data.get('server_url', '')).query)).get('token')
-        auth = normalize(data.get('server_url') or auth['url'], data.get('token') or embedded or auth['token'])
+        proposed = data.get('server_url') or auth['url']
+        if (old.get('has_key') and auth.get('token') and not (data.get('token') or embedded)
+                and urllib.parse.urlsplit(proposed).hostname != urllib.parse.urlsplit(auth['url']).hostname):
+            raise ValueError('The server address changed. Enter its connection token again so it is saved for the new address.')
+        auth = normalize(proposed, data.get('token') or embedded or auth['token'])
     client = Client(auth)
     try: catalog = client.tools()
     finally: client.close()
@@ -155,6 +159,22 @@ def save(store, data):
               'checked_at': time.time(), 'error': ''}
     store.put('zapier', record)
     return public(record)
+
+
+def delete(store, identity, confirm=False):
+    """Report, then remove, a Zapier connection, its token and bot assignments."""
+    record = store.get('zapier', identity)
+    if not record: raise ValueError('Zapier connection not found.')
+    bots = [bot for bot in store.all('bots') if identity in (bot.get('zapier_connection_ids') or [])]
+    plan = {'confirm': bool(confirm), 'connection': public(record),
+            'bots': [{'id': bot['id'], 'name': bot.get('name', '')} for bot in bots]}
+    if not confirm: return plan
+    providers.secret_delete(secret_id(identity))
+    store.delete_document('zapier', identity)
+    for bot in bots:
+        store.put('bots', {**bot, 'zapier_connection_ids': [x for x in bot['zapier_connection_ids'] if x != identity]})
+    store.audit('zapier-delete', identity, detail={'name': record.get('name', '')})
+    return {**plan, 'deleted': identity}
 
 
 def check(store, identity):

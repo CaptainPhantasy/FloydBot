@@ -18,13 +18,22 @@ DIRECTORIES = ('agents', 'global', 'skills', 'backgrounds', 'media', 'artifacts'
 def create(store):
     folder = store.directory / 'backups'
     folder.mkdir(exist_ok=True, mode=0o700)
-    name = 'floydbot-backup-%s.zip' % time.strftime('%Y%m%dT%H%M%S')
+    base = 'floydbot-backup-' + time.strftime('%Y%m%dT%H%M%S')
+    name = base + '.zip'
     destination = folder / name
+    index = 2
+    while destination.exists():
+        name = base + '-' + str(index) + '.zip'
+        destination = folder / name
+        index += 1
     with tempfile.TemporaryDirectory(prefix='floydbot-backup-') as temporary:
         root = Path(temporary)
         db_path = root / 'floydbot.sqlite3'
-        with sqlite3.connect(db_path) as backup:
-            store.db.backup(backup)
+        backup_db = sqlite3.connect(db_path)
+        try:
+            store.db.backup(backup_db)
+        finally:
+            backup_db.close()
         for directory in DIRECTORIES:
             source = store.directory / directory
             if source.is_dir():
@@ -38,6 +47,43 @@ def create(store):
     os.chmod(destination, 0o600)
     return {'name': name, 'path': str(destination), 'bytes': destination.stat().st_size,
             'url': '/api/backup-download?name=' + name}
+
+
+def listing(store):
+    folder = store.directory / 'backups'
+    if not folder.is_dir(): return []
+    items = []
+    for path in folder.glob('floydbot-backup-*.zip'):
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        items.append({'name': path.name, 'bytes': stat.st_size, 'created': stat.st_mtime})
+    return sorted(items, key=lambda item: item['created'], reverse=True)
+
+
+def trash_folder():
+    return Path.home() / '.Trash'
+
+
+def delete(store, name):
+    folder = (store.directory / 'backups').resolve()
+    target = (folder / str(name or '')).resolve()
+    if target.parent != folder or not target.is_file() or not target.name.startswith('floydbot-backup-'):
+        raise ValueError('Backup not found.')
+    trash = trash_folder()
+    trash.mkdir(mode=0o700, parents=True, exist_ok=True)
+    destination = trash / target.name
+    index = 2
+    while destination.exists():
+        destination = trash / (target.stem + ' ' + str(index) + target.suffix)
+        index += 1
+    try:
+        shutil.move(str(target), str(destination))
+    except OSError as error:
+        raise ValueError('Could not move this backup to the Trash: ' + (error.strerror or str(error))) from error
+    store.audit('backup.delete', target.name, detail={'trashed_to': str(destination)})
+    return {'deleted': target.name, 'trashed_to': str(destination)}
 
 
 def _safe_extract(archive, root):
@@ -80,30 +126,42 @@ def restore(store, archive_path, confirm):
         source = sqlite3.connect(root / 'floydbot.sqlite3')
         source.row_factory = sqlite3.Row
         restored = {}
+        safety = store.directory / 'backups' / ('pre-restore-%s-%s' % (
+            time.strftime('%Y%m%dT%H%M%S'), time.time_ns()))
         try:
             with store.lock:
-                for table in TABLES:
-                    restored[table] = _copy_table(source, store.db, table)
-                store.db.commit()
-                store._rebuild_search()
-                for row in store.db.execute('SELECT id,doc_id,text FROM knowledge_chunks'):
-                    store.db.execute('DELETE FROM knowledge_fts WHERE key=?', (row[0],))
-                    store.db.execute('INSERT INTO knowledge_fts(key,owner,text) VALUES(?,?,?)',
-                                     (row[0], row[1], row[2]))
-                for row in store.db.execute('SELECT id,bot_id,text FROM memories'):
-                    store.db.execute('DELETE FROM memories_fts WHERE key=?', (row[0],))
-                    store.db.execute('INSERT INTO memories_fts(key,owner,text) VALUES(?,?,?)',
-                                     (row[0], row[1], row[2]))
-                store.db.commit()
+                safety.mkdir(parents=True, exist_ok=True, mode=0o700)
+                snapshot = sqlite3.connect(safety / 'floydbot.sqlite3')
+                try:
+                    store.db.backup(snapshot)
+                finally:
+                    snapshot.close()
+                for directory in DIRECTORIES:
+                    current = store.directory / directory
+                    if current.is_dir():
+                        shutil.copytree(current, safety / directory, dirs_exist_ok=True, symlinks=False)
+                with store.db:
+                    for table in TABLES:
+                        restored[table] = _copy_table(source, store.db, table)
+                    store._rebuild_search()
+                    for row in store.db.execute('SELECT id,doc_id,text FROM knowledge_chunks'):
+                        store.db.execute('DELETE FROM knowledge_fts WHERE key=?', (row[0],))
+                        store.db.execute('INSERT INTO knowledge_fts(key,owner,text) VALUES(?,?,?)',
+                                         (row[0], row[1], row[2]))
+                    for row in store.db.execute('SELECT id,bot_id,text FROM memories'):
+                        store.db.execute('DELETE FROM memories_fts WHERE key=?', (row[0],))
+                        store.db.execute('INSERT INTO memories_fts(key,owner,text) VALUES(?,?,?)',
+                                         (row[0], row[1], row[2]))
+                    for row in store.db.execute('SELECT id,chat_id,title,path FROM artifacts'):
+                        store.db.execute('DELETE FROM artifacts_fts WHERE key=?', (row[0],))
+                        store.db.execute('INSERT INTO artifacts_fts(key,owner,text) VALUES(?,?,?)',
+                                         (row[0], row[1], (row[2] or '') + ' ' + (row[3] or '')))
+                for directory in DIRECTORIES:
+                    source_dir, target_dir = root / directory, store.directory / directory
+                    if not source_dir.is_dir(): continue
+                    if target_dir.exists():
+                        shutil.rmtree(target_dir)
+                    shutil.copytree(source_dir, target_dir, symlinks=False)
         finally:
             source.close()
-        safety = store.directory / 'backups' / ('pre-restore-%s' % time.strftime('%Y%m%dT%H%M%S'))
-        safety.mkdir(parents=True, exist_ok=True, mode=0o700)
-        for directory in DIRECTORIES:
-            source_dir, target_dir = root / directory, store.directory / directory
-            if not source_dir.is_dir(): continue
-            if target_dir.exists():
-                shutil.copytree(target_dir, safety / directory, dirs_exist_ok=True, symlinks=False)
-                shutil.rmtree(target_dir)
-            shutil.copytree(source_dir, target_dir, symlinks=False)
         return {'restored': restored, 'safety_copy': str(safety), 'note': 'Restart the service to reload all caches.'}

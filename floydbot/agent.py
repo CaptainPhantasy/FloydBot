@@ -69,7 +69,7 @@ class Engine:
 
     # ----------------------------------------------------------------- start
     def start(self, chat_id, prompt, mode='chat', attachments=None, delegation=None, trigger='owner',
-              subagent=None):
+              subagent=None, schedule_id=''):
         if not str(prompt).strip(): raise ValueError('Write a message first.')
         with self.lock:
             if self.store.active_for_chat(chat_id):
@@ -96,6 +96,7 @@ class Engine:
                    'provider': (provider or {}).get('name', ''), 'model': (provider or {}).get('model', ''),
                    'provider_id': (provider or {}).get('id', ''), 'selection_source': selection_source,
                    'coding': coding_config.get('id', ''), 'workspace': workspace, 'usage': {}, 'trigger': trigger,
+                   'schedule_id': schedule_id,
                    'step_count': 0, 'limits': limits, 'deadline': now + limits['max_seconds'],
                    'resumable': False, 'subagent': bool(subagent)}
             run.update(bot_id=bot.get('id', 'floyd'), parent_run_id=(delegation or {}).get('parent_run_id', ''),
@@ -201,10 +202,114 @@ class Engine:
 
     def stop(self, run_id):
         with self.lock:
-            if run_id in self.active: self.active[run_id].set()
+            if run_id in self.active:
+                self.active[run_id].set()
+            else:
+                run = self.store.get('runs', run_id)
+                if run and run.get('status') in ('waiting', 'queued'):
+                    run.update(status='cancelled', finished=time.time(), error='Stopped by the owner.')
+                    self.store.put('runs', run)
+                    question_id = run.get('question_id') or (run.get('data') or {}).get('question_id')
+                    question = self.store.get('questions', question_id) if question_id else None
+                    if question:
+                        question.update(status='cancelled')
+                        self.store.put('questions', question)
+                    try:
+                        self.store.task_sync_run(run)
+                    except Exception:
+                        pass
             for child in self.store.runs_page(parent_run_id=run_id, limit=200):
                 if child['status'] in ('queued', 'running', 'waiting'):
                     self.stop(child['id'])
+
+    def stop_all(self):
+        """Stop running work and cancel queued or waiting runs."""
+        with self.lock:
+            run_ids = [run['id'] for run in self.store.active_runs()]
+        for run_id in run_ids:
+            self.stop(run_id)
+        return run_ids
+
+    def replace_history(self, chat_id, after_created, prompt, mode='chat', attachments=None, timeout=30):
+        """Atomically stop the current work, replace the conversation tail, and start anew.
+
+        Validation and the replacement run happen under the engine lock. If the
+        replacement cannot start, the deleted messages are restored from a
+        snapshot, so an edit or retry never loses the original history.
+        """
+        if not str(prompt).strip():
+            raise ValueError('Write a message first.')
+        with self.lock:
+            chat = self.store.get('chats', chat_id)
+            if not chat:
+                raise ValueError('Chat not found.')
+            for run in self.store.runs_page(chat_id=chat_id, limit=500):
+                if self.store.active_parent_for(run['id']):
+                    raise ValueError('This conversation is part of an active delegated task. Let the orchestrator finish before editing it.')
+            active = self.store.active_for_chat(chat_id)
+            for run in active:
+                self.stop(run['id'])
+        if active and not self.wait_for_runs([run['id'] for run in active], timeout=timeout):
+            raise ValueError('This chat is still running. Stop it and try again.')
+        with self.lock:
+            if self.store.active_for_chat(chat_id):
+                raise ValueError('This chat is already running. Stop it and try again.')
+            snapshot = self.store.messages_after(chat_id, after_created)
+            self.store.delete_messages_after(chat_id, after_created)
+            try:
+                return self.start(chat_id, prompt, mode, attachments=attachments)
+            except Exception:
+                self.store.restore_messages(snapshot)
+                raise
+
+    def delete_schedule(self, schedule_id, timeout=30):
+        """Stop runs started by a schedule, then delete the schedule itself."""
+        with self.lock:
+            job = self.store.get('schedules', schedule_id)
+            if not job:
+                raise ValueError('Schedule not found.')
+            runs = [run for run in self.store.all('runs') if run.get('schedule_id') == schedule_id]
+            last = job.get('last_run_id')
+            if last and not any(run['id'] == last for run in runs):
+                run = self.store.get('runs', last)
+                if run:
+                    runs.append(run)
+            active = [run for run in runs if run.get('status') in ('queued', 'running', 'waiting')]
+            for run in active:
+                self.stop(run['id'])
+        if active and not self.wait_for_runs([run['id'] for run in active], timeout=timeout):
+            raise ValueError('A run from this schedule is still running. Stop it and try again.')
+        with self.lock:
+            runs = [run for run in self.store.all('runs')
+                    if run.get('schedule_id') == schedule_id or run.get('id') == job.get('last_run_id')]
+            if any(run.get('status') in ('queued', 'running', 'waiting') for run in runs):
+                raise ValueError('A run from this schedule is still running. Stop it and try again.')
+            if not self.store.get('schedules', schedule_id):
+                raise ValueError('Schedule not found.')
+            self.store.delete_document('schedules', schedule_id)
+        return schedule_id
+
+    def delete_chat(self, chat_id, timeout=30):
+        """Stop active work, then delete a conversation and its owned records."""
+        with self.lock:
+            chat = self.store.get('chats', chat_id)
+            if not chat:
+                raise ValueError('Chat not found.')
+            for run in self.store.runs_page(chat_id=chat_id, limit=500):
+                if self.store.active_parent_for(run['id']):
+                    raise ValueError('This conversation is part of an active delegated task. Let the orchestrator finish before deleting it.')
+            active = self.store.active_for_chat(chat_id)
+            for run in active:
+                self.stop(run['id'])
+        if active and not self.wait_for_runs([run['id'] for run in active], timeout=timeout):
+            raise ValueError('This conversation is still running. Stop it and try again.')
+        with self.lock:
+            for run in self.store.runs_page(chat_id=chat_id, limit=500):
+                if self.store.active_parent_for(run['id']):
+                    raise ValueError('This conversation is part of an active delegated task. Let the orchestrator finish before deleting it.')
+            if self.store.active_for_chat(chat_id):
+                raise ValueError('This conversation is already running. Stop it and try again.')
+            return self.store.purge_chat(chat_id)
 
     # -------------------------------------------------------------- checkpoint
     def _checkpoint(self, run, kind, data):
@@ -386,6 +491,10 @@ class Engine:
                 try:
                     orchestration.finish(self.store, run, chat)
                     self.store.put('runs', run)
+                    try:
+                        self.store.task_sync_run(run)
+                    except Exception:
+                        pass
                     emit('done', run)
                     self._settle_waiters(run)
                 finally:
@@ -518,6 +627,7 @@ class Engine:
             run = self.store.get('runs', ctx.run.get('id', '')) or ctx.run
             run['status'] = 'waiting'; run['question_id'] = record['id']
             self.store.put('runs', run)
+        notifier.question(self.store, run, ctx.chat, ctx.bot, record)
         return json.dumps({'waiting': True, 'question_id': record['id'],
                            'note': 'The owner will answer in the conversation; do not guess.'})
 
@@ -539,22 +649,56 @@ class Engine:
             self.scheduler_last_tick = time.time()
             autonomy.tick(self)
             for job in self.store.all('schedules'):
-                if not job.get('enabled') or job['next_run'] > time.time(): continue
+                if job.get('enabled') and job.get('next_run', 0) <= time.time():
+                    self.dispatch_schedule(job['id'])
+
+    def dispatch_schedule(self, schedule_id):
+        """Claim and dispatch one due schedule under the engine lock.
+
+        The lock serializes this with run creation, resume and bot deletion.
+        The schedule is re-read here, so a stale scheduler snapshot can never
+        recreate a deleted schedule or a conversation for a deleted bot.
+        """
+        with self.lock:
+            job = self.store.get('schedules', schedule_id)
+            if not job or not job.get('enabled') or job.get('next_run', 0) > time.time():
+                return None
+            bot = self.store.get('bots', job.get('bot_id') or 'floyd')
+            if not bot:
+                job['enabled'] = False
+                job['last_error'] = 'Bot no longer exists.'
+                job['next_run'] = time.time()
+                self.store.put('schedules', job)
+                return None
+            if any(run.get('status') in ('queued', 'running', 'waiting')
+                   for run in self.store.runs_page(bot_id=bot['id'], limit=100)):
                 interval = float(job.get('interval_minutes', 0)) * 60
-                job['enabled'] = interval > 0
-                job['next_run'] = time.time() + interval if interval else job['next_run']
+                if interval:
+                    job['next_run'] = time.time() + interval
+                job['last_error'] = 'Skipped: the bot still has active work. It will run when the bot is free.'
                 self.store.put('schedules', job)
-                try:
-                    chat = {'id': uid(), 'title': job['name'], 'bot_id': job.get('bot_id', 'floyd'),
-                            'created': time.time(), 'updated': time.time(), 'workspace': job.get('workspace', ''),
-                            'provider_id': job.get('provider_id', ''), 'archived': False}
-                    self.store.put('chats', chat)
-                    run = self.start(chat['id'], job['prompt'], job.get('mode', 'chat'), trigger='schedule')
-                    job['last_run_id'] = run['id']
-                    job['last_error'] = ''
-                except Exception as e:
-                    job['last_error'] = str(e)
-                self.store.put('schedules', job)
+                return None
+            interval = float(job.get('interval_minutes', 0)) * 60
+            job['enabled'] = interval > 0
+            job['next_run'] = time.time() + interval if interval else job['next_run']
+            self.store.put('schedules', job)
+            chat = None
+            run = None
+            try:
+                chat = {'id': uid(), 'title': job.get('name') or job.get('prompt', ''), 'bot_id': bot['id'],
+                        'created': time.time(), 'updated': time.time(), 'workspace': job.get('workspace', ''),
+                        'provider_id': job.get('provider_id', ''), 'archived': False}
+                self.store.put('chats', chat)
+                run = self.start(chat['id'], job['prompt'], job.get('mode', 'chat'), trigger='schedule',
+                                 schedule_id=job['id'])
+                job['last_run_id'] = run['id']
+                job['last_error'] = ''
+            except Exception as e:
+                job['last_error'] = str(e)
+                if chat:
+                    self.store.delete_chat(chat['id'])
+            self.store.put('schedules', job)
+            return run
 
     # ------------------------------------------------------------ coordination
     def wait_for_runs(self, ids, cancel=None, timeout=600):
@@ -562,9 +706,9 @@ class Engine:
         deadline = time.monotonic() + timeout
         while True:
             pending = [i for i in ids if (self.store.get('runs', i) or {}).get('status') in ('queued', 'running', 'waiting')]
-            if not pending: return
-            if cancel and cancel.is_set(): return
-            if time.monotonic() > deadline: return
+            if not pending: return True
+            if cancel and cancel.is_set(): return False
+            if time.monotonic() > deadline: return False
             with self.store.cond:
                 self.store.cond.wait(min(0.5, max(0.05, deadline - time.monotonic())))
 

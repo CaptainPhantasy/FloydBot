@@ -1,5 +1,7 @@
 """Owner-defined bot identities and reporting relationships."""
 import base64
+import re
+import shutil
 from . import context
 from .store import uid
 
@@ -90,6 +92,82 @@ def save(store, data):
                 if child.get('orchestrator_id') == identity:
                     store.put('bots', {**child, 'orchestrator_id': '', 'report_only_to_orchestrator': False})
         return bot
+
+
+def delete(store, bot_id, confirm=False):
+    """Report, then remove, a bot and every record that belongs to it.
+
+    A dry run returns the impact and changes nothing. Confirming detaches the
+    bot's specialists, deletes its conversations, runs, schedules, tasks,
+    memories, knowledge, reports, artifacts, media and context files, and
+    leaves unrelated bots and workspace files untouched.
+    """
+    bot = store.get('bots', bot_id)
+    if not bot:
+        raise ValueError('Bot not found.')
+    if bot_id == 'floyd':
+        raise ValueError('The built-in Floyd bot cannot be deleted.')
+    chats = [chat for chat in store.all('chats') if chat.get('bot_id') == bot_id]
+    chat_ids = {chat['id'] for chat in chats}
+    runs = [run for run in store.all('runs')
+            if run.get('bot_id') == bot_id or run.get('chat_id') in chat_ids]
+    active = [run for run in runs if run.get('status') in ('queued', 'running', 'waiting')]
+    if active:
+        raise ValueError('Stop this bot’s active work before deleting it. Finish or stop its current run, then delete the bot.')
+    active_ids = {run['id'] for run in store.active_runs()}
+    dependent = [run for run in runs if run.get('parent_run_id') in active_ids]
+    if dependent:
+        raise ValueError('This bot is part of an active delegated task. Let the orchestrator finish before deleting it.')
+    children = [other for other in store.all('bots') if other.get('orchestrator_id') == bot_id]
+    schedules = [job for job in store.all('schedules') if job.get('bot_id') == bot_id]
+    tasks = {item['id']: item for item in store.tasks(assignee_id=bot_id, limit=1000)}
+    tasks.update({item['id']: item for item in store.tasks(bot_id=bot_id, limit=1000)})
+    memories = store.memories(bot_id=bot_id, limit=1000)
+    knowledge = store.knowledge_docs(bot_id=bot_id, limit=500)
+    reports = [report for report in store.all('reports')
+               if bot_id in (report.get('orchestrator_id'), report.get('worker_bot_id'))]
+    artifacts = {item['id']: item for item in store.artifacts(bot_id=bot_id, limit=500)}
+    for chat_id in chat_ids:
+        for item in store.artifacts(chat_id=chat_id, limit=500):
+            artifacts[item['id']] = item
+    for run in runs:
+        for item in store.artifacts(run_id=run['id'], limit=500):
+            artifacts[item['id']] = item
+    media = store.media_for_owner('bot', bot_id)
+    messages = sum(len(store.messages(chat_id, limit=10000)) for chat_id in chat_ids)
+    heartbeat = store.get('heartbeats', bot_id)
+    context_dir = context.directory(store, bot_id)
+    context_files = [path for path in context_dir.rglob('*') if path.is_file()] if context_dir.exists() else []
+    counts = {'chats': len(chats), 'messages': messages, 'runs': len(runs),
+              'schedules': len(schedules), 'tasks': len(tasks), 'memories': len(memories),
+              'knowledge': len(knowledge), 'reports': len(reports), 'artifacts': len(artifacts),
+              'media': len(media), 'context_files': len(context_files),
+              'heartbeats': 1 if heartbeat else 0}
+    plan = {'confirm': bool(confirm), 'bot': {'id': bot['id'], 'name': bot.get('name', '')},
+            'children': [{'id': child['id'], 'name': child.get('name', '')} for child in children],
+            'counts': counts}
+    if not confirm:
+        return plan
+    result = store.purge_bot(bot_id)
+    for chat_id in result.get('chat_ids', []):
+        safe = re.sub(r'[^\w-]', '_', str(chat_id))[:64] or 'unfiled'
+        folder = store.directory / 'attachments' / safe
+        if folder.exists():
+            shutil.rmtree(folder, ignore_errors=True)
+    media_root = (store.directory / 'media').resolve()
+    for name in result['media_files']:
+        path = (media_root / name).resolve()
+        if path.parent == media_root:
+            try:
+                path.unlink()
+            except FileNotFoundError:
+                pass
+    if context_dir.exists() and context_dir.parent == store.directory / 'agents':
+        shutil.rmtree(context_dir)
+    return {**plan, 'confirm': True, 'deleted': bot_id,
+            'counts': {**counts, **result['counts']},
+            'children': [{'id': child['id'], 'name': child.get('name', '')}
+                         for child in result['children']]}
 
 
 def public(store, bot):

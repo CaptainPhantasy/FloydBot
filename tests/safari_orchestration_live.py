@@ -1,7 +1,7 @@
 """Real Ollama hierarchy run, initiated in Safari, using disposable app data.
 Reuses only the owner's existing approved connection and selected model.
 """
-import json,sys,tempfile,threading,time,urllib.request
+import json,os,sys,tempfile,threading,time,urllib.request
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from floydbot.server import make_server
@@ -9,10 +9,11 @@ from floydbot import bots
 from floydbot.providers import selection
 from floydbot.store import uid
 from safari_workflows import Browser, ROOT, OUT
+PORT=os.environ.get('FLOYDBOT_PORT') or '8815'
 
 
 def main():
- with urllib.request.urlopen('http://127.0.0.1:8815/api/state') as response:owner=json.load(response)
+ with urllib.request.urlopen(f'http://127.0.0.1:{PORT}/api/state') as response:owner=json.load(response)
  selected=owner['settings']['provider_id']
  provider=next(p for p in owner['providers'] if p['id']==selected)
  model=owner['settings'].get('model') or provider['model']
@@ -66,7 +67,7 @@ def main():
    deadline=time.monotonic()+10
    while server.engine.active and time.monotonic()<deadline:time.sleep(.1)
    store.db.close()
- with urllib.request.urlopen('http://127.0.0.1:8815/api/state') as response:after=json.load(response)
+ with urllib.request.urlopen(f'http://127.0.0.1:{PORT}/api/state') as response:after=json.load(response)
  assert after['settings']==owner['settings'] and after['bots']==owner['bots'] and after['providers']==owner['providers'],'Owner settings changed during isolated proof'
 
 if __name__=='__main__':main()

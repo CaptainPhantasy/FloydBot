@@ -91,16 +91,18 @@ function readDraft(chatId) {
 function writeDraft(chatId, body, files) {
   try { localStorage.setItem(draftKey(chatId), JSON.stringify({body, attachments:files, updated:Date.now()})); } catch {}
 }
-let draftTimer = null;
+let draftTimer = null, pendingDraft = null, composerEpoch = 0, chatRequest = 0, sending = false;
 function saveDraftSoon() {
+  pendingDraft = {chatId:currentChat, body:$('#prompt').value, files:attachments.slice()};
   clearTimeout(draftTimer);
-  draftTimer = setTimeout(safe(async () => {
-    const body = $('#prompt').value;
-    writeDraft(currentChat, body, attachments);
-    if (currentChat) {
-      try { await api('drafts', {chat_id:currentChat, body, attachments}); } catch {}
-    }
-  }), 350);
+  draftTimer = setTimeout(flushDraftSoon, 350);
+}
+function flushDraftSoon() {
+  clearTimeout(draftTimer); draftTimer = null;
+  const pending = pendingDraft; pendingDraft = null;
+  if (!pending) return;
+  writeDraft(pending.chatId, pending.body, pending.files);
+  if (pending.chatId) api('drafts', {chat_id:pending.chatId, body:pending.body, attachments:pending.files}).catch(() => {});
 }
 function clearDraft(chatId) {
   try { localStorage.removeItem(draftKey(chatId)); } catch {}
@@ -112,13 +114,36 @@ function renderChatList() {
   const q = $('#search').value.toLowerCase();
   const chats = (state.chats || []).filter(c => !!c.archived === archived);
   const shown = q ? chats.filter(c => c.title.toLowerCase().includes(q)) : chats;
-  $('#chat-list').innerHTML = shown.sort((a,b)=>b.updated-a.updated).map(c => {
+  const viewKey = archived ? 'chats_archived_total' : 'chats_recent_total';
+  const total = Number(state[viewKey]);
+  const loadedCount = (state.chats || []).filter(c => !!c.archived === archived).length;
+  const more = !q && Number.isFinite(total) && total > loadedCount;
+  const list = shown.sort((a,b)=>b.updated-a.updated).map(c => {
     const running = [...activeRuns.values()].some(r => r.chat_id === c.id);
     return `<button data-chat="${esc(c.id)}" class="${c.id===currentChat?'active':''}"><span>${esc(c.title)}</span>${running?'<i class="chat-busy" title="Working">●</i>':''}</button>`;
   }).join('') || `<div class="subtle chat-list-empty">${q?'No matching conversations':'No conversations yet'}</div>`;
-  $('#chat-list').querySelectorAll('button').forEach(b => b.onclick = safe(() => openChat(b.dataset.chat)));
+  const count = Number.isFinite(total) ? `${loadedCount} of ${total}` : `${loadedCount} loaded`;
+  $('#chat-list').innerHTML = list + `<div class="chat-list-more"><small>${count}</small>${more?'<button id="load-older-chats">Load older</button>':''}</div>`;
+  $('#chat-list').querySelectorAll('button[data-chat]').forEach(b => b.onclick = safe(() => openChat(b.dataset.chat)));
+  if (more) $('#load-older-chats').onclick = safe(loadOlderChats);
   $('#archive-toggle').textContent = archived ? 'Recent' : 'Archive';
 
+}
+
+async function loadOlderChats() {
+  if (loadOlderChats.busy) return;
+  loadOlderChats.busy = true;
+  try {
+    const loaded = (state.chats || []).filter(c => !!c.archived === archived);
+    const before = loaded.length ? Math.min(...loaded.map(c => c.updated)) : null;
+    const data = await api('chats?limit=500&archived=' + (archived ? 1 : 0) + (before === null ? '' : '&before=' + encodeURIComponent(before)));
+    const known = new Set((state.chats || []).map(c => c.id));
+    const added = (data.chats || []).filter(c => !known.has(c.id));
+    state.chats.push(...added);
+    if (typeof data.total === 'number') state[archived ? 'chats_archived_total' : 'chats_recent_total'] = data.total;
+    renderChatList();
+    if (!added.length) toast('No older conversations.');
+  } finally { loadOlderChats.busy = false; }
 }
 
 async function searchConversations(q) {
@@ -156,9 +181,19 @@ view = function(name, opts={}) {
 };
 
 async function openChat(id, follow=true, opts={}) {
+  const request = ++chatRequest;
+  if (currentChat && currentChat !== id) {
+    flushDraftSoon();
+    $('#prompt').value = '';
+    attachments = [];
+    renderAttachments();
+    syncComposerHeight();
+  }
   currentChat = id;
+  const typedAt = composerEpoch;
   view('chat', {route:false});
   const data = await api('chats/' + encodeURIComponent(id));
+  if (request !== chatRequest || currentChat !== id) return;
   $('#bot-select').value = data.chat.bot_id;
   $('#chat-workspace').textContent = data.chat.workspace || state.settings.workspace;
   $('#export-chat').hidden = false; $('#archive-chat').hidden = false;
@@ -173,7 +208,17 @@ async function openChat(id, follow=true, opts={}) {
   const run = (data.runs || [])[0];
   if (run?.error) $('#conversation').insertAdjacentHTML('beforeend', `<div class="run-error">${esc(run.error)}</div>`);
   if (run && run.status !== 'running' && run.status !== 'waiting') $('#conversation').insertAdjacentHTML('beforeend', `<div class="run-status">${esc(run.status)} · ${Math.max(0,(run.finished-run.started)).toFixed(1)}s${run.usage?.output_tokens?' · '+run.usage.output_tokens+' output tokens':''}</div>`);
+  if (run?.resumable) {
+    $('#conversation').insertAdjacentHTML('beforeend', `<div class="run-recovery"><p>This run was interrupted. Resume continues from the saved step; a tool call that was in flight is marked unknown instead of being replayed.</p><button class="primary" id="resume-run" type="button">Resume interrupted work</button></div>`);
+    $('#resume-run').onclick = safe(async () => {
+      $('#resume-run').disabled = true;
+      await api('resume', {id: run.id});
+      toast('Resuming interrupted work.');
+      await openChat(currentChat);
+    });
+  }
   activeRun = (data.runs || []).find(r => r.status === 'running' || r.status === 'waiting') || null;
+  document.querySelectorAll('[data-edit-message],[data-retry-run]').forEach(b=>b.disabled=!!activeRun);
   $('#send').disabled = !!activeRun; $('#stop').hidden = !activeRun;
   bindMessageActions(); bindQuestionCard();
   if (data.has_more) $('#load-older').onclick = safe(async () => {
@@ -185,9 +230,10 @@ async function openChat(id, follow=true, opts={}) {
     if (!older.has_more) $('#load-older')?.remove(); else data.before = older.before;
   });
   const draft = readDraft(id) || data.draft;
-  if (draft && !$('#prompt').value) {
+  if (draft && composerEpoch === typedAt) {
     $('#prompt').value = draft.body || '';
-    if (Array.isArray(draft.attachments) && draft.attachments.length) { attachments = draft.attachments; renderAttachments(); }
+    attachments = Array.isArray(draft.attachments) ? draft.attachments : [];
+    renderAttachments();
   }
   syncComposerHeight();
   stickBottom = true; scrollBottom();
@@ -199,6 +245,8 @@ async function openChat(id, follow=true, opts={}) {
 }
 
 welcome = function() {
+  flushDraftSoon();
+  $('#prompt').value = ''; attachments = []; renderAttachments(); syncComposerHeight();
   currentChat = null; activeRun = null;
   $('#send').disabled = false; $('#stop').hidden = true;
   $('#chat-workspace').textContent = state?.settings?.workspace || '';
@@ -208,6 +256,7 @@ welcome = function() {
   attachments = [];
   const draft = readDraft(null); if (draft) { $('#prompt').value = draft.body || ''; attachments = draft.attachments || []; }
   renderAttachments();
+  syncComposerHeight();
   renderChatList(); updateConnectionLabel();
 };
 
@@ -219,7 +268,7 @@ function renderMessage(m) {
   }
   const b = state.bots.find(x => x.id === (m.bot_id || state.chats.find(c => c.id === currentChat)?.bot_id));
   const actions = m.role === 'user'
-    ? `<div class="message-actions"><button data-edit-message="${esc(m.id||'')}">Edit</button><button data-fork-message="${esc(m.id||'')}">Fork</button></div>`
+    ? `<div class="message-actions"><button data-edit-message="${esc(m.id||'')}" data-message-text="${esc(m.content||'')}">Edit</button><button data-fork-message="${esc(m.id||'')}">Fork</button></div>`
     : `<div class="message-actions"><button data-copy-message>Copy</button>${m.tool_calls||!m.run_id?'':`<button data-retry-run="${esc(m.run_id)}">Retry</button>`}<button data-fork-message="${esc(m.id||'')}">Fork</button></div>`;
   const reasoning = m.reasoning ? `<details class="reasoning"><summary>Reasoning</summary><pre>${esc(m.reasoning)}</pre></details>` : '';
   return `<article class="message ${esc(m.role)}" data-message-id="${esc(m.id||'')}"><div class="message-label">${m.role==='user'?'YOU':botAvatar(b,'avatar-small')+' '+esc(b?.name||'FLOYDBOT')}${m.partial?' · partial response':''}</div>${reasoning}<div class="message-content">${messageContent(m.content,m.role)}</div>${(m.attachments||[]).map(a=>`<small class="subtle attachment-line">▤ ${esc(a.name)}</small>`).join('')}${actions}</article>`;
@@ -241,13 +290,16 @@ function bindMessageActions() {
     await refresh(); await openChat(chat.id); toast('Conversation forked.');
   }));
   document.querySelectorAll('[data-edit-message]').forEach(b => b.onclick = safe(async () => {
-    const article = b.closest('.message'); const text = article?.querySelector('.message-content')?.innerText || '';
+    if (activeRun) { toast('Stop the current run before editing.'); return; }
+    const article = b.closest('.message');
+    const text = b.dataset.messageText ?? article?.querySelector('.message-content')?.innerText ?? '';
     const content = prompt('Edit your message', text);
     if (content === null || !content.trim()) return;
     const run = await api('message-edit', {message_id:b.dataset.editMessage, content, mode:$('#mode').value});
     await refresh(); await openChat(currentChat, false); followRun(run.id);
   }));
   document.querySelectorAll('[data-retry-run]').forEach(b => b.onclick = safe(async () => {
+    if (activeRun) { toast('Stop the current run before retrying.'); return; }
     if (!b.dataset.retryRun) return;
     const run = await api('retry', {id:b.dataset.retryRun});
     await refresh(); await openChat(currentChat, false); followRun(run.id);
@@ -281,16 +333,26 @@ function bindQuestionCard() {
 }
 
 async function send() {
+  if (sending) return;
   const promptText = $('#prompt').value.trim(); if (!promptText) return;
-  $('#send').disabled = true;
+  sending = true; $('#send').disabled = true;
+  const files = attachments, mode = $('#mode').value, botId = $('#bot-select').value;
   try {
-    if (!currentChat) { const c = await api('chats', {bot_id:$('#bot-select').value}); currentChat = c.id; }
-    const run = await api('run', {chat_id:currentChat, prompt:promptText, mode:$('#mode').value, attachments});
-    writeDraft(currentChat, '', []); attachments = []; renderAttachments();
-    $('#prompt').value = ''; syncComposerHeight();
-    clearDraft(currentChat); clearDraft(null);
-    await refresh(); await openChat(currentChat, false); followRun(run.id);
+    let chatId = currentChat, createdFromWelcome = false;
+    if (!chatId) { const c = await api('chats', {bot_id:botId}); chatId = c.id; currentChat = chatId; createdFromWelcome = true; }
+    const run = await api('run', {chat_id:chatId, prompt:promptText, mode, attachments:files});
+    if (pendingDraft && (pendingDraft.chatId === chatId || (createdFromWelcome && pendingDraft.chatId == null))) {
+      clearTimeout(draftTimer); draftTimer = null; pendingDraft = null;
+    }
+    clearDraft(chatId);
+    if (createdFromWelcome) clearDraft(null);
+    if (currentChat === chatId) {
+      $('#prompt').value = ''; attachments = []; renderAttachments(); syncComposerHeight();
+    }
+    await refresh();
+    if (currentChat === chatId) { await openChat(chatId, false); followRun(run.id); }
   } catch (e) { $('#send').disabled = false; throw e; }
+  finally { sending = false; if (currentChat) $('#send').disabled = !!activeRun; }
 }
 
 function ensureLive(runId) {
@@ -409,16 +471,26 @@ function updateUnreadBadge() {
 }
 function openNotifications() {
   const items = window.__notifications || [];
-  dialog(`<h2>Notifications</h2><p>Completed runs, scheduled work, and questions that need you.</p><div class="notification-list">${items.map(n=>`<button class="notification-item ${n.read?'':'unread'}" data-notification="${esc(n.id)}" ${n.chat_id?`data-notification-chat="${esc(n.chat_id)}"`:''}><strong>${esc(n.title)}</strong><small>${esc(n.body)} · ${timeAgo(n.created)}</small></button>`).join('')||'<p>Nothing yet.</p>'}</div><button id="notifications-read" type="button">Mark all read</button>`, async () => {});
+  dialog(`<h2>Notifications</h2><p>Completed runs, scheduled work, and questions that need you.</p><div class="notification-list">${items.map(n=>`<button class="notification-item ${n.read?'':'unread'}" data-notification="${esc(n.id)}" ${n.chat_id?`data-notification-chat="${esc(n.chat_id)}"`:''}><strong>${esc(n.title)}</strong><small>${esc(n.body)} · ${timeAgo(n.created)}</small></button>`).join('')||'<p>Nothing yet.</p>'}</div><div class="row"><button id="notifications-read" type="button">Mark all read</button><button id="notifications-clear-read" type="button">Clear read</button><button id="notifications-clear-all" type="button" class="danger">Clear all…</button></div>`, async () => {});
   $('#editor-form [type=submit]').hidden = true;
   $('#notifications-read').onclick = safe(async () => { await api('notifications', {all:true}); refreshNotifications(); $('#editor').close(); });
+  $('#notifications-clear-read').onclick = safe(async () => { await api('notifications', {clear:true, read_only:true}); await refreshNotifications(); openNotifications(); toast('Read notifications cleared.'); });
+  $('#notifications-clear-all').onclick = () => {
+    dialog(`<h2>Clear all notifications?</h2><p>This removes the notification list only. Conversations, runs, tasks and results are unchanged.</p>`, async () => {
+      await api('notifications', {clear:true});
+      await refreshNotifications();
+      toast('Notifications cleared.');
+    });
+    $('#editor-form [type=submit]').textContent = 'Clear all';
+    $('#editor-form [type=submit]').classList.add('danger-fill');
+  };
   document.querySelectorAll('[data-notification-chat]').forEach(b => b.onclick = safe(async () => { await api('notifications', {id:b.dataset.notification}); $('#editor').close(); await refresh(); openChat(b.dataset.notificationChat); }));
 }
 
 async function renderTasks() {
   const data = await api('tasks');
   if (currentView !== 'tasks') return;
-  $('#tasks-view').innerHTML = `<div class="page-intro"><div><h1>Tasks</h1><p>Durable work created by you or an orchestrator. Tasks survive reloads and restarts.</p></div><button class="primary" id="add-task">＋ New task</button></div><div class="task-board">${(data.tasks||[]).map(t=>`<article class="card task-card"><div class="row end"><span class="badge">${esc(t.status)}</span><small>${timeAgo(t.updated)}</small></div><h3>${esc(t.title)}</h3><p>${esc(t.instructions||'')}</p><small>${esc(state.bots.find(b=>b.id===t.assignee_id)?.name||'Unassigned')}</small><div class="actions">${t.chat_id?`<button data-task-chat="${esc(t.chat_id)}">Open work ↗</button>`:''}${t.status==='queued'?`<button data-task-run="${esc(t.id)}">Start</button>`:''}</div></article>`).join('')||'<div class="empty">No tasks yet.</div>'}</div>`;
+  $('#tasks-view').innerHTML = `<div class="page-intro"><div><h1>Tasks</h1><p>Durable work created by you or an orchestrator. Tasks survive reloads and restarts.</p></div><div class="row"><button id="clear-finished-tasks">Clear finished</button><button class="primary" id="add-task">＋ New task</button></div></div><div class="task-board">${(data.tasks||[]).map(t=>`<article class="card task-card"><div class="row end"><span class="badge">${esc(t.status)}</span><small>${timeAgo(t.updated)}</small></div><h3>${esc(t.title)}</h3><p>${esc(t.instructions||'')}</p><small>${esc(state.bots.find(b=>b.id===t.assignee_id)?.name||'Unassigned')}</small><div class="actions">${t.chat_id?`<button data-task-chat="${esc(t.chat_id)}">Open work ↗</button>`:''}${t.status==='queued'?`<button data-task-run="${esc(t.id)}">Start</button>`:''}${t.run_id&&['running','waiting'].includes(t.status)?`<button data-task-stop="${esc(t.run_id)}">Cancel</button>`:''}<button data-delete-task="${esc(t.id)}" class="danger">Delete</button></div></article>`).join('')||'<div class="empty">No tasks yet.</div>'}</div>`;
   $('#add-task').onclick = () => dialog(`<h2>New task</h2>${field('Title','title','')}${textarea('Instructions','instructions','')}<label class="field">Bot<select name="assignee_id">${state.bots.map(b=>`<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select></label>`, d=>api('tasks',{...d,bot_id:d.assignee_id}));
   document.querySelectorAll('[data-task-chat]').forEach(b=>b.onclick=()=>openChat(b.dataset.taskChat));
   document.querySelectorAll('[data-task-run]').forEach(b=>b.onclick=safe(async()=>{
@@ -426,6 +498,9 @@ async function renderTasks() {
     const chat=await api('chats',{bot_id:task.assignee_id}); const run=await api('run',{chat_id:chat.id,prompt:task.instructions||task.title,mode:'chat'});
     await api('tasks',{id:task.id,status:'running',chat_id:chat.id,run_id:run.id}); await refresh(); openChat(chat.id); followRun(run.id);
   }));
+  $('#clear-finished-tasks').onclick = () => { dialog('<h2>Clear finished tasks?</h2><p>This permanently removes completed, failed and cancelled tasks. Queued and running tasks stay.</p>', async () => { const r=await api('tasks',{clear:'finished'}); toast(r.deleted+' task'+(r.deleted===1?'':'s')+' cleared.'); }); $('#editor-form [type=submit]').textContent='Clear finished'; $('#editor-form [type=submit]').classList.add('danger-fill'); };
+  document.querySelectorAll('[data-delete-task]').forEach(b=>b.onclick=()=>{const t=data.tasks.find(t=>t.id===b.dataset.deleteTask);if(!t)return;dialog(`<h2>Delete ${esc(t.title)}?</h2><p>This permanently removes the task. Any conversation it started remains.</p>`,async()=>{await api('tasks',{id:t.id,delete:true});});$('#editor-form [type=submit]').textContent='Delete task';$('#editor-form [type=submit]').classList.add('danger-fill');});
+  document.querySelectorAll('[data-task-stop]').forEach(b=>b.onclick=safe(async()=>{await api('stop',{id:b.dataset.taskStop});toast('Stopping task…');await refresh();setTimeout(()=>renderTasks(),500);}));
 }
 
 async function renderLibrary() {
@@ -434,9 +509,19 @@ async function renderLibrary() {
   if (currentView !== 'library') return;
   const tab = window.__libraryTab || 'all';
   const list = data[tab] || data.all || [];
-  $('#library-view').innerHTML = `<div class="page-intro"><div><h1>Library</h1><p>Files, pages, screenshots, and media produced by your bots.</p></div><label class="field">Bot<select id="library-bot"><option value="">All bots</option>${state.bots.map(b=>`<option value="${esc(b.id)}" ${b.id===bot?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label></div><div class="row"><button data-library-tab="all" aria-pressed="${tab==='all'}">All</button><button data-library-tab="pages" aria-pressed="${tab==='pages'}">Pages</button><button data-library-tab="media" aria-pressed="${tab==='media'}">Media</button></div><div class="library-grid">${list.map(a=>`<a class="library-card" href="${esc(a.url)}"><div class="library-preview">${a.thumb_url?`<img loading="lazy" src="${esc(a.thumb_url)}" alt="">`:'<span>▤</span>'}</div><strong>${esc(a.title||'Artifact')}</strong><small>${esc(a.mime||'')}${a.bytes?' · '+Math.round(a.bytes/1024)+' KB':''}</small></a>`).join('')||'<div class="empty">No artifacts yet. Files written by bots and screenshots appear here.</div>'}</div>`;
+  $('#library-view').innerHTML = `<div class="page-intro"><div><h1>Library</h1><p>Files, pages, screenshots, and media produced by your bots.</p></div><label class="field">Bot<select id="library-bot"><option value="">All bots</option>${state.bots.map(b=>`<option value="${esc(b.id)}" ${b.id===bot?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label></div><div class="row"><button data-library-tab="all" aria-pressed="${tab==='all'}">All</button><button data-library-tab="pages" aria-pressed="${tab==='pages'}">Pages</button><button data-library-tab="media" aria-pressed="${tab==='media'}">Media</button></div><div class="library-grid">${list.map(a=>`<div class="library-item"><a class="library-card" href="${esc(a.url)}"><div class="library-preview">${a.thumb_url?`<img loading="lazy" src="${esc(a.thumb_url)}" alt="">`:'<span>▤</span>'}</div><strong>${esc(a.title||'Artifact')}</strong><small>${esc(a.mime||'')}${a.bytes?' · '+Math.round(a.bytes/1024)+' KB':''}</small></a><button type="button" class="danger" data-delete-artifact="${esc(a.id)}">Delete…</button></div>`).join('')||'<div class="empty">No artifacts yet. Files written by bots and screenshots appear here.</div>'}</div>`;
   $('#library-bot').onchange = e => { selectedStaff = e.target.value; window.__libraryTab = tab; renderLibrary(); };
   document.querySelectorAll('[data-library-tab]').forEach(b=>b.onclick=()=>{window.__libraryTab=b.dataset.libraryTab;renderLibrary();});
+  document.querySelectorAll('[data-delete-artifact]').forEach(b=>b.onclick=()=>deleteArtifact(list.find(a=>a.id===b.dataset.deleteArtifact)));
+}
+
+function deleteArtifact(item){
+  dialog(`<h2>Delete ${esc(item.title||'this artifact')}?</h2><p>This removes the library entry and its thumbnail.${item.path?` Optionally, the original file can move to your Mac’s Trash as well.`:' The artifact has no file on disk.'}</p>${item.path?`<label class="login-choice"><input type="checkbox" name="delete_file"> Also move <code>${esc(item.path)}</code> to the Trash</label>`:''}`,async d=>{
+    await api('artifact-delete',{id:item.id,confirm:true,delete_file:d.delete_file==='on'});
+    toast(d.delete_file==='on'?'Artifact deleted and file moved to Trash.':'Artifact removed from the library.');
+  });
+  $('#editor-form [type=submit]').textContent='Delete artifact';
+  $('#editor-form [type=submit]').classList.add('danger-fill');
 }
 
 function syncComposerHeight() {
@@ -450,6 +535,7 @@ function scrollBottom() {
 }
 
 async function uploadFiles(files) {
+  const targetChat = currentChat;
   for (const file of files) {
     const chip = document.createElement('span'); chip.className='attachment-chip'; chip.textContent='Uploading '+file.name+'…';
     $('#attachment-list').append(chip);
@@ -463,7 +549,9 @@ async function uploadFiles(files) {
         try {
           const data = JSON.parse(xhr.responseText);
           if (xhr.status >= 400) throw new Error(data.error || 'Upload failed');
+          if (currentChat !== targetChat) { chip.remove(); throw new Error('The conversation changed. Attach the file again.'); }
           attachments.push({name:data.name, path:data.path, mime:data.mime, bytes:data.bytes, artifact_id:data.artifact?.id || ''});
+          composerEpoch++; saveDraftSoon();
           chip.remove(); renderAttachments(); resolve();
         } catch (e) { chip.textContent = file.name + ' failed'; reject(e); }
       };
@@ -490,7 +578,7 @@ $('#conversation').addEventListener('scroll', () => {
   const jump = $('#jump-to-latest');
   if (jump) jump.hidden = stickBottom;
 });
-$('#prompt').addEventListener('input', () => { saveDraftSoon(); syncComposerHeight(); });
+$('#prompt').addEventListener('input', () => { composerEpoch++; saveDraftSoon(); syncComposerHeight(); });
 document.addEventListener('paste', e => {
   const files = [...(e.clipboardData?.files || [])]; if (files.length) { e.preventDefault(); uploadFiles(files); }
 });
@@ -507,7 +595,9 @@ setInterval(() => { if (!document.hidden) refreshNotifications(); }, 20000);
 setInterval(() => { if (!document.hidden && currentChat && !activeRun) api('chats/' + encodeURIComponent(currentChat)).then(d => { const r=(d.runs||[])[0]; if(r&&(r.status==='running'||r.status==='waiting')) followRun(r.id); }).catch(()=>{}); }, 15000);
 
 $('#search').oninput = () => { renderChatList(); clearTimeout(searchTimer); const q = $('#search').value.trim(); if (q.length > 1) searchTimer = setTimeout(() => searchConversations(q), 250); };
-$('#notification-bell').onclick = openNotifications;
+$('#notification-bell').onclick = async () => { await refreshNotifications(); openNotifications(); };
+$('#send').onclick = safe(send);
+$('#prompt').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!$('#send').disabled) safe(send)(); } };
 $('#jump-to-latest').onclick = () => { stickBottom = true; scrollBottom(); $('#jump-to-latest').hidden = true; };
 document.addEventListener('click', e => { if (e.target?.id === 'jump-to-latest') { stickBottom = true; scrollBottom(); } });
 

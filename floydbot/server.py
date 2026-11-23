@@ -22,6 +22,9 @@ WEB = Path(__file__).resolve().parent.parent / 'web'
 VERSION = '1.1.0'
 JSON_LIMIT = 32 * 1024 * 1024
 UPLOAD_LIMIT = 100 * 1024 * 1024
+CONTENT_SECURITY_POLICY = ("default-src 'self'; script-src 'self'; style-src 'self'; "
+                           "style-src-attr 'unsafe-inline'; connect-src 'self'; "
+                           "img-src 'self' data: blob:; frame-ancestors 'none'")
 INTERNAL_RUN_FIELDS = ('system_prompt', 'working_context', 'live_context', 'task_prompt', 'prompt_files')
 
 
@@ -71,6 +74,37 @@ def browser_request_allowed(headers, origins):
     return headers.get('Content-Type', '').split(';', 1)[0].strip().lower() == 'application/json'
 
 
+def browser_host_allowed(headers, origins):
+    """Reject a request whose Host is not one of this instance's own addresses."""
+    host = (headers.get('Host') or '').strip().lower().rstrip('.')
+    if not host:
+        return False
+    try:
+        request = urllib.parse.urlsplit('//' + host)
+        if request.username is not None or request.password is not None or not request.hostname:
+            return False
+        request_port = request.port
+    except ValueError:
+        return False
+    for origin in origins:
+        try:
+            if isinstance(origin, str):
+                parsed = urllib.parse.urlsplit(origin)
+                scheme = parsed.scheme
+                name = parsed.hostname
+                port = parsed.port if parsed.port is not None else (443 if scheme == 'https' else 80)
+            else:
+                scheme, name, port = origin
+            if not name or name.lower().rstrip('.') != request.hostname:
+                continue
+            default_port = 443 if scheme == 'https' else 80
+            if request_port == port or (request_port is None and port == default_port):
+                return True
+        except (TypeError, ValueError):
+            continue
+    return False
+
+
 def _safe_name(value, fallback='file'):
     value = Path(str(value or fallback)).name
     value = re.sub(r'[^\w .()\[\]-]+', '_', value).strip(' .')
@@ -81,11 +115,122 @@ def _clean_run(run):
     return {k: v for k, v in run.items() if k not in INTERNAL_RUN_FIELDS}
 
 
-def _chat_attachments(store, chat_id):
+def delete_background(store, identity, confirm=False):
+    record = store.get('backgrounds', identity)
+    if not record:
+        raise ValueError('Background not found.')
+    plan = {'confirm': bool(confirm), 'background': {'id': identity, 'name': record.get('name', ''), 'url': record.get('url', '')}}
+    if not confirm:
+        return plan
+    folder = (store.directory / 'backgrounds').resolve()
+    path = (folder / str(record.get('filename') or '')).resolve()
+    if path.parent == folder and (path.exists() or path.is_symlink()):
+        path.unlink(missing_ok=True)
+    store.delete_document('backgrounds', identity)
+    settings = store.get('settings', 'main') or {}
+    appearance = dict(settings.get('appearance') or {})
+    if appearance.get('background') == record.get('url'):
+        appearance['background'] = ''
+        settings['appearance'] = appearance
+        store.put('settings', settings)
+    store.audit('background-delete', identity, detail={'name': record.get('name', '')})
+    return {**plan, 'deleted': identity}
+
+
+def trash_folder():
+    return Path.home() / '.Trash'
+
+
+def trash_path(store, value, confirm=False):
+    """Report, then move an owner-selected file or folder to the macOS Trash."""
+    raw = Path(str(value or '')).expanduser()
+    target = raw.absolute()
+    if not target.exists() and not target.is_symlink():
+        raise ValueError('File or folder not found.')
+    resolved = target.resolve()
+    data = store.directory.resolve()
+    for protected in (Path('/'), Path.home().resolve(), data):
+        if resolved == protected or protected.is_relative_to(resolved):
+            raise ValueError('This location cannot be moved to the Trash from FLOYDBOT.')
+    if resolved.is_relative_to(data):
+        raise ValueError('FloydBot’s own data folder is managed from its own controls.')
+    plan = {'confirm': bool(confirm), 'path': str(target), 'name': target.name,
+            'directory': target.is_dir(), 'symlink': target.is_symlink()}
+    if not confirm:
+        return plan
+    trash = trash_folder()
+    trash.mkdir(mode=0o700, parents=True, exist_ok=True)
+    name = target.name or 'item'
+    destination = trash / name
+    index = 2
+    while destination.exists() or destination.is_symlink():
+        destination = trash / (name + ' ' + str(index))
+        index += 1
+    try:
+        shutil.move(str(target), str(destination))
+    except OSError as error:
+        raise ValueError('Could not move this item to the Trash: ' + (error.strerror or str(error))) from error
+    store.audit('file.trash', str(target), detail={'trashed_to': str(destination)})
+    return {**plan, 'trashed_to': str(destination)}
+
+
+def _chat_attachment_path(store, chat_id):
     safe = re.sub(r'[^\w-]', '_', str(chat_id or ''))[:64] or 'unfiled'
-    folder = store.directory / 'attachments' / safe
+    return store.directory / 'attachments' / safe
+
+
+def _chat_attachments(store, chat_id):
+    folder = _chat_attachment_path(store, chat_id)
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     return folder
+
+
+def fork_chat(store, chat_id, message_id):
+    """Fork a conversation and carry its uploaded files into the new chat."""
+    chat = store.get('chats', chat_id)
+    message = store.message_get(message_id)
+    if not chat or not message or message.get('chat_id') != chat_id:
+        raise ValueError('Chat or message not found.')
+    fork = {'id': uid(), 'title': (chat.get('title') or 'Conversation') + ' · fork',
+            'bot_id': chat.get('bot_id', 'floyd'), 'workspace': chat.get('workspace', ''),
+            'provider_id': chat.get('provider_id', ''), 'model': chat.get('model', ''),
+            'archived': False, 'created': time.time(), 'updated': time.time(),
+            'forked_from': chat['id'], 'fork_message_id': message['id']}
+    store.put('chats', fork)
+    folder = _chat_attachments(store, fork['id'])
+    attachment_root = (store.directory / 'attachments').resolve()
+    copied = {}
+
+    def carried(path):
+        if not path:
+            return path
+        try:
+            source = Path(str(path)).resolve()
+            if not source.is_relative_to(attachment_root) or not source.is_file():
+                return path
+        except OSError:
+            return path
+        key = str(source)
+        if key not in copied:
+            destination = folder / (uid() + '-' + _safe_name(source.name))
+            try:
+                shutil.copy2(source, destination)
+                os.chmod(destination, 0o600)
+            except OSError:
+                return path
+            copied[key] = str(destination)
+        return copied[key]
+
+    for item in store.messages(chat['id']):
+        if item['created'] > message['created']:
+            break
+        body = {k: v for k, v in item.items() if k not in ('id', 'created', 'run_id')}
+        for field in ('attachments', 'content_parts'):
+            if body.get(field):
+                body[field] = [{**part, 'path': carried(part['path'])}
+                               if isinstance(part, dict) and part.get('path') else part for part in body[field]]
+        store.message(fork['id'], body)
+    return fork
 
 
 def _artifact_dict(store, record):
@@ -128,6 +273,7 @@ def rotate_logs(directory):
 
 def make_server(port, directory):
     store = Store(directory)
+    local_models.recover(store)
     engine = Engine(store)
 
     class Handler(BaseHTTPRequestHandler):
@@ -141,7 +287,8 @@ def make_server(port, directory):
             self.send_header('Cache-Control', 'public, max-age=31536000, immutable' if cache else 'no-store')
             if length is not None: self.send_header('Content-Length', str(length))
             self.send_header('X-Content-Type-Options', 'nosniff')
-            self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; frame-ancestors 'none'")
+            self.send_header('X-Frame-Options', 'DENY')
+            self.send_header('Content-Security-Policy', CONTENT_SECURITY_POLICY)
             self.end_headers()
 
         def send_json(self, data, code=200):
@@ -155,12 +302,17 @@ def make_server(port, directory):
             self.send_header('Content-Length', str(len(data)))
             self.send_header('Cache-Control', 'public, max-age=86400' if cache else 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
+            self.send_header('X-Frame-Options', 'DENY')
+            self.send_header('Content-Security-Policy', CONTENT_SECURITY_POLICY)
             if download:
                 self.send_header('Content-Disposition', "attachment; filename*=UTF-8''" + urllib.parse.quote(download))
             self.end_headers()
             self.wfile.write(data)
 
         def do_GET(self):
+            if not browser_host_allowed(self.headers, self.server.browser_origins):
+                self.close_connection = True
+                return self.send_json({'error': 'Open FloydBot from its own address.'}, 403)
             try: self.get()
             except (BrokenPipeError, ConnectionResetError): pass
             except Exception as e: self.send_json({'error': str(e)}, 400)
@@ -206,6 +358,8 @@ def make_server(port, directory):
                     'zapier': [zapier.public(r) for r in store.all('zapier')],
                     'browser_logins': store.all('browser_logins'),
                     'chats': [{k: v for k, v in c.items() if k != 'prompt_snapshot'} for c in chats[:500]],
+                    'chats_recent_total': store.chats_count(False),
+                    'chats_archived_total': store.chats_count(True),
                     'chats_total': len(chats),
                     'schedules': store.all('schedules'),
                     'runs': [_clean_run(r) for r in runs],
@@ -250,6 +404,8 @@ def make_server(port, directory):
                 return self.send_json(skills.catalog(query.get('repo', ['anthropics/skills'])[0], query.get('folder', ['skills'])[0]))
             if path == '/api/plugin-catalog':
                 return self.send_json(mcp_connections.catalog(query.get('search', [''])[0], query.get('cursor', [''])[0]))
+            if path == '/api/worktrees':
+                return self.send_json({'worktrees': coding.worktrees(store)})
             if path == '/api/model-import':
                 return self.send_json(store.get('model_imports', query.get('id', [''])[0]))
             if path == '/api/model-capabilities':
@@ -300,6 +456,8 @@ def make_server(port, directory):
                 with p.open('rb') as f:
                     while block := f.read(1024 * 1024): self.wfile.write(block)
                 return
+            if path == '/api/version-storage':
+                return self.send_json(store.version_summary())
             if path == '/api/versions':
                 return self.send_json({'versions': store.versions(query.get('path', [''])[0])})
             if path == '/api/artifact-thumb':
@@ -362,6 +520,8 @@ def make_server(port, directory):
                 return self.send_json({'draft': store.draft_get(chat_id) if chat_id else None})
             if path == '/api/questions':
                 return self.send_json({'questions': [q for q in store.all('questions') if q.get('status') == 'waiting']})
+            if path == '/api/backups':
+                return self.send_json({'backups': backup.listing(store)})
             if path == '/api/backup-download':
                 name = _safe_name(query.get('name', [''])[0])
                 p = (store.directory / 'backups' / name).resolve()
@@ -374,7 +534,8 @@ def make_server(port, directory):
                 before = query.get('before', [None])[0]
                 return self.send_json({'chats': store.chats_page(limit=int(query.get('limit', ['50'])[0]),
                                                                  before=float(before) if before else None,
-                                                                 archived=archived)})
+                                                                 archived=archived),
+                                       'total': store.chats_count(archived)})
             if path == '/api/runs':
                 return self.send_json({'runs': [_clean_run(r) for r in store.runs_page(
                     chat_id=query.get('chat_id', [''])[0] or None, status=query.get('status', [''])[0] or None,
@@ -429,6 +590,9 @@ def make_server(port, directory):
 
         def do_POST(self):
             path = urllib.parse.urlsplit(self.path).path
+            if not browser_host_allowed(self.headers, self.server.browser_origins):
+                self.close_connection = True
+                return self.send_json({'error': 'Open FloydBot from its own address.'}, 403)
             if path == '/api/upload':
                 try: self.upload()
                 except (BrokenPipeError, ConnectionResetError): pass
@@ -490,16 +654,22 @@ def make_server(port, directory):
                 mcp_oauth.cancel(d['id']); return self.send_json({'cancelled': True})
             if path == '/api/skill-install':
                 return self.send_json(skills.install(store, d))
+            if path == '/api/skill-delete':
+                return self.send_json(skills.delete(store, d['id'], bool(d.get('confirm'))))
             if path == '/api/skill-toggle':
                 return self.send_json(skills.toggle(store, d['id'], d.get('enabled')))
             if path == '/api/mcp-connection':
                 return self.send_json(mcp_connections.save(store, d))
+            if path == '/api/mcp-connection-delete':
+                return self.send_json(mcp_connections.delete(store, d['id'], bool(d.get('confirm'))))
             if path == '/api/mcp-check':
                 return self.send_json(mcp_connections.check(store, d['id']))
             if path == '/api/mcp-toggle':
                 return self.send_json(mcp_connections.toggle(store, d['id'], d.get('enabled')))
             if path == '/api/zapier':
                 return self.send_json(zapier.save(store, d))
+            if path == '/api/zapier-delete':
+                return self.send_json(zapier.delete(store, d['id'], bool(d.get('confirm'))))
             if path == '/api/zapier-check':
                 return self.send_json(zapier.check(store, d['id']))
             if path == '/api/zapier-toggle':
@@ -520,6 +690,21 @@ def make_server(port, directory):
                 result = tools.execute_registered('write_file', {'path': d['path'], 'content': d['content']}, ctx)
                 if not result['ok']: raise ValueError(result['error'])
                 return self.send_json(json.loads(result['output']))
+            if path == '/api/artifact-delete':
+                record = store.artifact_get(d['id'])
+                if not record: raise ValueError('Artifact not found.')
+                if not d.get('confirm'):
+                    return self.send_json({'artifact': _artifact_dict(store, record)})
+                trashed = None
+                source = Path(record.get('path') or '').expanduser()
+                if d.get('delete_file') and record.get('path') and (source.exists() or source.is_symlink()):
+                    trashed = trash_path(store, str(source), confirm=True)
+                store.artifact_delete(d['id'])
+                return self.send_json({'deleted': d['id'], 'trashed_to': trashed.get('trashed_to') if trashed else None})
+            if path == '/api/background-delete':
+                return self.send_json(delete_background(store, d['id'], bool(d.get('confirm'))))
+            if path == '/api/file-delete':
+                return self.send_json(trash_path(store, d.get('path'), bool(d.get('confirm'))))
             if path == '/api/file-upload':
                 data = base64.b64decode(d['base64'], validate=True)
                 if len(data) > UPLOAD_LIMIT: raise ValueError('Files larger than 100 MB are not supported.')
@@ -554,6 +739,10 @@ def make_server(port, directory):
                 if d.get('coding', {}).get('id') not in (None, '', 'builtin'):
                     coding.argv_for(d['coding'], 'configuration check')
                 return self.send_json(store.put('settings', settings))
+            if path == '/api/spending-reset':
+                return self.send_json({'reset': spending.reset(store)})
+            if path == '/api/login-delete':
+                return self.send_json(logins.delete(store, d['id'], bool(d.get('confirm'))))
             if path == '/api/browser-logins':
                 return self.send_json(logins.save(store, d))
             if path == '/api/providers':
@@ -565,14 +754,26 @@ def make_server(port, directory):
                 if 'model_options' in profile: profile['model_options'] = cache.validate_model_options(profile['model_options'])
                 if d.get('api_key'):
                     providers.secret_save(identity, d['api_key']); profile['has_key'] = True
+                elif old.get('has_key') and (profile.get('base_url') != old.get('base_url') or
+                                            profile.get('kind') != old.get('kind')):
+                    providers.secret_delete(identity)
+                    profile['has_key'] = False
                 store.put('providers', profile)
                 changed = not old or d.get('api_key') or any(profile.get(k) != old.get(k) for k in ('kind', 'base_url', 'key_env', 'include_cloud'))
                 return self.send_json(providers.sync(store, identity, force=True) if changed else profile)
+            if path == '/api/provider-delete':
+                return self.send_json(providers.delete(store, d.get('id', ''), confirm=d.get('confirm') is True))
             if path == '/api/provider-sync':
                 ids = [d['id']] if d.get('id') else [p['id'] for p in store.all('providers')]
                 return self.send_json({'providers': [providers.sync(store, i, d.get('force', False)) for i in ids]})
+            if path == '/api/worktrees':
+                return self.send_json({'worktrees': coding.worktrees(store)})
             if path == '/api/model-import':
                 return self.send_json(local_models.start(store, d))
+            if path == '/api/model-import-delete':
+                return self.send_json(local_models.delete(store, d['id']))
+            if path == '/api/worktree-cleanup':
+                return self.send_json(coding.cleanup_worktrees(store, confirm=d.get('confirm') is True))
             if path == '/api/model-import-stop':
                 return self.send_json(local_models.stop(d['id']))
             if path == '/api/default-model':
@@ -586,6 +787,10 @@ def make_server(port, directory):
                 return self.send_json({'models': providers.models(p)})
             if path == '/api/bots':
                 return self.send_json(bots.save(store, d))
+            if path == '/api/bot-delete':
+                with engine.lock:
+                    result = bots.delete(store, d.get('id', ''), confirm=d.get('confirm') is True)
+                return self.send_json(result)
             if path == '/api/bot-context':
                 bot = store.get('bots', d['id'])
                 if not bot: raise ValueError('Bot not found.')
@@ -619,6 +824,8 @@ def make_server(port, directory):
                 return self.send_json(engine.start(d['chat_id'], d['prompt'], d.get('mode', 'chat'), d.get('attachments')))
             if path == '/api/stop':
                 engine.stop(d['id']); return self.send_json({'stopping': d['id']})
+            if path == '/api/stop-all':
+                return self.send_json({'stopped': engine.stop_all()})
             if path == '/api/resume':
                 return self.send_json(engine.resume(d['id']))
             if path == '/api/answer':
@@ -630,36 +837,31 @@ def make_server(port, directory):
                 if not chat: raise ValueError('Chat not found.')
                 user = next((m for m in reversed(store.messages(chat['id'])) if m.get('role') == 'user' and m.get('run_id') == run['id']), None)
                 if not user: raise ValueError('This run has no owner message to retry.')
-                engine.stop(run['id'])
-                store.delete_messages_after(chat['id'], user['created'])
-                return self.send_json(engine.start(chat['id'], user['content'], run.get('mode', 'chat')))
+                return self.send_json(engine.replace_history(chat['id'], user['created'], user['content'],
+                                                            run.get('mode', 'chat'), attachments=user.get('attachments')))
             if path == '/api/message-edit':
                 message = store.message_get(d['message_id'])
                 if not message: raise ValueError('Message not found.')
                 chat = store.get('chats', message['chat_id'])
                 if not chat: raise ValueError('Chat not found.')
-                for run in store.all('runs'):
-                    if run['chat_id'] == chat['id'] and run['status'] in ('running', 'queued', 'waiting'): engine.stop(run['id'])
-                store.delete_messages_after(chat['id'], message['created'])
-                return self.send_json(engine.start(chat['id'], d['content'], d.get('mode', 'chat')))
+                return self.send_json(engine.replace_history(chat['id'], message['created'], d['content'],
+                                                            d.get('mode', 'chat'), attachments=message.get('attachments')))
             if path == '/api/fork':
-                chat = store.get('chats', d['chat_id']); message = store.message_get(d['message_id'])
-                if not chat or not message: raise ValueError('Chat or message not found.')
-                fork = {'id': uid(), 'title': (chat.get('title') or 'Conversation') + ' · fork',
-                        'bot_id': chat.get('bot_id', 'floyd'), 'workspace': chat.get('workspace', ''),
-                        'provider_id': chat.get('provider_id', ''), 'model': chat.get('model', ''),
-                        'archived': False, 'created': time.time(), 'updated': time.time(),
-                        'forked_from': chat['id'], 'fork_message_id': message['id']}
-                store.put('chats', fork)
-                for item in store.messages(chat['id']):
-                    if item['created'] > message['created']: break
-                    body = {k: v for k, v in item.items() if k not in ('id', 'created', 'run_id')}
-                    store.message(fork['id'], body)
-                return self.send_json(fork)
+                return self.send_json(fork_chat(store, d['chat_id'], d['message_id']))
             if path == '/api/chat-delete':
-                for run in store.all('runs'):
-                    if run['chat_id'] == d['id'] and run['status'] in ('running', 'queued', 'waiting'): engine.stop(run['id'])
-                store.delete_chat(d['id']); return self.send_json({'deleted': d['id']})
+                chat_id = d['id']
+                result = engine.delete_chat(chat_id)
+                folder = _chat_attachment_path(store, chat_id)
+                if folder.exists():
+                    shutil.rmtree(folder, ignore_errors=True)
+                for artifact_id in result.get('artifact_ids', []):
+                    (store.directory / 'thumbs' / (artifact_id + '.png')).unlink(missing_ok=True)
+                transcript = (context.directory(store, result.get('bot_id') or 'floyd') /
+                              'conversations' / (chat_id + '.json'))
+                transcript.unlink(missing_ok=True)
+                return self.send_json({'deleted': chat_id, 'counts': result['counts']})
+            if path == '/api/report-delete':
+                return self.send_json({'deleted': store.report_delete(d['id'])})
             if path == '/api/message-delete':
                 store.delete_message(d['id']); return self.send_json({'deleted': d['id']})
             if path == '/api/drafts':
@@ -699,6 +901,10 @@ def make_server(port, directory):
             if path == '/api/knowledge-delete':
                 store.knowledge_delete(d['id']); return self.send_json({'deleted': d['id']})
             if path == '/api/tasks':
+                if d.get('clear') == 'finished':
+                    return self.send_json({'deleted': store.task_clear_finished()})
+                if d.get('delete'):
+                    return self.send_json({'deleted': store.task_delete(d['id'])})
                 if d.get('id'):
                     return self.send_json(store.task_update(d['id'], **{k: d[k] for k in
                         ('title', 'instructions', 'status', 'priority', 'assignee_id', 'chat_id', 'run_id', 'result', 'dependencies', 'budget', 'due') if k in d}))
@@ -708,9 +914,12 @@ def make_server(port, directory):
                     priority=d.get('priority', 0), dependencies=d.get('dependencies') or [],
                     budget=d.get('budget') or {}, due=d.get('due')))
             if path == '/api/notifications':
-                if d.get('all'): store.mark_all_notifications()
+                if d.get('clear'): store.clear_notifications(bool(d.get('read_only')))
+                elif d.get('all'): store.mark_all_notifications()
                 elif d.get('id'): store.mark_notification(d['id'], d.get('read', True))
                 return self.send_json({'unread': store.unread_notifications(), 'notifications': store.notifications()})
+            if path == '/api/version-clear':
+                return self.send_json(store.clear_versions())
             if path == '/api/restore-version':
                 return self.send_json(store.restore_version(d['id']))
             if path == '/api/native-request':
@@ -752,16 +961,26 @@ def make_server(port, directory):
                 return self.send_json({'started': True, 'state': state})
             if path == '/api/backup':
                 return self.send_json(backup.create(store))
+            if path == '/api/backup-delete':
+                return self.send_json(backup.delete(store, d.get('name')))
             if path == '/api/restore':
-                if engine.active: raise ValueError('Stop active runs before restoring a backup.')
+                if engine.active or any(run.get('status') in ('queued', 'running', 'waiting')
+                                        for run in store.active_runs()):
+                    raise ValueError('Stop active runs before restoring a backup.')
                 archive = store.directory / 'backups' / _safe_name(d.get('name', ''))
                 return self.send_json(backup.restore(store, archive, d.get('confirm')))
             if path == '/api/schedules':
+                if d.get('delete'):
+                    return self.send_json({'deleted': engine.delete_schedule(d['id'])})
                 job = {k: d.get(k, '') for k in ('name', 'prompt', 'bot_id', 'workspace', 'provider_id', 'mode')}
                 job.update(id=d.get('id') or uid(), enabled=bool(d.get('enabled', True)), next_run=float(d['next_run']),
                            interval_minutes=float(d.get('interval_minutes', 0)))
                 if not job['prompt'].strip(): raise ValueError('Enter the scheduled task.')
-                return self.send_json(store.put('schedules', job))
+                job['bot_id'] = job.get('bot_id') or 'floyd'
+                with engine.lock:
+                    if not store.get('bots', job['bot_id']): raise ValueError('Choose a bot that exists.')
+                    saved = store.put('schedules', job)
+                return self.send_json(saved)
             return self.send_json({'error': 'Not found'}, 404)
 
         def diagnostics(self):

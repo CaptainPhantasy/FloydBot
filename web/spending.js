@@ -23,7 +23,7 @@ async function renderSpending(root) {
     if (!root.isConnected) return;
     root.innerHTML = '<h2>Your spending, your choice.</h2><form id="spending-form"><div class="two-col"><label class="field">Cap in USD (blank = unlimited)<input name="amount" type="number" min="0" step="any" placeholder="No limit" value="' + (budget.amount ?? '') + '"></label><label class="field">Applies to<select name="period"><option value="day">Each day</option><option value="month">Each month</option><option value="run">Each task, including its team</option><option value="all">All tracked spending</option></select></label></div><button class="primary">Save my cap</button></form>' +
       '<p>Uses your model prices and reported token usage. Reserves an estimate before each request so parallel bots share the same cap. Provider invoices, subscriptions and outside coding apps are separate.</p>' +
-      '<div class="spending-totals"><span>Recorded estimate <strong>$' + result.recorded_cost_usd.toFixed(6) + '</strong></span><span>Unsettled reservations <strong>$' + result.reserved_usd.toFixed(6) + '</strong></span><span>Unpriced requests <strong>' + result.unknown_cost_requests + '</strong></span></div>' +
+      '<div class="spending-totals"><span>Recorded estimate <strong>$' + result.recorded_cost_usd.toFixed(6) + '</strong></span><span>Unsettled reservations <strong>$' + result.reserved_usd.toFixed(6) + '</strong></span><span>Unpriced requests <strong>' + result.unknown_cost_requests + '</strong></span><button type="button" id="spending-reset">Reset usage…</button></div>' +
       '<div class="usage-models">' + result.models.map(m => '<div class="usage-model"><strong>' + esc(m.model) + '</strong><span>' + m.requests + ' requests · ' + m.input_tokens.toLocaleString() + ' input · ' + m.output_tokens.toLocaleString() + ' output tokens</span><span>' + (m.cache_reported_requests ? m.cache_read_tokens.toLocaleString() + ' cached tokens · ' + m.cache_write_tokens.toLocaleString() + ' cache write tokens · reported for ' + m.cache_reported_requests + '/' + m.requests + ' requests' : 'Cache usage: not reported by provider') + '</span><span>' + (m.unknown_cost_requests ? 'Cost incomplete: ' + m.unknown_cost_requests + ' requests without usable pricing or usage' : 'Estimated cost $' + m.cost_usd.toFixed(6) + (m.cache_reported_requests ? ' · cache savings $' + m.savings_usd.toFixed(6) : '')) + '</span></div>').join('') + '</div>';
     root.querySelector('[name=period]').value = budget.period || 'month';
     $('#spending-form').onsubmit = safe(async e => {
@@ -32,6 +32,15 @@ async function renderSpending(root) {
       await api('settings', {budget: {amount: values.amount === '' ? null : Number(values.amount), period: values.period}});
       await refresh(); toast('Your spending cap is saved.'); renderSpending(root);
     });
+    $('#spending-reset').onclick = () => {
+      dialog('<h2>Reset tracked usage?</h2><p>This clears FLOYDBOT’s local cost and reservation records so a total cap starts again. Provider invoices and subscriptions are not changed. Stop active runs first.</p>', async () => {
+        await api('spending-reset', {});
+        toast('Tracked usage reset.');
+        renderSpending(root); refresh();
+      });
+      $('#editor-form [type=submit]').textContent = 'Reset usage';
+      $('#editor-form [type=submit]').classList.add('danger-fill');
+    };
   } catch(e) { root.textContent = e.message; }
 }
 

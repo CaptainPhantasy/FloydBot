@@ -1,8 +1,10 @@
 import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
-const root='/Volumes/Storage/FLOYDBOT';
-const url='https://mac-mini.tail58d565.ts.net:8448';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const url=process.env.FLOYDBOT_URL||'http://127.0.0.1:8815';
 const browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
 const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true});
 const page=await context.newPage();const results=[];const errors=[];page.on('pageerror',e=>errors.push(e.message));

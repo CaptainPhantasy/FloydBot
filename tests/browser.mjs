@@ -1,8 +1,11 @@
 import { chromium } from '@playwright/test';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root='/Volumes/Storage/FLOYDBOT';
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const port=process.env.FLOYDBOT_PORT||'8815';
 await mkdir(root+'/workspace',{recursive:true});
 await mkdir(root+'/evidence/screenshots',{recursive:true});
 const browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
@@ -13,7 +16,7 @@ const checks=[];
 function check(name,truth){assert.ok(truth,name);checks.push(name);console.log('PASS '+name);}
 async function state(){return page.evaluate(async()=>await(await fetch('/api/state')).json());}
 try {
-  await page.goto('http://127.0.0.1:8815/');
+  await page.goto(`http://127.0.0.1:${port}/`);
   await page.getByRole('heading',{name:'Your next idea. Already in motion.'}).waitFor();
   await page.screenshot({animations:'disabled',path:root+'/evidence/screenshots/desktop-home.png',fullPage:true});
   await page.getByRole('button',{name:'Settings & connections'}).click();

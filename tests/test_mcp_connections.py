@@ -11,9 +11,9 @@ from floydbot.store import Store
 
 class MCPConnectionsTest(unittest.TestCase):
     def test_redaction_preserves_usable_workspace_paths(self):
-        config = {'args': ['/Users/floyd/Dinner notes', '--api-key', 'private-value', '--token=another-secret']}
-        result = mcp.redact('/Users/floyd/Dinner notes/list.md private-value another-secret', config)
-        self.assertEqual(result, '/Users/floyd/Dinner notes/list.md [redacted] [redacted]')
+        config = {'args': ['/Users/example/Dinner notes', '--api-key', 'private-value', '--token=another-secret']}
+        result = mcp.redact('/Users/example/Dinner notes/list.md private-value another-secret', config)
+        self.assertEqual(result, '/Users/example/Dinner notes/list.md [redacted] [redacted]')
 
     def test_current_protocol_resources_prompts_assignment_and_cleanup(self):
         with tempfile.TemporaryDirectory() as folder:

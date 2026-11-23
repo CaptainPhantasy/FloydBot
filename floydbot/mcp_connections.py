@@ -244,7 +244,13 @@ def normalize(data, old=None):
 def save(store, data, authorization=None):
     identity = data.get('id') or uid()
     old = store.get('mcp_connections', identity) or {}
-    config = normalize(data, credentials(old) if old else None)
+    old_config = credentials(old) if old else {}
+    config = normalize(data, old_config)
+    sensitive = bool(old_config.get('token') or old_config.get('oauth') or any(old_config.get('headers', {}).values()))
+    if (sensitive and not data.get('token') and not authorization
+            and old_config.get('url') and config.get('url')
+            and urllib.parse.urlsplit(old_config['url']).hostname != urllib.parse.urlsplit(config['url']).hostname):
+        raise ValueError('The server address changed. Enter its access key again so it is saved for the new address.')
     connection = Connection(config, authorization)
     try: discovered = connection.request('discover')
     finally: connection.close()
@@ -263,6 +269,23 @@ def disconnect(store, identity):
     with _pool_lock:
         entry = _pool.pop((str(store.directory), identity), None)
     if entry: entry['client'].close()
+
+
+def delete(store, identity, confirm=False):
+    """Report, then remove, a connection, its saved credentials and bot assignments."""
+    record = store.get('mcp_connections', identity)
+    if not record: raise ValueError('Connection not found.')
+    bots = [bot for bot in store.all('bots') if identity in (bot.get('mcp_connection_ids') or [])]
+    plan = {'confirm': bool(confirm), 'connection': public(record),
+            'bots': [{'id': bot['id'], 'name': bot.get('name', '')} for bot in bots]}
+    if not confirm: return plan
+    disconnect(store, identity)
+    providers.secret_delete('mcp-' + identity)
+    store.delete_document('mcp_connections', identity)
+    for bot in bots:
+        store.put('bots', {**bot, 'mcp_connection_ids': [x for x in bot['mcp_connection_ids'] if x != identity]})
+    store.audit('mcp-connection-delete', identity, detail={'name': record.get('name', '')})
+    return {**plan, 'deleted': identity}
 
 
 def check(store, identity):

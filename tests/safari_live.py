@@ -6,7 +6,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from safari_workflows import Browser,ROOT,OUT
-BASE='http://127.0.0.1:8815/'
+BASE='http://127.0.0.1:'+(os.environ.get('FLOYDBOT_PORT') or '8815')+'/'
 TEXT='FLOYDBOT Safari form control verified'
 received=[]
 class Form(BaseHTTPRequestHandler):
@@ -21,6 +21,7 @@ class Form(BaseHTTPRequestHandler):
 def state():
  with urllib.request.urlopen(BASE+'api/state') as r:return json.load(r)
 def main():
+ (ROOT/'workspace').mkdir(parents=True,exist_ok=True)
  initial=state();assert not any(r['status']=='running' for r in initial['runs']),'Wait for current owner runs before restarting service'
  subprocess.run(['launchctl','kickstart','-k',f'gui/{os.getuid()}/com.floyd.floydbot'],check=True)
  for _ in range(50):
@@ -33,7 +34,7 @@ def main():
  b=Browser();monitor=None;focusfile=None
  try:
   b.open(BASE);b.call('set_viewport_size',{'width':1440,'height':900});b.click('My bots');b.click('New bot')
-  b.fill([(r'\bname=name\b','Safari verification bot')]);b.select(r'\bselect uid=',provider['name']);b.select(r'\bselect uid=',provider['model']);b.click('Save')
+  b.fill([(r'\bname=name\b','Safari verification bot')]);b.select(r'\bselect uid=',provider['name']);b.select(r'\bselect uid=',provider['model']);b.submit_dialog()
   b.click('New conversation');b.select(r'select .*label=Bot','Safari verification bot')
   shot=OUT/'screenshots/safari-agent-result.png'
   prompt=f'Use only your Safari browser tools for this browser check. Open http://127.0.0.1:{fixture.server_port}/ in a new Safari tab, read the page, enter exactly "{TEXT}" in the Message field, click Save message, and read the resulting confirmation. Take a screenshot of the result and save it to {shot}. Report the observed confirmation. Do not use run_command, fetch_url or file tools for this check.'

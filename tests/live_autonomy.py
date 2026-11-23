@@ -11,7 +11,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-BASE = 'http://127.0.0.1:8815/api/'
+BASE = 'http://127.0.0.1:' + (os.environ.get('FLOYDBOT_PORT') or '8815') + '/api/'
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'evidence' / 'live-autonomy'
 REPORT = ROOT / 'evidence' / 'preview-live-autonomy.json'
@@ -32,7 +32,7 @@ def wait_for(predicate, seconds=180):
 
 
 def main():
-    OUT.mkdir(exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
     before = api('state')
     assert not any(r['status']=='running' for r in before['runs']), 'An owner run is active; do not restart it.'
     p = next(p for p in before['providers'] if p['kind']=='ollama' and p['base_url']=='http://127.0.0.1:11434')
