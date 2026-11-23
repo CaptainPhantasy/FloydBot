@@ -126,6 +126,54 @@ def _chat_attachments(store, chat_id):
     return folder
 
 
+def fork_chat(store, chat_id, message_id):
+    """Fork a conversation and carry its uploaded files into the new chat."""
+    chat = store.get('chats', chat_id)
+    message = store.message_get(message_id)
+    if not chat or not message or message.get('chat_id') != chat_id:
+        raise ValueError('Chat or message not found.')
+    fork = {'id': uid(), 'title': (chat.get('title') or 'Conversation') + ' · fork',
+            'bot_id': chat.get('bot_id', 'floyd'), 'workspace': chat.get('workspace', ''),
+            'provider_id': chat.get('provider_id', ''), 'model': chat.get('model', ''),
+            'archived': False, 'created': time.time(), 'updated': time.time(),
+            'forked_from': chat['id'], 'fork_message_id': message['id']}
+    store.put('chats', fork)
+    folder = _chat_attachments(store, fork['id'])
+    attachment_root = (store.directory / 'attachments').resolve()
+    copied = {}
+
+    def carried(path):
+        if not path:
+            return path
+        try:
+            source = Path(str(path)).resolve()
+            if not source.is_relative_to(attachment_root) or not source.is_file():
+                return path
+        except OSError:
+            return path
+        key = str(source)
+        if key not in copied:
+            destination = folder / (uid() + '-' + _safe_name(source.name))
+            try:
+                shutil.copy2(source, destination)
+                os.chmod(destination, 0o600)
+            except OSError:
+                return path
+            copied[key] = str(destination)
+        return copied[key]
+
+    for item in store.messages(chat['id']):
+        if item['created'] > message['created']:
+            break
+        body = {k: v for k, v in item.items() if k not in ('id', 'created', 'run_id')}
+        for field in ('attachments', 'content_parts'):
+            if body.get(field):
+                body[field] = [{**part, 'path': carried(part['path'])}
+                               if isinstance(part, dict) and part.get('path') else part for part in body[field]]
+        store.message(fork['id'], body)
+    return fork
+
+
 def _artifact_dict(store, record):
     item = dict(record)
     item['url'] = '/api/file-download?path=' + urllib.parse.quote(record.get('path', ''))
@@ -702,19 +750,7 @@ def make_server(port, directory):
                 return self.send_json(engine.replace_history(chat['id'], message['created'], d['content'],
                                                             d.get('mode', 'chat'), attachments=message.get('attachments')))
             if path == '/api/fork':
-                chat = store.get('chats', d['chat_id']); message = store.message_get(d['message_id'])
-                if not chat or not message: raise ValueError('Chat or message not found.')
-                fork = {'id': uid(), 'title': (chat.get('title') or 'Conversation') + ' · fork',
-                        'bot_id': chat.get('bot_id', 'floyd'), 'workspace': chat.get('workspace', ''),
-                        'provider_id': chat.get('provider_id', ''), 'model': chat.get('model', ''),
-                        'archived': False, 'created': time.time(), 'updated': time.time(),
-                        'forked_from': chat['id'], 'fork_message_id': message['id']}
-                store.put('chats', fork)
-                for item in store.messages(chat['id']):
-                    if item['created'] > message['created']: break
-                    body = {k: v for k, v in item.items() if k not in ('id', 'created', 'run_id')}
-                    store.message(fork['id'], body)
-                return self.send_json(fork)
+                return self.send_json(fork_chat(store, d['chat_id'], d['message_id']))
             if path == '/api/chat-delete':
                 chat_id = d['id']
                 result = engine.delete_chat(chat_id)
