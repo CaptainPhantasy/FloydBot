@@ -174,6 +174,7 @@ async function openChat(id, follow=true, opts={}) {
   if (run?.error) $('#conversation').insertAdjacentHTML('beforeend', `<div class="run-error">${esc(run.error)}</div>`);
   if (run && run.status !== 'running' && run.status !== 'waiting') $('#conversation').insertAdjacentHTML('beforeend', `<div class="run-status">${esc(run.status)} · ${Math.max(0,(run.finished-run.started)).toFixed(1)}s${run.usage?.output_tokens?' · '+run.usage.output_tokens+' output tokens':''}</div>`);
   activeRun = (data.runs || []).find(r => r.status === 'running' || r.status === 'waiting') || null;
+  document.querySelectorAll('[data-edit-message],[data-retry-run]').forEach(b=>b.disabled=!!activeRun);
   $('#send').disabled = !!activeRun; $('#stop').hidden = !activeRun;
   bindMessageActions(); bindQuestionCard();
   if (data.has_more) $('#load-older').onclick = safe(async () => {
@@ -219,7 +220,7 @@ function renderMessage(m) {
   }
   const b = state.bots.find(x => x.id === (m.bot_id || state.chats.find(c => c.id === currentChat)?.bot_id));
   const actions = m.role === 'user'
-    ? `<div class="message-actions"><button data-edit-message="${esc(m.id||'')}">Edit</button><button data-fork-message="${esc(m.id||'')}">Fork</button></div>`
+    ? `<div class="message-actions"><button data-edit-message="${esc(m.id||'')}" data-message-text="${esc(m.content||'')}">Edit</button><button data-fork-message="${esc(m.id||'')}">Fork</button></div>`
     : `<div class="message-actions"><button data-copy-message>Copy</button>${m.tool_calls||!m.run_id?'':`<button data-retry-run="${esc(m.run_id)}">Retry</button>`}<button data-fork-message="${esc(m.id||'')}">Fork</button></div>`;
   const reasoning = m.reasoning ? `<details class="reasoning"><summary>Reasoning</summary><pre>${esc(m.reasoning)}</pre></details>` : '';
   return `<article class="message ${esc(m.role)}" data-message-id="${esc(m.id||'')}"><div class="message-label">${m.role==='user'?'YOU':botAvatar(b,'avatar-small')+' '+esc(b?.name||'FLOYDBOT')}${m.partial?' · partial response':''}</div>${reasoning}<div class="message-content">${messageContent(m.content,m.role)}</div>${(m.attachments||[]).map(a=>`<small class="subtle attachment-line">▤ ${esc(a.name)}</small>`).join('')}${actions}</article>`;
@@ -241,13 +242,16 @@ function bindMessageActions() {
     await refresh(); await openChat(chat.id); toast('Conversation forked.');
   }));
   document.querySelectorAll('[data-edit-message]').forEach(b => b.onclick = safe(async () => {
-    const article = b.closest('.message'); const text = article?.querySelector('.message-content')?.innerText || '';
+    if (activeRun) { toast('Stop the current run before editing.'); return; }
+    const article = b.closest('.message');
+    const text = b.dataset.messageText ?? article?.querySelector('.message-content')?.innerText ?? '';
     const content = prompt('Edit your message', text);
     if (content === null || !content.trim()) return;
     const run = await api('message-edit', {message_id:b.dataset.editMessage, content, mode:$('#mode').value});
     await refresh(); await openChat(currentChat, false); followRun(run.id);
   }));
   document.querySelectorAll('[data-retry-run]').forEach(b => b.onclick = safe(async () => {
+    if (activeRun) { toast('Stop the current run before retrying.'); return; }
     if (!b.dataset.retryRun) return;
     const run = await api('retry', {id:b.dataset.retryRun});
     await refresh(); await openChat(currentChat, false); followRun(run.id);

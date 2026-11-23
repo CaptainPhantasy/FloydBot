@@ -577,6 +577,35 @@ class Store:
             self.db.commit()
         return len(ids)
 
+    def messages_after(self, chat_id, created):
+        """Return the full message rows that delete_messages_after would remove."""
+        with self.lock:
+            rows = self.db.execute(
+                'SELECT id,chat_id,body,created,role,run_id,partial,content_text FROM messages '
+                'WHERE chat_id=? AND created>=? ORDER BY created,rowid', (chat_id, float(created))).fetchall()
+        return [dict(row) for row in rows]
+
+    def restore_messages(self, rows):
+        """Restore a snapshot taken by messages_after after a failed replacement."""
+        with self.lock:
+            for row in rows:
+                raw = row['body']
+                body = _json(raw, {}) if isinstance(raw, (str, bytes)) else raw
+                self.db.execute(
+                    'INSERT OR REPLACE INTO messages(id,chat_id,body,created,role,run_id,partial,content_text) '
+                    'VALUES(?,?,?,?,?,?,?,?)',
+                    (row['id'], row['chat_id'], raw if isinstance(raw, (str, bytes)) else json.dumps(body),
+                     row['created'], row.get('role', ''), row.get('run_id', ''),
+                     row.get('partial', 0), row.get('content_text', '')))
+                self.db.execute('DELETE FROM message_parts WHERE message_id=?', (row['id'],))
+                self.db.execute('DELETE FROM messages_fts WHERE key=?', (row['id'],))
+                self._insert_parts(row['id'], body, row['created'])
+                self.db.execute('INSERT INTO messages_fts(key,owner,text) VALUES(?,?,?)',
+                                (row['id'], row['chat_id'],
+                                 (str(row.get('role') or '') + '\n' + str(row.get('content_text') or ''))[:200000]))
+            self.db.commit()
+        return len(rows)
+
     # ----------------------------------------------------------------- steps
     def step(self, run_id, kind, data):
         with self.lock:

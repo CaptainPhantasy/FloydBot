@@ -634,18 +634,15 @@ def make_server(port, directory):
                 if not chat: raise ValueError('Chat not found.')
                 user = next((m for m in reversed(store.messages(chat['id'])) if m.get('role') == 'user' and m.get('run_id') == run['id']), None)
                 if not user: raise ValueError('This run has no owner message to retry.')
-                engine.stop(run['id'])
-                store.delete_messages_after(chat['id'], user['created'])
-                return self.send_json(engine.start(chat['id'], user['content'], run.get('mode', 'chat')))
+                return self.send_json(engine.replace_history(chat['id'], user['created'], user['content'],
+                                                            run.get('mode', 'chat'), attachments=user.get('attachments')))
             if path == '/api/message-edit':
                 message = store.message_get(d['message_id'])
                 if not message: raise ValueError('Message not found.')
                 chat = store.get('chats', message['chat_id'])
                 if not chat: raise ValueError('Chat not found.')
-                for run in store.all('runs'):
-                    if run['chat_id'] == chat['id'] and run['status'] in ('running', 'queued', 'waiting'): engine.stop(run['id'])
-                store.delete_messages_after(chat['id'], message['created'])
-                return self.send_json(engine.start(chat['id'], d['content'], d.get('mode', 'chat')))
+                return self.send_json(engine.replace_history(chat['id'], message['created'], d['content'],
+                                                            d.get('mode', 'chat'), attachments=message.get('attachments')))
             if path == '/api/fork':
                 chat = store.get('chats', d['chat_id']); message = store.message_get(d['message_id'])
                 if not chat or not message: raise ValueError('Chat or message not found.')

@@ -201,10 +201,50 @@ class Engine:
 
     def stop(self, run_id):
         with self.lock:
-            if run_id in self.active: self.active[run_id].set()
+            if run_id in self.active:
+                self.active[run_id].set()
+            else:
+                run = self.store.get('runs', run_id)
+                if run and run.get('status') == 'waiting':
+                    run.update(status='cancelled', finished=time.time(), error='Stopped by the owner.')
+                    self.store.put('runs', run)
+                    question_id = run.get('question_id') or (run.get('data') or {}).get('question_id')
+                    question = self.store.get('questions', question_id) if question_id else None
+                    if question:
+                        question.update(status='cancelled')
+                        self.store.put('questions', question)
             for child in self.store.runs_page(parent_run_id=run_id, limit=200):
                 if child['status'] in ('queued', 'running', 'waiting'):
                     self.stop(child['id'])
+
+    def replace_history(self, chat_id, after_created, prompt, mode='chat', attachments=None, timeout=30):
+        """Atomically stop the current work, replace the conversation tail, and start anew.
+
+        Validation and the replacement run happen under the engine lock. If the
+        replacement cannot start, the deleted messages are restored from a
+        snapshot, so an edit or retry never loses the original history.
+        """
+        if not str(prompt).strip():
+            raise ValueError('Write a message first.')
+        with self.lock:
+            chat = self.store.get('chats', chat_id)
+            if not chat:
+                raise ValueError('Chat not found.')
+            active = self.store.active_for_chat(chat_id)
+            for run in active:
+                self.stop(run['id'])
+        if active and not self.wait_for_runs([run['id'] for run in active], timeout=timeout):
+            raise ValueError('This chat is still running. Stop it and try again.')
+        with self.lock:
+            if self.store.active_for_chat(chat_id):
+                raise ValueError('This chat is already running. Stop it and try again.')
+            snapshot = self.store.messages_after(chat_id, after_created)
+            self.store.delete_messages_after(chat_id, after_created)
+            try:
+                return self.start(chat_id, prompt, mode, attachments=attachments)
+            except Exception:
+                self.store.restore_messages(snapshot)
+                raise
 
     # -------------------------------------------------------------- checkpoint
     def _checkpoint(self, run, kind, data):
@@ -587,9 +627,9 @@ class Engine:
         deadline = time.monotonic() + timeout
         while True:
             pending = [i for i in ids if (self.store.get('runs', i) or {}).get('status') in ('queued', 'running', 'waiting')]
-            if not pending: return
-            if cancel and cancel.is_set(): return
-            if time.monotonic() > deadline: return
+            if not pending: return True
+            if cancel and cancel.is_set(): return False
+            if time.monotonic() > deadline: return False
             with self.store.cond:
                 self.store.cond.wait(min(0.5, max(0.05, deadline - time.monotonic())))
 
