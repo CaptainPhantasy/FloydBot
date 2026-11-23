@@ -180,8 +180,64 @@ def install(config, content):
     subprocess.run(['/bin/launchctl', 'bootstrap', f'gui/{os.getuid()}', str(target)], check=True)
 
 
-def main():
+def domain():
+    return 'gui/' + str(os.getuid())
+
+
+def status(config):
+    result = subprocess.run(['/bin/launchctl', 'print', domain() + '/' + config['label']],
+                            capture_output=True, text=True)
+    state = 'running' if result.returncode == 0 else 'not loaded'
+    print(config['label'] + ': ' + state)
+    return 0 if result.returncode == 0 else 3
+
+
+def restart(config):
+    if not config['target'].exists():
+        raise SystemExit('FLOYDBOT is not installed. Run tools/install_service.py first.')
+    subprocess.run(['/bin/launchctl', 'kickstart', '-k', domain() + '/' + config['label']], check=True)
+    print('Restarted', config['label'])
+    return 0
+
+
+def stop(config):
+    if not config['target'].exists():
+        raise SystemExit('FLOYDBOT is not installed. Run tools/install_service.py first.')
+    subprocess.run(['/bin/launchctl', 'bootout', domain(), str(config['target'])],
+                   capture_output=True, text=True)
+    print('Stopped', config['label'], '· your data remains at', config['data_dir'])
+    return 0
+
+
+def uninstall(config, confirmed=False):
+    if not confirmed:
+        print('This stops FLOYDBOT and removes its launch agent,', config['target'])
+        print('Your data at', config['data_dir'], 'is kept.')
+        print('Re-run with: python3 tools/install_service.py uninstall --yes')
+        return 2
+    if config['target'].exists():
+        subprocess.run(['/bin/launchctl', 'bootout', domain(), str(config['target'])],
+                       capture_output=True, text=True)
+        config['target'].unlink()
+        print('Uninstalled', config['label'] + '. Your data remains at', config['data_dir'])
+    else:
+        print('No FLOYDBOT launch agent is installed; nothing to remove.')
+    return 0
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    action = 'install'
+    if argv and not argv[0].startswith('-'):
+        action = argv.pop(0)
+    elif argv and argv[0].lstrip('-') in ('status', 'restart', 'stop', 'uninstall'):
+        action = argv.pop(0).lstrip('-')
     config = service_config()
+    if action == 'status': return status(config)
+    if action == 'restart': return restart(config)
+    if action == 'stop': return stop(config)
+    if action == 'uninstall': return uninstall(config, confirmed=('--yes' in argv))
+    if action != 'install': raise SystemExit('Choose install, status, restart, stop or uninstall.')
     refuse_legacy_agent(config['legacy_agent'], config['legacy_data'], config['data_dir'])
     desired = desired_settings(config['label'], config['port'], config['data_dir'], config['root'])
     if refuse_changed_or_report_installed(config['target'], desired):

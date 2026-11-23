@@ -7,6 +7,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 MODULE_PATH = Path(__file__).resolve().parents[1] / 'tools/install_service.py'
@@ -175,6 +176,44 @@ class InstallServiceTest(unittest.TestCase):
         self.assertTrue(allowed)
         self.assertIn('will not be used', stderr.getvalue())
         self.assertFalse(self.config['data_dir'].exists())
+
+
+    def test_status_reports_loaded_and_missing_service(self):
+        with patch.object(installer.subprocess, 'run', return_value=SimpleNamespace(returncode=0)):
+            with redirect_stdout(StringIO()) as out:
+                self.assertEqual(installer.status(self.config), 0)
+        self.assertIn('running', out.getvalue())
+        with patch.object(installer.subprocess, 'run', return_value=SimpleNamespace(returncode=113)):
+            with redirect_stdout(StringIO()) as out:
+                self.assertEqual(installer.status(self.config), 3)
+        self.assertIn('not loaded', out.getvalue())
+
+    def test_restart_and_stop_use_launchctl_and_keep_the_agent_file(self):
+        self.target.write_bytes(plistlib.dumps({'Label': 'com.floyd.floydbot'}))
+        with patch.object(installer.subprocess, 'run', return_value=SimpleNamespace(returncode=0)) as run:
+            with redirect_stdout(StringIO()):
+                installer.restart(self.config)
+            restart_args = run.call_args[0][0]
+            with redirect_stdout(StringIO()):
+                installer.stop(self.config)
+            stop_args = run.call_args[0][0]
+        self.assertIn('kickstart', restart_args)
+        self.assertEqual(restart_args[-1], installer.domain() + '/' + self.config['label'])
+        self.assertIn('bootout', stop_args)
+        self.assertTrue(self.target.exists())
+
+    def test_uninstall_requires_confirmation_then_removes_only_the_agent(self):
+        self.config['data_dir'].mkdir(parents=True)
+        self.target.write_bytes(plistlib.dumps({'Label': 'com.floyd.floydbot'}))
+        with redirect_stdout(StringIO()) as out:
+            self.assertEqual(installer.uninstall(self.config), 2)
+        self.assertIn('--yes', out.getvalue())
+        self.assertTrue(self.target.exists())
+        with patch.object(installer.subprocess, 'run', return_value=SimpleNamespace(returncode=0)):
+            with redirect_stdout(StringIO()):
+                self.assertEqual(installer.uninstall(self.config, confirmed=True), 0)
+        self.assertFalse(self.target.exists())
+        self.assertTrue(self.config['data_dir'].is_dir())
 
 
 if __name__ == '__main__':
