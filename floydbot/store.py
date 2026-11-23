@@ -887,13 +887,20 @@ class Store:
                 'kept_by_library': len(items) - len(removable)}
         if not confirm:
             return plan
+        deleted_markers, failed = [], []
+        for item in removable:
+            try:
+                Path(item['path']).unlink(missing_ok=True)
+                deleted_markers.append(item['path'])
+            except OSError:
+                failed.append(item['path'])
+        referenced_markers = [item['path'] for item in items if item['path'] in referenced]
         with self.lock, self.db:
-            for item in removable:
-                try: Path(item['path']).unlink(missing_ok=True)
-                except OSError: pass
-            self.db.execute("DELETE FROM documents WHERE kind='kept_artifacts'")
-        self.audit('retained-artifacts.clear', detail={'count': len(removable)})
-        return {**plan, 'deleted': len(removable)}
+            for path in deleted_markers + referenced_markers:
+                self.db.execute("DELETE FROM documents WHERE kind='kept_artifacts' AND id=?", (path,))
+        self.audit('retained-artifacts.clear', detail={'count': len(deleted_markers),
+                                                       'failed': len(failed)})
+        return {**plan, 'deleted': len(deleted_markers), 'failed': failed}
 
     def keep_artifact_file(self, path):
         """Remember a managed file the owner chose to retain without its library record."""

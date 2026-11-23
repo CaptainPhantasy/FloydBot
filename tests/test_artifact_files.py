@@ -1,6 +1,7 @@
 """Direct tests for managed artifact files and orphan sweeping."""
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from floydbot.store import Store
@@ -58,6 +59,29 @@ class ArtifactFilesTest(unittest.TestCase):
         self.assertTrue(shared.is_file())
         self.assertEqual(self.store.kept_artifacts(), [])
         self.store.artifact(path=str(shared), kind='text', title='third')
+        self.assertEqual(self.store.kept_artifacts(), [])
+
+    def test_a_failed_unlink_keeps_the_marker_for_a_retry(self):
+        retained = self.store.directory / 'artifacts' / 'run1' / 'stuck.txt'
+        retained.parent.mkdir(parents=True); retained.write_text('stuck')
+        record = self.store.artifact(path=str(retained), kind='text', title='stuck')
+        self.store.artifact_delete(record['id'])
+        original = Path.unlink
+
+        def fail_once(path, *args, **kwargs):
+            if str(path).endswith('stuck.txt'):
+                raise PermissionError('read only')
+            return original(path, *args, **kwargs)
+
+        with patch.object(Path, 'unlink', fail_once):
+            result = self.store.clear_kept_artifacts(confirm=True)
+        self.assertEqual(result['deleted'], 0)
+        self.assertEqual(result['failed'], [str(retained)])
+        self.assertTrue(retained.is_file())
+        self.assertEqual([item['path'] for item in self.store.kept_artifacts()], [str(retained)])
+        retry = self.store.clear_kept_artifacts(confirm=True)
+        self.assertEqual(retry['deleted'], 1)
+        self.assertFalse(retained.exists())
         self.assertEqual(self.store.kept_artifacts(), [])
 
     def test_retained_files_are_listed_and_can_be_cleared(self):

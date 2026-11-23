@@ -470,7 +470,8 @@ async function renderRetainedArtifacts(){
 function clearRetainedArtifacts(){
   dialog(`<h2>Delete retained artifact files?</h2><p>The files listed here are permanently removed. Current Library artifacts and files outside this retained list are unchanged.</p>`,async()=>{
     const result=await api('retained-artifacts-clear',{confirm:true});
-    toast(result.count+' retained file'+(result.count===1?'':'s')+' deleted.');
+    const failed=(result.failed||[]).length;
+    toast(result.deleted+' retained file'+(result.deleted===1?'':'s')+' deleted.'+(failed?' '+failed+' could not be deleted; they remain listed.':''));
     await renderRetainedArtifacts();
   });
   $('#editor-form [type=submit]').textContent='Delete files';
