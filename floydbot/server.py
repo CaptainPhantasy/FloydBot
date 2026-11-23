@@ -185,6 +185,27 @@ def _chat_attachments(store, chat_id):
     return folder
 
 
+def import_knowledge(store, bot_id, path, scope='bot'):
+    """Import readable text from a file or folder, reporting what was skipped."""
+    target = Path(str(path or '')).expanduser().resolve()
+    if not target.exists(): raise ValueError('Choose a file or folder that exists.')
+    files = [target] if target.is_file() else [item for item in target.rglob('*') if item.is_file()][:200]
+    documents, skipped = [], []
+    for file in files:
+        extracted = media.extract(file)
+        if not extracted.get('text'):
+            skipped.append({'name': file.name, 'reason': extracted.get('note') or 'No readable text was found.'})
+            continue
+        documents.append(store.knowledge_doc(bot_id, file.name, str(file), extracted['text'],
+                                             scope=scope, mime=extracted.get('mime', '')))
+    if not documents:
+        if target.is_file():
+            reason = skipped[0]['reason'] if skipped else 'No readable text was found.'
+            raise ValueError(target.name + ': ' + reason)
+        raise ValueError('No readable text was found in the selected folder.')
+    return {'documents': documents, 'skipped': skipped}
+
+
 def adopt_attachments(store, chat, attachments):
     """Move uploads made before the conversation existed into its own folder."""
     if not attachments:
@@ -941,16 +962,7 @@ def make_server(port, directory):
                     text, mime = _ingest_url(d['url'])
                     return self.send_json(store.knowledge_doc(bot_id, d.get('title') or d['url'], d['url'], text,
                                                               scope=scope, mime=mime, data={'url': d['url']}))
-                target = Path(d.get('path', '')).expanduser().resolve()
-                if not target.exists(): raise ValueError('Choose a file or folder that exists.')
-                files = [target] if target.is_file() else [p for p in target.rglob('*') if p.is_file()][:200]
-                docs = []
-                for file in files:
-                    extracted = media.extract(file)
-                    if not extracted.get('text'): continue
-                    docs.append(store.knowledge_doc(bot_id, file.name, str(file), extracted['text'],
-                                                    scope=scope, mime=extracted.get('mime', '')))
-                return self.send_json({'documents': docs})
+                return self.send_json(import_knowledge(store, bot_id, d.get('path', ''), scope=scope))
             if path == '/api/knowledge-delete':
                 store.knowledge_delete(d['id']); return self.send_json({'deleted': d['id']})
             if path == '/api/tasks':

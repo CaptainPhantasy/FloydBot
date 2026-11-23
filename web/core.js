@@ -641,8 +641,8 @@ async function renderBotMemory(b) {
   document.querySelectorAll('[data-knowledge]').forEach(item => {
     item.querySelector('[data-knowledge-delete]').onclick = safe(() => api('knowledge-delete', {id:item.dataset.knowledge}).then(() => renderBotMemory(b)));
   });
-  if ($('#add-knowledge-file')) $('#add-knowledge-file').onclick = () => pickMacPath({title:'Add a knowledge file', kind:'file', onChoose:async path => { await api('knowledge', {bot_id:b.id, path}); toast('Knowledge file added.'); renderBotMemory(b); }});
-  if ($('#add-knowledge-folder')) $('#add-knowledge-folder').onclick = () => pickMacPath({title:'Add a knowledge folder', kind:'folder', onChoose:async path => { await api('knowledge', {bot_id:b.id, path}); toast('Knowledge folder added.'); renderBotMemory(b); }});
+  if ($('#add-knowledge-file')) $('#add-knowledge-file').onclick = () => pickMacPath({title:'Add a knowledge file', kind:'file', onChoose:async path => { const result=await api('knowledge', {bot_id:b.id, path}); toast(result.documents.length+' knowledge document added.'); renderBotMemory(b); }});
+  if ($('#add-knowledge-folder')) $('#add-knowledge-folder').onclick = () => pickMacPath({title:'Add a knowledge folder', kind:'folder', onChoose:async path => { const result=await api('knowledge', {bot_id:b.id, path}); const skipped=(result.skipped||[]).length; toast(result.documents.length+' knowledge document'+(result.documents.length===1?'':'s')+' added.'+(skipped?' '+skipped+' file'+(skipped===1?' was':'s were')+' skipped: no readable text.':'')); renderBotMemory(b); }});
   if ($('#add-knowledge-url')) $('#add-knowledge-url').onclick = () => dialog(`<h2>Add a web page to knowledge</h2>${field('Address','url','https://','url')}${field('Title (optional)','title','')}`, d => api('knowledge', {...d, bot_id:b.id}));
 }
 
