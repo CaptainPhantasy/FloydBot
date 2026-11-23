@@ -906,12 +906,21 @@ class Store:
                             (resolved, json.dumps({'id': resolved, 'path': resolved})))
 
     def discard_artifact_file(self, path):
-        """Remove a file only when it lives in FloydBot's own artifacts folder."""
+        """Remove a managed file only when no remaining artifact record references it."""
         root = (self.directory / 'artifacts').resolve()
         try: target = Path(str(path or '')).resolve()
         except OSError: return False
         if not target.is_relative_to(root) or not target.is_file():
             return False
+        with self.lock:
+            rows = self.db.execute('SELECT path FROM artifacts').fetchall()
+        for row in rows:
+            if not row['path']: continue
+            try:
+                if Path(row['path']).resolve() == target:
+                    return False
+            except OSError:
+                continue
         try: target.unlink()
         except OSError:
             return False

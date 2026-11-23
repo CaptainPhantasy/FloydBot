@@ -261,11 +261,21 @@ def save(store, data, authorization=None):
     connection = Connection(config, authorization)
     try: discovered = connection.request('discover')
     finally: connection.close()
-    providers.secret_save('mcp-' + identity, json.dumps(config))
     old_oauth = (old_config.get('oauth') or {}).get('identity')
     new_oauth = (config.get('oauth') or {}).get('identity')
-    if old_oauth and old_oauth != new_oauth:
-        providers.secret_delete('mcp-oauth-' + old_oauth)
+    pending = [item for item in (old_config.get('oauth_cleanup') or []) if item and item != new_oauth]
+    if old_oauth and old_oauth != new_oauth and old_oauth not in pending:
+        pending.append(old_oauth)
+    config.pop('oauth_cleanup', None)
+    providers.secret_save('mcp-' + identity, json.dumps(config))
+    remaining = []
+    for credential in pending:
+        try: providers.secret_delete('mcp-oauth-' + credential)
+        except Exception: remaining.append(credential)
+    if remaining:
+        config['oauth_cleanup'] = remaining
+        providers.secret_save('mcp-' + identity, json.dumps(config))
+        raise ValueError('The connection was updated, but an old sign-in could not be removed from Keychain. Save again to retry the cleanup.')
     disconnect(store, identity)
     record = {**old, **discovered, 'id': identity, 'name': str(data.get('name') or old.get('name') or 'My connection'),
         'authentication': 'oauth' if config.get('oauth') else 'key',
@@ -292,10 +302,13 @@ def delete(store, identity, confirm=False):
     if not confirm: return plan
     try: old_config = credentials(record)
     except Exception: old_config = {}
+    pending = list(old_config.get('oauth_cleanup') or [])
     oauth_identity = (old_config.get('oauth') or {}).get('identity')
+    if oauth_identity and oauth_identity not in pending:
+        pending.append(oauth_identity)
     disconnect(store, identity)
-    if oauth_identity:
-        providers.secret_delete('mcp-oauth-' + oauth_identity)
+    for credential in pending:
+        providers.secret_delete('mcp-oauth-' + credential)
     providers.secret_delete('mcp-' + identity)
     store.delete_document('mcp_connections', identity)
     for bot in bots:

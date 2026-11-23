@@ -793,10 +793,14 @@ def make_server(port, directory):
                 managed = False
                 try: managed = source.resolve().is_relative_to((store.directory / 'artifacts').resolve())
                 except OSError: managed = False
-                if d.get('delete_file') and record.get('path') and not managed and (source.exists() or source.is_symlink()):
+                existed = bool(record.get('path') and (source.exists() or source.is_symlink()))
+                if d.get('delete_file') and record.get('path') and not managed and existed:
                     trashed = trash_path(store, str(source), confirm=True)
                 store.artifact_delete(d['id'], delete_file=bool(d.get('delete_file')))
-                return self.send_json({'deleted': d['id'], 'file_deleted': bool(d.get('delete_file') and managed),
+                shared = bool(record.get('path') and store.artifact_for_path(record['path']))
+                return self.send_json({'deleted': d['id'],
+                                       'file_deleted': bool(d.get('delete_file') and managed and existed and not shared),
+                                       'file_kept_shared': bool(d.get('delete_file') and shared),
                                        'trashed_to': trashed.get('trashed_to') if trashed else None})
             if path == '/api/background-delete':
                 return self.send_json(delete_background(store, d['id'], bool(d.get('confirm'))))

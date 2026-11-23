@@ -37,6 +37,16 @@ class ArtifactFilesTest(unittest.TestCase):
         self.store = Store(directory)
         self.assertTrue(retained.is_file())
 
+    def test_a_shared_file_is_deleted_only_after_its_last_record_is_gone(self):
+        shared = self.store.directory / 'artifacts' / 'run1' / 'shared.txt'
+        shared.parent.mkdir(parents=True); shared.write_text('shared')
+        first = self.store.artifact(path=str(shared), kind='text', title='first')
+        second = self.store.artifact(path=str(shared), kind='text', title='second')
+        self.store.artifact_delete(first['id'], delete_file=True)
+        self.assertTrue(shared.is_file())
+        self.store.artifact_delete(second['id'], delete_file=True)
+        self.assertFalse(shared.exists())
+
     def test_retained_cleanup_never_deletes_a_file_another_library_record_uses(self):
         shared = self.store.directory / 'artifacts' / 'run1' / 'shared.txt'
         shared.parent.mkdir(parents=True); shared.write_text('shared')
