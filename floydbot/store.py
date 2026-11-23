@@ -810,6 +810,16 @@ class Store:
                 return []
         return [{**dict(r), 'data': _json(r['data'], {})} for r in rows]
 
+    def artifact_delete(self, identity):
+        with self.lock, self.db:
+            row = self.db.execute('SELECT 1 FROM artifacts WHERE id=?', (identity,)).fetchone()
+            if not row:
+                raise ValueError('Artifact not found.')
+            self.db.execute('DELETE FROM artifacts WHERE id=?', (identity,))
+            self.db.execute('DELETE FROM artifacts_fts WHERE key=?', (identity,))
+        (self.directory / 'thumbs' / (identity + '.png')).unlink(missing_ok=True)
+        return identity
+
     def artifact_for_path(self, path):
         with self.lock:
             row = self.db.execute('SELECT * FROM artifacts WHERE path=? ORDER BY created DESC LIMIT 1', (str(path),)).fetchone()

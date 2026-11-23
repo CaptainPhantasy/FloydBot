@@ -509,9 +509,19 @@ async function renderLibrary() {
   if (currentView !== 'library') return;
   const tab = window.__libraryTab || 'all';
   const list = data[tab] || data.all || [];
-  $('#library-view').innerHTML = `<div class="page-intro"><div><h1>Library</h1><p>Files, pages, screenshots, and media produced by your bots.</p></div><label class="field">Bot<select id="library-bot"><option value="">All bots</option>${state.bots.map(b=>`<option value="${esc(b.id)}" ${b.id===bot?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label></div><div class="row"><button data-library-tab="all" aria-pressed="${tab==='all'}">All</button><button data-library-tab="pages" aria-pressed="${tab==='pages'}">Pages</button><button data-library-tab="media" aria-pressed="${tab==='media'}">Media</button></div><div class="library-grid">${list.map(a=>`<a class="library-card" href="${esc(a.url)}"><div class="library-preview">${a.thumb_url?`<img loading="lazy" src="${esc(a.thumb_url)}" alt="">`:'<span>▤</span>'}</div><strong>${esc(a.title||'Artifact')}</strong><small>${esc(a.mime||'')}${a.bytes?' · '+Math.round(a.bytes/1024)+' KB':''}</small></a>`).join('')||'<div class="empty">No artifacts yet. Files written by bots and screenshots appear here.</div>'}</div>`;
+  $('#library-view').innerHTML = `<div class="page-intro"><div><h1>Library</h1><p>Files, pages, screenshots, and media produced by your bots.</p></div><label class="field">Bot<select id="library-bot"><option value="">All bots</option>${state.bots.map(b=>`<option value="${esc(b.id)}" ${b.id===bot?'selected':''}>${esc(b.name)}</option>`).join('')}</select></label></div><div class="row"><button data-library-tab="all" aria-pressed="${tab==='all'}">All</button><button data-library-tab="pages" aria-pressed="${tab==='pages'}">Pages</button><button data-library-tab="media" aria-pressed="${tab==='media'}">Media</button></div><div class="library-grid">${list.map(a=>`<div class="library-item"><a class="library-card" href="${esc(a.url)}"><div class="library-preview">${a.thumb_url?`<img loading="lazy" src="${esc(a.thumb_url)}" alt="">`:'<span>▤</span>'}</div><strong>${esc(a.title||'Artifact')}</strong><small>${esc(a.mime||'')}${a.bytes?' · '+Math.round(a.bytes/1024)+' KB':''}</small></a><button type="button" class="danger" data-delete-artifact="${esc(a.id)}">Delete…</button></div>`).join('')||'<div class="empty">No artifacts yet. Files written by bots and screenshots appear here.</div>'}</div>`;
   $('#library-bot').onchange = e => { selectedStaff = e.target.value; window.__libraryTab = tab; renderLibrary(); };
   document.querySelectorAll('[data-library-tab]').forEach(b=>b.onclick=()=>{window.__libraryTab=b.dataset.libraryTab;renderLibrary();});
+  document.querySelectorAll('[data-delete-artifact]').forEach(b=>b.onclick=()=>deleteArtifact(list.find(a=>a.id===b.dataset.deleteArtifact)));
+}
+
+function deleteArtifact(item){
+  dialog(`<h2>Delete ${esc(item.title||'this artifact')}?</h2><p>This removes the library entry and its thumbnail.${item.path?` Optionally, the original file can move to your Mac’s Trash as well.`:' The artifact has no file on disk.'}</p>${item.path?`<label class="login-choice"><input type="checkbox" name="delete_file"> Also move <code>${esc(item.path)}</code> to the Trash</label>`:''}`,async d=>{
+    await api('artifact-delete',{id:item.id,confirm:true,delete_file:d.delete_file==='on'});
+    toast(d.delete_file==='on'?'Artifact deleted and file moved to Trash.':'Artifact removed from the library.');
+  });
+  $('#editor-form [type=submit]').textContent='Delete artifact';
+  $('#editor-form [type=submit]').classList.add('danger-fill');
 }
 
 function syncComposerHeight() {

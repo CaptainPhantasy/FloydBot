@@ -658,6 +658,17 @@ def make_server(port, directory):
                 result = tools.execute_registered('write_file', {'path': d['path'], 'content': d['content']}, ctx)
                 if not result['ok']: raise ValueError(result['error'])
                 return self.send_json(json.loads(result['output']))
+            if path == '/api/artifact-delete':
+                record = store.artifact_get(d['id'])
+                if not record: raise ValueError('Artifact not found.')
+                if not d.get('confirm'):
+                    return self.send_json({'artifact': _artifact_dict(store, record)})
+                trashed = None
+                source = Path(record.get('path') or '').expanduser()
+                if d.get('delete_file') and record.get('path') and (source.exists() or source.is_symlink()):
+                    trashed = trash_path(store, str(source), confirm=True)
+                store.artifact_delete(d['id'])
+                return self.send_json({'deleted': d['id'], 'trashed_to': trashed.get('trashed_to') if trashed else None})
             if path == '/api/file-delete':
                 return self.send_json(trash_path(store, d.get('path'), bool(d.get('confirm'))))
             if path == '/api/file-upload':
