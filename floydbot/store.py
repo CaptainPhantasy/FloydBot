@@ -807,6 +807,12 @@ class Store:
                              record['thumbnail'], record['created'], redact.scrub_json(record['data'])))
             self.db.execute('INSERT INTO artifacts_fts(key,owner,text) VALUES(?,?,?)',
                             (record['id'], record['chat_id'], record['title'] + ' ' + record['path']))
+            if path:
+                try: resolved = str(Path(path).resolve())
+                except OSError: resolved = ''
+                if resolved:
+                    self.db.execute("DELETE FROM documents WHERE kind='kept_artifacts' AND id=?",
+                                    (resolved,))
             self.db.commit()
         return record
 
@@ -846,6 +852,12 @@ class Store:
             self.db.execute('DELETE FROM artifacts_fts WHERE key=?', (identity,))
             self.db.execute('INSERT INTO artifacts_fts(key,owner,text) VALUES(?,?,?)',
                             (identity, chat_id, (row['title'] or '') + ' ' + str(path)))
+            for value in (path,):
+                try: resolved = str(Path(str(value)).resolve())
+                except OSError: resolved = ''
+                if resolved:
+                    self.db.execute("DELETE FROM documents WHERE kind='kept_artifacts' AND id=?",
+                                    (resolved,))
 
     def kept_artifacts(self):
         with self.lock:
@@ -861,18 +873,27 @@ class Store:
 
     def clear_kept_artifacts(self, confirm=False):
         items = self.kept_artifacts()
-        plan = {'confirm': bool(confirm), 'count': len(items),
-                'bytes': sum(item['bytes'] for item in items),
-                'files': [item['path'] for item in items]}
+        with self.lock:
+            rows = self.db.execute('SELECT path FROM artifacts').fetchall()
+        referenced = set()
+        for row in rows:
+            if row['path']:
+                try: referenced.add(str(Path(row['path']).resolve()))
+                except OSError: pass
+        removable = [item for item in items if item['path'] not in referenced]
+        plan = {'confirm': bool(confirm), 'count': len(removable),
+                'bytes': sum(item['bytes'] for item in removable),
+                'files': [item['path'] for item in removable],
+                'kept_by_library': len(items) - len(removable)}
         if not confirm:
             return plan
         with self.lock, self.db:
-            for item in items:
+            for item in removable:
                 try: Path(item['path']).unlink(missing_ok=True)
                 except OSError: pass
             self.db.execute("DELETE FROM documents WHERE kind='kept_artifacts'")
-        self.audit('retained-artifacts.clear', detail={'count': len(items)})
-        return {**plan, 'deleted': len(items)}
+        self.audit('retained-artifacts.clear', detail={'count': len(removable)})
+        return {**plan, 'deleted': len(removable)}
 
     def keep_artifact_file(self, path):
         """Remember a managed file the owner chose to retain without its library record."""
@@ -1166,19 +1187,17 @@ class Store:
             self.db.commit()
         return len(rows)
 
+    def _automatic_eligible(self, chat, cutoff):
+        runs = self.runs_page(chat_id=chat['id'], limit=500)
+        automatic = (all(run.get('trigger') in ('heartbeat', 'schedule') for run in runs)
+                     if runs else chat.get('trigger') in ('heartbeat', 'schedule'))
+        if not automatic or chat.get('updated', 0) >= cutoff:
+            return False
+        return not any(run.get('status') in ('queued', 'running', 'waiting') for run in runs)
+
     def automatic_chats(self, older_than_days=30):
         cutoff = time.time() - max(1, float(older_than_days)) * 86400
-        chats = []
-        for chat in self.all('chats'):
-            runs = self.runs_page(chat_id=chat['id'], limit=500)
-            automatic = (all(run.get('trigger') in ('heartbeat', 'schedule') for run in runs)
-                         if runs else chat.get('trigger') in ('heartbeat', 'schedule'))
-            if not automatic or chat.get('updated', 0) >= cutoff:
-                continue
-            if any(run.get('status') in ('queued', 'running', 'waiting') for run in runs):
-                continue
-            chats.append(chat)
-        return chats
+        return [chat for chat in self.all('chats') if self._automatic_eligible(chat, cutoff)]
 
     def clear_automatic_chats(self, older_than_days=30, confirm=False):
         chats = self.automatic_chats(older_than_days)
@@ -1188,7 +1207,11 @@ class Store:
         if not confirm:
             return plan
         deleted = []
+        cutoff = time.time() - max(1, float(older_than_days)) * 86400
         for chat in chats:
+            current = self.get('chats', chat['id'])
+            if not current or not self._automatic_eligible(current, cutoff):
+                continue
             try:
                 self.purge_chat(chat['id'])
                 deleted.append(chat['id'])

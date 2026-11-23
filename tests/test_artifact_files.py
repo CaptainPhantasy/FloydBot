@@ -37,6 +37,19 @@ class ArtifactFilesTest(unittest.TestCase):
         self.store = Store(directory)
         self.assertTrue(retained.is_file())
 
+    def test_retained_cleanup_never_deletes_a_file_another_library_record_uses(self):
+        shared = self.store.directory / 'artifacts' / 'run1' / 'shared.txt'
+        shared.parent.mkdir(parents=True); shared.write_text('shared')
+        first = self.store.artifact(path=str(shared), kind='text', title='first')
+        self.store.artifact(path=str(shared), kind='text', title='second')
+        self.store.artifact_delete(first['id'])
+        self.assertEqual(self.store.clear_kept_artifacts()['count'], 0)
+        self.store.clear_kept_artifacts(confirm=True)
+        self.assertTrue(shared.is_file())
+        self.assertEqual(self.store.kept_artifacts(), [])
+        self.store.artifact(path=str(shared), kind='text', title='third')
+        self.assertEqual(self.store.kept_artifacts(), [])
+
     def test_retained_files_are_listed_and_can_be_cleared(self):
         retained = self.store.directory / 'artifacts' / 'run1' / 'keep.txt'
         retained.parent.mkdir(parents=True); retained.write_text('keep')

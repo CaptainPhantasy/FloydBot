@@ -143,13 +143,17 @@ def uninstall(store, identity, confirm=False):
     schedules = [schedule.get('name', '') for schedule in store.all('schedules') if selects(schedule)]
     default = selects({'provider_id': settings.get('provider_id'),
                        'model': settings.get('model')})
-    blockers = {'bots': bots, 'chats': chats, 'schedules': schedules, 'default': default}
+    active = [run for run in store.active_runs()
+              if run.get('provider_id') == provider['id'] and run.get('model') in variants]
+    blockers = {'bots': bots, 'chats': chats, 'schedules': schedules, 'default': default,
+                'active_runs': len(active)}
     plan = {'confirm': bool(confirm), 'model': name, 'provider': provider.get('name', ''),
             'blockers': blockers}
     if not confirm: return plan
-    if any((bots, chats, schedules, default)):
+    if any((bots, chats, schedules, default, active)):
         parts = [label for label, values in (('bots', bots), ('chats', chats), ('schedules', schedules)) if values]
-        detail = ', '.join(parts + (['your default model'] if default else []))
+        detail = ', '.join(parts + (['your default model'] if default else [])
+                           + ([str(len(active)) + ' active run(s)'] if active else []))
         raise ValueError('This model is still selected by ' + detail + '. Choose another model first.')
     executable = shutil.which('ollama')
     if not executable: raise ValueError('Install Ollama on this Mac to uninstall model files.')

@@ -59,6 +59,21 @@ class AutomaticCleanupTest(unittest.TestCase):
         self.assertIsNotNone(self.store.get('chats', 'manual'))
         self.assertIsNotNone(self.store.get('chats', 'continued'))
 
+    def test_a_new_owner_run_between_plan_and_confirm_cancels_the_cleanup(self):
+        old = {'id': 'old-checkin', 'title': 'Floyd · Check-in', 'bot_id': 'floyd',
+               'trigger': 'heartbeat', 'created': self.now - 60 * 86400, 'updated': self.now - 40 * 86400}
+        self.store.put('chats', old)
+        self.store.put('runs', {'id': 'heartbeat', 'chat_id': 'old-checkin', 'bot_id': 'floyd',
+                                'status': 'complete', 'trigger': 'heartbeat',
+                                'started': self.now - 40 * 86400, 'finished': self.now - 40 * 86400})
+        self.assertEqual(self.store.clear_automatic_chats(30)['count'], 1)
+        self.store.put('runs', {'id': 'owner', 'chat_id': 'old-checkin', 'bot_id': 'floyd',
+                                'status': 'complete', 'trigger': 'owner',
+                                'started': self.now, 'finished': self.now})
+        result = self.store.clear_automatic_chats(30, confirm=True)
+        self.assertEqual(result['deleted'], [])
+        self.assertIsNotNone(self.store.get('chats', 'old-checkin'))
+
 
 if __name__ == '__main__':
     unittest.main()

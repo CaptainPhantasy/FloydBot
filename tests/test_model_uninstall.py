@@ -37,6 +37,15 @@ class ModelUninstallTest(unittest.TestCase):
         self.assertIsNone(self.store.get('model_imports', 'job'))
         self.assertNotIn('imported', self.store.get('providers', 'p')['models'])
 
+    def test_uninstall_is_refused_while_an_active_run_uses_the_model(self):
+        self.store.put('runs', {'id': 'run', 'chat_id': 'c', 'bot_id': 'b', 'status': 'running',
+                                'provider_id': 'p', 'model': 'imported', 'started': 1})
+        with patch.object(local_models.subprocess, 'run') as run:
+            with self.assertRaisesRegex(ValueError, 'active run'):
+                local_models.uninstall(self.store, 'job', confirm=True)
+        run.assert_not_called()
+        self.assertIsNotNone(self.store.get('model_imports', 'job'))
+
     def test_uninstall_is_refused_while_the_model_is_selected_or_importing(self):
         self.store.put('providers', {**self.store.get('providers', 'p'), 'model': 'imported'})
         self.store.put('bots', {'id': 'b', 'name': 'Floyd', 'provider_id': 'p', 'model': ''})

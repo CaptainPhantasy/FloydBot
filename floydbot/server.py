@@ -874,7 +874,8 @@ def make_server(port, directory):
             if path == '/api/plugin-cleanup':
                 return self.send_json(plugins.cleanup(store, confirm=d.get('confirm') is True))
             if path == '/api/automatic-chats-clear':
-                result = store.clear_automatic_chats(int(d.get('days') or 30), confirm=d.get('confirm') is True)
+                with engine.lock:
+                    result = store.clear_automatic_chats(int(d.get('days') or 30), confirm=d.get('confirm') is True)
                 for chat_id in result.get('deleted', []):
                     folder = _chat_attachment_path(store, chat_id)
                     if folder.exists(): shutil.rmtree(folder, ignore_errors=True)
