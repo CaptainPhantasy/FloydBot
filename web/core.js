@@ -462,9 +462,19 @@ function updateUnreadBadge() {
 }
 function openNotifications() {
   const items = window.__notifications || [];
-  dialog(`<h2>Notifications</h2><p>Completed runs, scheduled work, and questions that need you.</p><div class="notification-list">${items.map(n=>`<button class="notification-item ${n.read?'':'unread'}" data-notification="${esc(n.id)}" ${n.chat_id?`data-notification-chat="${esc(n.chat_id)}"`:''}><strong>${esc(n.title)}</strong><small>${esc(n.body)} · ${timeAgo(n.created)}</small></button>`).join('')||'<p>Nothing yet.</p>'}</div><button id="notifications-read" type="button">Mark all read</button>`, async () => {});
+  dialog(`<h2>Notifications</h2><p>Completed runs, scheduled work, and questions that need you.</p><div class="notification-list">${items.map(n=>`<button class="notification-item ${n.read?'':'unread'}" data-notification="${esc(n.id)}" ${n.chat_id?`data-notification-chat="${esc(n.chat_id)}"`:''}><strong>${esc(n.title)}</strong><small>${esc(n.body)} · ${timeAgo(n.created)}</small></button>`).join('')||'<p>Nothing yet.</p>'}</div><div class="row"><button id="notifications-read" type="button">Mark all read</button><button id="notifications-clear-read" type="button">Clear read</button><button id="notifications-clear-all" type="button" class="danger">Clear all…</button></div>`, async () => {});
   $('#editor-form [type=submit]').hidden = true;
   $('#notifications-read').onclick = safe(async () => { await api('notifications', {all:true}); refreshNotifications(); $('#editor').close(); });
+  $('#notifications-clear-read').onclick = safe(async () => { await api('notifications', {clear:true, read_only:true}); await refreshNotifications(); openNotifications(); toast('Read notifications cleared.'); });
+  $('#notifications-clear-all').onclick = () => {
+    dialog(`<h2>Clear all notifications?</h2><p>This removes the notification list only. Conversations, runs, tasks and results are unchanged.</p>`, async () => {
+      await api('notifications', {clear:true});
+      await refreshNotifications();
+      toast('Notifications cleared.');
+    });
+    $('#editor-form [type=submit]').textContent = 'Clear all';
+    $('#editor-form [type=submit]').classList.add('danger-fill');
+  };
   document.querySelectorAll('[data-notification-chat]').forEach(b => b.onclick = safe(async () => { await api('notifications', {id:b.dataset.notification}); $('#editor').close(); await refresh(); openChat(b.dataset.notificationChat); }));
 }
 

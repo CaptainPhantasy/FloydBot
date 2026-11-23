@@ -1097,6 +1097,10 @@ class Store:
             self.db.execute('UPDATE notifications SET read=1 WHERE read=0')
             self.db.commit()
 
+    def clear_notifications(self, read_only=False):
+        with self.lock, self.db:
+            return self.db.execute('DELETE FROM notifications' + (' WHERE read=1' if read_only else '')).rowcount
+
     # ---------------------------------------------------------------- drafts
     def draft_get(self, chat_id):
         with self.lock:

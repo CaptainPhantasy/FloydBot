@@ -859,7 +859,8 @@ def make_server(port, directory):
                     priority=d.get('priority', 0), dependencies=d.get('dependencies') or [],
                     budget=d.get('budget') or {}, due=d.get('due')))
             if path == '/api/notifications':
-                if d.get('all'): store.mark_all_notifications()
+                if d.get('clear'): store.clear_notifications(bool(d.get('read_only')))
+                elif d.get('all'): store.mark_all_notifications()
                 elif d.get('id'): store.mark_notification(d['id'], d.get('read', True))
                 return self.send_json({'unread': store.unread_notifications(), 'notifications': store.notifications()})
             if path == '/api/restore-version':
