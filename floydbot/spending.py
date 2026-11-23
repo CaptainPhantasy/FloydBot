@@ -82,6 +82,14 @@ def settle(store, record, profile, usage=None, error=None):
     return record
 
 
+def reset(store):
+    """Clear local cost and reservation records at the owner's request."""
+    active = [r for r in store.all('runs') if r.get('status') in ('queued', 'running', 'waiting')]
+    if active:
+        raise ValueError('Stop active runs before resetting spending history.')
+    return store.clear('usage_records')
+
+
 def summary(store):
     budget = validate_budget(store.get('settings', 'main').get('budget'))
     period = budget.get('period', 'month')

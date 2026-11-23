@@ -267,6 +267,10 @@ class Store:
                                    " ORDER BY json_extract(body,'$.updated') DESC LIMIT ?", values).fetchall()
         return [{'id': c['id'], **{k: v for k, v in c.items() if k != 'prompt_snapshot'}} for c in (_json(r[0], {}) for r in rows)]
 
+    def clear(self, kind):
+        with self.lock, self.db:
+            return self.db.execute('DELETE FROM documents WHERE kind=?', (kind,)).rowcount
+
     def count(self, kind):
         with self.lock:
             return self.db.execute('SELECT COUNT(*) FROM documents WHERE kind=?', (kind,)).fetchone()[0]
