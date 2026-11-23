@@ -569,6 +569,10 @@ def make_server(port, directory):
                 if 'model_options' in profile: profile['model_options'] = cache.validate_model_options(profile['model_options'])
                 if d.get('api_key'):
                     providers.secret_save(identity, d['api_key']); profile['has_key'] = True
+                elif old.get('has_key') and (profile.get('base_url') != old.get('base_url') or
+                                            profile.get('kind') != old.get('kind')):
+                    providers.secret_delete(identity)
+                    profile['has_key'] = False
                 store.put('providers', profile)
                 changed = not old or d.get('api_key') or any(profile.get(k) != old.get(k) for k in ('kind', 'base_url', 'key_env', 'include_cloud'))
                 return self.send_json(providers.sync(store, identity, force=True) if changed else profile)
