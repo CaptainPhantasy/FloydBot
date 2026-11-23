@@ -2,6 +2,7 @@ import argparse
 import base64
 import json
 import mimetypes
+import signal
 import os
 import re
 import shutil
@@ -1095,6 +1096,19 @@ def make_server(port, directory):
     return server
 
 
+def shutdown_server(server, timeout=15):
+    """Stop runs, close managed clients and wait briefly for their workers."""
+    engine = server.engine
+    engine.shutdown.set()
+    engine.stop_all()
+    local_models.shutdown()
+    mcp_connections.shutdown()
+    deadline = time.monotonic() + max(0, float(timeout))
+    while engine.active and time.monotonic() < deadline:
+        time.sleep(.05)
+    server.server_close()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', type=int, default=8815)
@@ -1104,13 +1118,12 @@ def main():
     server = make_server(args.port, args.data_dir)
     threading.Thread(target=server.engine.scheduler, daemon=True).start()
     print(f'FLOYDBOT http://127.0.0.1:{server.server_port}', flush=True)
+    def terminate(signum, frame): raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, terminate)
     try: server.serve_forever()
     except KeyboardInterrupt: pass
     finally:
-        local_models.shutdown(); mcp_connections.shutdown()
-        server.engine.shutdown.set()
-        for cancel in list(server.engine.active.values()): cancel.set()
-        server.server_close()
+        shutdown_server(server)
 
 
 if __name__ == '__main__': main()

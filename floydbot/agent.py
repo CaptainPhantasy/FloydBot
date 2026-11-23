@@ -233,6 +233,8 @@ class Engine:
         """Stop running work and cancel queued or waiting runs."""
         with self.lock:
             runs = self.store.active_runs()
+            known = {run['id'] for run in runs}
+            runs = runs + [{'id': identity} for identity in self.active if identity not in known]
         for run in runs:
             current = self.store.get('runs', run['id'])
             if (current and current.get('status') == 'running' and run['id'] not in self.active):
