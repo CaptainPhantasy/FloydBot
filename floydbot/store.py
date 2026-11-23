@@ -1226,6 +1226,28 @@ class Store:
                                    (str(path), max(1, min(int(limit), 100)))).fetchall()
         return [dict(r) for r in rows]
 
+    def version_summary(self):
+        with self.lock:
+            row = self.db.execute('SELECT COUNT(*), COALESCE(SUM(bytes), 0) FROM file_versions').fetchone()
+        return {'records': row[0], 'bytes': row[1]}
+
+    def clear_versions(self):
+        root = (self.directory / 'versions').resolve()
+        with self.lock:
+            rows = self.db.execute('SELECT backup_path, bytes FROM file_versions').fetchall()
+            self.db.execute('DELETE FROM file_versions')
+            self.db.commit()
+        files = freed = 0
+        for row in rows:
+            try: path = Path(row['backup_path']).resolve()
+            except OSError: continue
+            if not path.is_relative_to(root) or not path.is_file(): continue
+            try:
+                path.unlink(); files += 1; freed += row['bytes'] or 0
+            except OSError:
+                pass
+        return {'records': len(rows), 'files': files, 'bytes': freed}
+
     def restore_version(self, version_id):
         with self.lock:
             row = self.db.execute('SELECT * FROM file_versions WHERE id=?', (version_id,)).fetchone()

@@ -434,6 +434,8 @@ def make_server(port, directory):
                 with p.open('rb') as f:
                     while block := f.read(1024 * 1024): self.wfile.write(block)
                 return
+            if path == '/api/version-storage':
+                return self.send_json(store.version_summary())
             if path == '/api/versions':
                 return self.send_json({'versions': store.versions(query.get('path', [''])[0])})
             if path == '/api/artifact-thumb':
@@ -890,6 +892,8 @@ def make_server(port, directory):
                 elif d.get('all'): store.mark_all_notifications()
                 elif d.get('id'): store.mark_notification(d['id'], d.get('read', True))
                 return self.send_json({'unread': store.unread_notifications(), 'notifications': store.notifications()})
+            if path == '/api/version-clear':
+                return self.send_json(store.clear_versions())
             if path == '/api/restore-version':
                 return self.send_json(store.restore_version(d['id']))
             if path == '/api/native-request':
