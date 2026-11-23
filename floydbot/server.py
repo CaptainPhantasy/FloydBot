@@ -16,7 +16,7 @@ from pathlib import Path
 from .store import Store, uid
 from .agent import Engine, execute
 from . import (providers, coding, safari, logins, bots, context, autonomy, spending, cache, zapier,
-               local_models, mcp_connections, skills, mcp_oauth, plugins, tools, media, backup)
+               local_models, mcp_connections, skills, mcp_oauth, plugins, tools, media, backup, notifier)
 
 WEB = Path(__file__).resolve().parent.parent / 'web'
 VERSION = '1.1.0'
@@ -275,6 +275,13 @@ def make_server(port, directory):
     store = Store(directory)
     local_models.recover(store)
     engine = Engine(store)
+    for run in getattr(store, 'interrupted_at_startup', []):
+        try:
+            chat = store.get('chats', run.get('chat_id', '')) or {}
+            bot = store.get('bots', run.get('bot_id') or chat.get('bot_id') or 'floyd') or {}
+            if chat and bot: notifier.run_finished(store, run, chat, bot)
+        except Exception:
+            pass
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
@@ -964,11 +971,12 @@ def make_server(port, directory):
             if path == '/api/backup-delete':
                 return self.send_json(backup.delete(store, d.get('name')))
             if path == '/api/restore':
-                if engine.active or any(run.get('status') in ('queued', 'running', 'waiting')
-                                        for run in store.active_runs()):
-                    raise ValueError('Stop active runs before restoring a backup.')
-                archive = store.directory / 'backups' / _safe_name(d.get('name', ''))
-                return self.send_json(backup.restore(store, archive, d.get('confirm')))
+                with engine.lock:
+                    if engine.active or any(run.get('status') in ('queued', 'running', 'waiting')
+                                            for run in store.active_runs()):
+                        raise ValueError('Stop active runs before restoring a backup.')
+                    archive = store.directory / 'backups' / _safe_name(d.get('name', ''))
+                    return self.send_json(backup.restore(store, archive, d.get('confirm')))
             if path == '/api/schedules':
                 if d.get('delete'):
                     return self.send_json({'deleted': engine.delete_schedule(d['id'])})

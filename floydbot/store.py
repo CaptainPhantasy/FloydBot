@@ -58,12 +58,21 @@ class Store:
         self._media_avatars()
         # A process that has ended cannot still own running work. Keep enough
         # state to offer an honest resume without replaying uncertain effects.
+        self.interrupted_at_startup = self.recover_runs()
+        self.retention()
+
+    def recover_runs(self):
+        """Convert process-owned running runs into resumable interrupted work."""
+        changed = []
         for run in self.all('runs'):
             if run.get('status') == 'running':
                 run.update(status='interrupted', resumable=True, finished=time.time(),
                            error='FLOYDBOT restarted while this run was active.')
                 self.put('runs', run)
-        self.retention()
+                try: self.task_sync_run(run)
+                except Exception: pass
+                changed.append(run)
+        return changed
 
     def _media_avatars(self):
         # Older records embedded full data URLs. Move them to file-backed media
@@ -1017,7 +1026,8 @@ class Store:
 
     def task_sync_run(self, run):
         """Mirror a terminal run onto the tasks that launched it."""
-        status = {'complete': 'complete', 'error': 'error', 'cancelled': 'cancelled'}.get(run.get('status'))
+        status = {'complete': 'complete', 'error': 'error', 'cancelled': 'cancelled',
+                  'interrupted': 'interrupted'}.get(run.get('status'))
         if not status:
             return 0
         result = str(run.get('error') or '')
@@ -1062,7 +1072,7 @@ class Store:
         return identity
 
     def task_clear_finished(self):
-        statuses = ('complete', 'error', 'cancelled')
+        statuses = ('complete', 'error', 'cancelled', 'interrupted')
         marks = ','.join('?' for _ in statuses)
         with self.lock:
             rows = self.db.execute(f'SELECT id,run_id FROM tasks WHERE status IN ({marks})',

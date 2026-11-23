@@ -473,14 +473,15 @@ function cleanupWorktrees(){
 async function renderBackups(){
   const root=$('#backup-list');if(!root)return;
   const data=await api('backups'),items=data.backups||[];
-  root.innerHTML=items.map(b=>`<div class="version-row"><span>${new Date(b.created*1000).toLocaleString()}</span><small>${Math.round(b.bytes/1024)} KB</small><a href="/api/backup-download?name=${encodeURIComponent(b.name)}" download>Download</a><button data-restore-backup="${esc(b.name)}">Restore…</button><button data-delete-backup="${esc(b.name)}" class="danger">Delete…</button></div>`).join('')||'<p class="subtle">No backups yet.</p>';
+  root.innerHTML=items.map(b=>`<div class="version-row"><span>${b.kind==='safety'?'Safety copy':'Backup'} · ${esc(b.name)}</span><small>${Math.round(b.bytes/1024)} KB${b.valid?'':' · incomplete'}</small>${b.kind==='backup'&&b.valid?`<a href="/api/backup-download?name=${encodeURIComponent(b.name)}" download>Download</a>`:''}${b.restorable?`<button data-restore-backup="${esc(b.name)}">Restore…</button>`:''}<button data-delete-backup="${esc(b.name)}" class="danger">Delete…</button></div>`).join('')||'<p class="subtle">No backups yet.</p>';
   root.querySelectorAll('[data-restore-backup]').forEach(b=>b.onclick=()=>restoreBackup(b.dataset.restoreBackup));
   root.querySelectorAll('[data-delete-backup]').forEach(b=>b.onclick=()=>deleteBackup(b.dataset.deleteBackup));
 }
 function restoreBackup(name){
-  dialog(`<h2>Restore ${esc(name)}?</h2><p>This replaces your current conversations, bots, settings, knowledge and managed files with this backup. A safety copy of the live instance is made first. Type <strong>RESTORE</strong> to confirm.</p>${field('Confirmation','confirm','')}`,async d=>{
-    await api('restore',{name,confirm:(d.confirm||'').trim()});
-    toast('Backup restored.');
+  dialog(`<h2>Restore ${esc(name)}?</h2><p>This replaces your current conversations, bots, settings, knowledge and managed files with this backup. A safety copy of the live instance is made first and stays listed below. Type <strong>RESTORE</strong> to confirm.</p>${field('Confirmation','confirm','')}`,async d=>{
+    const result=await api('restore',{name,confirm:(d.confirm||'').trim()});
+    const saved=String(result.safety_copy||'').split('/').pop();
+    toast('Backup restored.'+(saved?' Safety copy: '+saved:'' ));
   });
   $('#editor-form [type=submit]').textContent='Restore backup';
   $('#editor-form [type=submit]').classList.add('danger-fill');
