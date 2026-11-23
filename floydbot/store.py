@@ -983,6 +983,26 @@ class Store:
             rows = self.db.execute('SELECT * FROM tasks' + where + ' ORDER BY created DESC LIMIT ?', values).fetchall()
         return [self._task_row(r) for r in rows]
 
+    def task_sync_run(self, run):
+        """Mirror a terminal run onto the tasks that launched it."""
+        status = {'complete': 'complete', 'error': 'error', 'cancelled': 'cancelled'}.get(run.get('status'))
+        if not status:
+            return 0
+        result = str(run.get('error') or '')
+        if status == 'complete':
+            messages = self.messages(run.get('chat_id', ''), limit=500) if run.get('chat_id') else []
+            reply = next((message.get('content') for message in reversed(messages)
+                          if message.get('run_id') == run.get('id') and message.get('role') == 'assistant'
+                          and not message.get('tool_calls')), '')
+            result = reply or 'Completed.'
+        with self.lock:
+            rows = self.db.execute('SELECT id FROM tasks WHERE run_id=?', (run.get('id', ''),)).fetchall()
+            for row in rows:
+                self.db.execute('UPDATE tasks SET status=?,result=?,updated=? WHERE id=?',
+                                (status, result[:200000], time.time(), row['id']))
+            self.db.commit()
+        return len(rows)
+
     def task_delete(self, identity):
         with self.lock:
             row = self.db.execute('SELECT 1 FROM tasks WHERE id=?', (identity,)).fetchone()

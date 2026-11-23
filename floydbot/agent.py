@@ -214,6 +214,10 @@ class Engine:
                     if question:
                         question.update(status='cancelled')
                         self.store.put('questions', question)
+                    try:
+                        self.store.task_sync_run(run)
+                    except Exception:
+                        pass
             for child in self.store.runs_page(parent_run_id=run_id, limit=200):
                 if child['status'] in ('queued', 'running', 'waiting'):
                     self.stop(child['id'])
@@ -470,6 +474,10 @@ class Engine:
                 try:
                     orchestration.finish(self.store, run, chat)
                     self.store.put('runs', run)
+                    try:
+                        self.store.task_sync_run(run)
+                    except Exception:
+                        pass
                     emit('done', run)
                     self._settle_waiters(run)
                 finally:
