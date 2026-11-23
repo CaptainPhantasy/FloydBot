@@ -69,7 +69,7 @@ class Engine:
 
     # ----------------------------------------------------------------- start
     def start(self, chat_id, prompt, mode='chat', attachments=None, delegation=None, trigger='owner',
-              subagent=None):
+              subagent=None, schedule_id=''):
         if not str(prompt).strip(): raise ValueError('Write a message first.')
         with self.lock:
             if self.store.active_for_chat(chat_id):
@@ -96,6 +96,7 @@ class Engine:
                    'provider': (provider or {}).get('name', ''), 'model': (provider or {}).get('model', ''),
                    'provider_id': (provider or {}).get('id', ''), 'selection_source': selection_source,
                    'coding': coding_config.get('id', ''), 'workspace': workspace, 'usage': {}, 'trigger': trigger,
+                   'schedule_id': schedule_id,
                    'step_count': 0, 'limits': limits, 'deadline': now + limits['max_seconds'],
                    'resumable': False, 'subagent': bool(subagent)}
             run.update(bot_id=bot.get('id', 'floyd'), parent_run_id=(delegation or {}).get('parent_run_id', ''),
@@ -245,6 +246,33 @@ class Engine:
             except Exception:
                 self.store.restore_messages(snapshot)
                 raise
+
+    def delete_schedule(self, schedule_id, timeout=30):
+        """Stop runs started by a schedule, then delete the schedule itself."""
+        with self.lock:
+            job = self.store.get('schedules', schedule_id)
+            if not job:
+                raise ValueError('Schedule not found.')
+            runs = [run for run in self.store.all('runs') if run.get('schedule_id') == schedule_id]
+            last = job.get('last_run_id')
+            if last and not any(run['id'] == last for run in runs):
+                run = self.store.get('runs', last)
+                if run:
+                    runs.append(run)
+            active = [run for run in runs if run.get('status') in ('queued', 'running', 'waiting')]
+            for run in active:
+                self.stop(run['id'])
+        if active and not self.wait_for_runs([run['id'] for run in active], timeout=timeout):
+            raise ValueError('A run from this schedule is still running. Stop it and try again.')
+        with self.lock:
+            runs = [run for run in self.store.all('runs')
+                    if run.get('schedule_id') == schedule_id or run.get('id') == job.get('last_run_id')]
+            if any(run.get('status') in ('queued', 'running', 'waiting') for run in runs):
+                raise ValueError('A run from this schedule is still running. Stop it and try again.')
+            if not self.store.get('schedules', schedule_id):
+                raise ValueError('Schedule not found.')
+            self.store.delete_document('schedules', schedule_id)
+        return schedule_id
 
     def delete_chat(self, chat_id, timeout=30):
         """Stop active work, then delete a conversation and its owned records."""
@@ -627,7 +655,8 @@ class Engine:
                         'created': time.time(), 'updated': time.time(), 'workspace': job.get('workspace', ''),
                         'provider_id': job.get('provider_id', ''), 'archived': False}
                 self.store.put('chats', chat)
-                run = self.start(chat['id'], job['prompt'], job.get('mode', 'chat'), trigger='schedule')
+                run = self.start(chat['id'], job['prompt'], job.get('mode', 'chat'), trigger='schedule',
+                                 schedule_id=job['id'])
                 job['last_run_id'] = run['id']
                 job['last_error'] = ''
             except Exception as e:

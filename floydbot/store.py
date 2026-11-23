@@ -271,6 +271,15 @@ class Store:
         with self.lock:
             return self.db.execute('SELECT COUNT(*) FROM documents WHERE kind=?', (kind,)).fetchone()[0]
 
+    def delete_document(self, kind, identity):
+        with self.lock:
+            row = self.db.execute('SELECT 1 FROM documents WHERE kind=? AND id=?', (kind, identity)).fetchone()
+            if not row:
+                raise ValueError(kind.rstrip('s').title() + ' not found.')
+            self.db.execute('DELETE FROM documents WHERE kind=? AND id=?', (kind, identity))
+            self.db.commit()
+        return identity
+
     # ------------------------------------------------------------------ runs
     def _put_run(self, run):
         run = dict(run)

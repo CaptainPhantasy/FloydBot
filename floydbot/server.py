@@ -770,6 +770,8 @@ def make_server(port, directory):
                 archive = store.directory / 'backups' / _safe_name(d.get('name', ''))
                 return self.send_json(backup.restore(store, archive, d.get('confirm')))
             if path == '/api/schedules':
+                if d.get('delete'):
+                    return self.send_json({'deleted': engine.delete_schedule(d['id'])})
                 job = {k: d.get(k, '') for k in ('name', 'prompt', 'bot_id', 'workspace', 'provider_id', 'mode')}
                 job.update(id=d.get('id') or uid(), enabled=bool(d.get('enabled', True)), next_run=float(d['next_run']),
                            interval_minutes=float(d.get('interval_minutes', 0)))
