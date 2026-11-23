@@ -28,6 +28,22 @@ class TaskDeleteTest(unittest.TestCase):
         self.assertIsNotNone(self.store.task(second['id']))
         with self.assertRaisesRegex(ValueError, 'not found'):
             self.store.task_delete(first['id'])
+        running = self.store.task_add('Running task', status='running', run_id='run-live')
+        self.store.put('runs', {'id': 'run-live', 'chat_id': 'chat-live', 'bot_id': 'floyd',
+                                'status': 'running', 'mode': 'chat', 'started': time.time(), 'data': {}})
+        with self.assertRaisesRegex(ValueError, 'running'):
+            self.store.task_delete(running['id'])
+        self.assertIsNotNone(self.store.task(running['id']))
+        parent_run = self.store.put('runs', {'id': 'parent-run', 'chat_id': 'chat-parent', 'bot_id': 'floyd',
+                                             'status': 'running', 'mode': 'chat', 'started': time.time(),
+                                             'data': {}})
+        child_run = self.store.put('runs', {'id': 'child-run', 'chat_id': 'chat-child', 'bot_id': 'floyd',
+                                            'status': 'complete', 'mode': 'chat', 'started': time.time(),
+                                            'parent_run_id': parent_run['id'], 'data': {}})
+        delegated = self.store.task_add('Delegated task', status='complete', run_id=child_run['id'])
+        with self.assertRaisesRegex(ValueError, 'delegated'):
+            self.store.task_delete(delegated['id'])
+        self.assertIsNotNone(self.store.task(delegated['id']))
 
     def test_clear_finished_removes_only_terminal_tasks(self):
         queued = self.store.task_add('Queued', status='queued')
@@ -35,12 +51,21 @@ class TaskDeleteTest(unittest.TestCase):
         complete = self.store.task_add('Complete', status='complete')
         failed = self.store.task_add('Failed', status='error')
         cancelled = self.store.task_add('Cancelled', status='cancelled')
+        parent_run = self.store.put('runs', {'id': 'parent-terminal', 'chat_id': 'chat-parent',
+                                             'bot_id': 'floyd', 'status': 'running', 'mode': 'chat',
+                                             'started': time.time(), 'data': {}})
+        child_run = self.store.put('runs', {'id': 'child-terminal', 'chat_id': 'chat-child',
+                                            'bot_id': 'floyd', 'status': 'complete', 'mode': 'chat',
+                                            'started': time.time(), 'parent_run_id': parent_run['id'],
+                                            'data': {}})
+        delegated = self.store.task_add('Delegated terminal', status='complete', run_id=child_run['id'])
         self.assertEqual(self.store.task_clear_finished(), 3)
         remaining = {task['id'] for task in self.store.tasks()}
-        self.assertEqual(remaining, {queued['id'], running['id']})
+        self.assertEqual(remaining, {queued['id'], running['id'], delegated['id']})
         self.assertIsNone(self.store.task(complete['id']))
         self.assertIsNone(self.store.task(failed['id']))
         self.assertIsNone(self.store.task(cancelled['id']))
+        self.assertIsNotNone(self.store.task(delegated['id']))
 
     def test_api_task_delete_and_clear(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -66,6 +91,7 @@ class TaskDeleteTest(unittest.TestCase):
             self.assertIsNone(server.store.task(done['id']))
             server.shutdown()
             server.server_close()
+            server.store.db.close()
 
 
 if __name__ == '__main__':

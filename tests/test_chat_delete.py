@@ -96,6 +96,29 @@ class ChatDeleteTest(unittest.TestCase):
             engine.delete_chat(running_chat['id'], timeout=0.1)
         self.assertIsNotNone(self.store.get('chats', running_chat['id']))
         self.assertEqual([m['content'] for m in self.store.messages(running_chat['id'])], ['still here'])
+        parent = bots.save(self.store, {'name': 'Delegating parent', 'is_orchestrator': True})
+        worker = bots.save(self.store, {'name': 'Delegated worker', 'orchestrator_id': parent['id']})
+        parent_chat = self.store.put('chats', {'id': uid(), 'title': 'Parent work', 'bot_id': parent['id'],
+                                                'archived': False, 'created': self.now, 'updated': self.now,
+                                                'workspace': '', 'provider_id': '', 'model': ''})
+        parent_run = self.store.put('runs', {'id': uid(), 'chat_id': parent_chat['id'], 'bot_id': parent['id'],
+                                             'status': 'running', 'mode': 'chat', 'started': self.now, 'data': {}})
+        child_chat = self.store.put('chats', {'id': uid(), 'title': 'Delegated work', 'bot_id': worker['id'],
+                                               'archived': False, 'created': self.now, 'updated': self.now,
+                                               'workspace': '', 'provider_id': '', 'model': ''})
+        child_run = self.store.put('runs', {'id': uid(), 'chat_id': child_chat['id'], 'bot_id': worker['id'],
+                                             'status': 'complete', 'mode': 'chat', 'started': self.now,
+                                             'finished': self.now, 'parent_run_id': parent_run['id'], 'data': {}})
+        report = self.store.put('reports', {'id': child_run['id'], 'run_id': child_run['id'],
+                                             'chat_id': child_chat['id'], 'worker_bot_id': worker['id'],
+                                             'orchestrator_id': parent['id'], 'parent_run_id': parent_run['id'],
+                                             'status': 'complete', 'content': 'done', 'error': '',
+                                             'created': self.now})
+        with self.assertRaisesRegex(ValueError, 'delegated'):
+            engine.delete_chat(child_chat['id'], timeout=0.1)
+        self.assertIsNotNone(self.store.get('chats', child_chat['id']))
+        self.assertIsNotNone(self.store.get('runs', child_run['id']))
+        self.assertIsNotNone(self.store.get('reports', report['id']))
 
     def test_api_delete_removes_attachments_thumb_and_transcript(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -131,6 +154,7 @@ class ChatDeleteTest(unittest.TestCase):
             self.assertEqual(missing.exception.code, 404)
             server.shutdown()
             server.server_close()
+            server.store.db.close()
 
 
 if __name__ == '__main__':

@@ -572,6 +572,8 @@ def make_server(port, directory):
                 store.put('providers', profile)
                 changed = not old or d.get('api_key') or any(profile.get(k) != old.get(k) for k in ('kind', 'base_url', 'key_env', 'include_cloud'))
                 return self.send_json(providers.sync(store, identity, force=True) if changed else profile)
+            if path == '/api/provider-delete':
+                return self.send_json(providers.delete(store, d.get('id', ''), confirm=d.get('confirm') is True))
             if path == '/api/provider-sync':
                 ids = [d['id']] if d.get('id') else [p['id'] for p in store.all('providers')]
                 return self.send_json({'providers': [providers.sync(store, i, d.get('force', False)) for i in ids]})
