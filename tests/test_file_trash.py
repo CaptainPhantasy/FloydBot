@@ -41,6 +41,8 @@ class FileTrashTest(unittest.TestCase):
         for path in (Path.home(), self.store.directory, Path('/')):
             with self.assertRaisesRegex(ValueError, 'cannot be moved'):
                 server.trash_path(self.store, str(path), confirm=True)
+        with self.assertRaisesRegex(ValueError, 'own data folder'):
+            server.trash_path(self.store, str(self.store.directory / 'floydbot.sqlite3'), confirm=True)
 
 
 if __name__ == '__main__':

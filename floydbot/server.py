@@ -126,9 +126,12 @@ def trash_path(store, value, confirm=False):
     if not target.exists() and not target.is_symlink():
         raise ValueError('File or folder not found.')
     resolved = target.resolve()
-    for protected in (Path('/'), Path.home().resolve(), store.directory.resolve()):
+    data = store.directory.resolve()
+    for protected in (Path('/'), Path.home().resolve(), data):
         if resolved == protected or protected.is_relative_to(resolved):
             raise ValueError('This location cannot be moved to the Trash from FLOYDBOT.')
+    if resolved.is_relative_to(data):
+        raise ValueError('FloydBot’s own data folder is managed from its own controls.')
     plan = {'confirm': bool(confirm), 'path': str(target), 'name': target.name,
             'directory': target.is_dir(), 'symlink': target.is_symlink()}
     if not confirm:
@@ -490,6 +493,8 @@ def make_server(port, directory):
                 return self.send_json({'draft': store.draft_get(chat_id) if chat_id else None})
             if path == '/api/questions':
                 return self.send_json({'questions': [q for q in store.all('questions') if q.get('status') == 'waiting']})
+            if path == '/api/backups':
+                return self.send_json({'backups': backup.listing(store)})
             if path == '/api/backup-download':
                 name = _safe_name(query.get('name', [''])[0])
                 p = (store.directory / 'backups' / name).resolve()
@@ -917,6 +922,8 @@ def make_server(port, directory):
                 return self.send_json({'started': True, 'state': state})
             if path == '/api/backup':
                 return self.send_json(backup.create(store))
+            if path == '/api/backup-delete':
+                return self.send_json(backup.delete(store, d.get('name')))
             if path == '/api/restore':
                 if engine.active or any(run.get('status') in ('queued', 'running', 'waiting')
                                         for run in store.active_runs()):

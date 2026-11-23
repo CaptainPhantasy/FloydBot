@@ -238,11 +238,15 @@ function renderSettings() {
   <div class="card"><h2>Model library</h2><p>Save providers and models, then assign each bot the connection you choose.</p><button id="open-model-library">Open Models & providers ↗</button></div>
   <div class="card"><h2>Agent browser · Safari</h2><p>Bots use Apple’s separate Safari automation session. It does not use your ordinary profiles or personal AutoFill passwords. Your Chrome browser stays yours.</p><button id="check-browser">Check Safari connection</button><p id="browser-status" role="status"></p><button id="open-browser-logins">Choose browser logins ↗</button></div>
   <form id="preferences"><div class="card"><h2>Your coding platform</h2><p>Coding mode runs the program you choose. Each program keeps its own account and settings. The built-in agent uses the provider and model you assigned to the bot.</p><label class="field">Default coding platform<select id="coding-select" name="coding_id"><option value="">Choose during setup…</option>${state.coding_platforms.map(p=>`<option value="${p.id}">${esc(p.label)}${p.available||p.id==='custom'?'':' · not installed'}</option>`).join('')}</select></label><button type="button" id="browse-coding-command">Browse programs…</button><div id="coding-fields">${field('Command or full executable path','command',c.command||'')}${textarea('Arguments (JSON array)','args',JSON.stringify(c.args||['{prompt}']),'The {prompt} placeholder is replaced with your request. Arguments are passed directly to the program, without a shell.')}</div></div>
+  <div class="card"><h2>Backups</h2><p>Snapshots of your conversations, bots, knowledge, settings and managed files. Restoring replaces this instance; a safety copy is made first.</p><div class="row"><button id="create-backup" class="primary">Create backup now</button><button id="refresh-backups">Refresh</button></div><div id="backup-list" class="backup-list"></div></div>
   <div class="card"><h2>Workspace & appearance</h2>${field('Default working directory','workspace',state.settings.workspace)}<button type="button" id="browse-workspace">Browse folders…</button><label class="field">Appearance<select name="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label><p>Local tools execute your requests directly. Your operating system and selected coding program retain their own permissions.</p><button class="primary" type="submit">Save preferences</button></div></form>`;
   $('#open-model-library').onclick=()=>view('models');
   $('#browse-coding-command').onclick=safe(()=>pickMacPath({title:'Choose coding program',kind:'executable',start:'/usr/local/bin',onChoose:path=>{$('#preferences [name=command]').value=path;$('#coding-select').value='custom';$('#coding-fields').hidden=false;}}));
   $('#browse-workspace').onclick=safe(()=>pickMacPath({title:'Choose working folder',kind:'folder',onChoose:path=>{$('#preferences [name=workspace]').value=path;}}));
   $('#open-browser-logins').onclick=()=>view('logins');
+  $('#create-backup').onclick=safe(async()=>{const made=await api('backup',{});toast('Backup created · '+Math.round(made.bytes/1024)+' KB.');await renderBackups();});
+  $('#refresh-backups').onclick=safe(renderBackups);
+  renderBackups();
   $('#check-browser').onclick=safe(async()=>{const target=$('#browser-status');target.textContent='Connecting to Safari…';try{const r=await api('browser-status');target.textContent=r.version+' · '+r.tool_count+' native tools connected.';}catch(e){target.textContent=e.message;}});
   $('#coding-select').value=c.id||'';$('#preferences [name=theme]').value=state.settings.theme;
   $('#coding-fields').hidden=c.id==='builtin';
@@ -410,6 +414,30 @@ function deleteLogin(login) {
     await refresh();renderLogins();toast('Login deleted.');
   });
   $('#editor-form [type=submit]').textContent='Delete login';
+  $('#editor-form [type=submit]').classList.add('danger-fill');
+}
+async function renderBackups(){
+  const root=$('#backup-list');if(!root)return;
+  const data=await api('backups'),items=data.backups||[];
+  root.innerHTML=items.map(b=>`<div class="version-row"><span>${new Date(b.created*1000).toLocaleString()}</span><small>${Math.round(b.bytes/1024)} KB</small><a href="/api/backup-download?name=${encodeURIComponent(b.name)}" download>Download</a><button data-restore-backup="${esc(b.name)}">Restore…</button><button data-delete-backup="${esc(b.name)}" class="danger">Delete…</button></div>`).join('')||'<p class="subtle">No backups yet.</p>';
+  root.querySelectorAll('[data-restore-backup]').forEach(b=>b.onclick=()=>restoreBackup(b.dataset.restoreBackup));
+  root.querySelectorAll('[data-delete-backup]').forEach(b=>b.onclick=()=>deleteBackup(b.dataset.deleteBackup));
+}
+function restoreBackup(name){
+  dialog(`<h2>Restore ${esc(name)}?</h2><p>This replaces your current conversations, bots, settings, knowledge and managed files with this backup. A safety copy of the live instance is made first. Type <strong>RESTORE</strong> to confirm.</p>${field('Confirmation','confirm','')}`,async d=>{
+    await api('restore',{name,confirm:(d.confirm||'').trim()});
+    toast('Backup restored.');
+  });
+  $('#editor-form [type=submit]').textContent='Restore backup';
+  $('#editor-form [type=submit]').classList.add('danger-fill');
+}
+function deleteBackup(name){
+  dialog(`<h2>Delete ${esc(name)}?</h2><p>The backup moves to your Mac’s Trash, where you can restore it. Your live instance is unchanged.</p>`,async()=>{
+    await api('backup-delete',{name});
+    toast('Backup moved to Trash.');
+    await renderBackups();
+  });
+  $('#editor-form [type=submit]').textContent='Move to Trash';
   $('#editor-form [type=submit]').classList.add('danger-fill');
 }
 function editLogin(login={}) {

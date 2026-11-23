@@ -18,8 +18,14 @@ DIRECTORIES = ('agents', 'global', 'skills', 'backgrounds', 'media', 'artifacts'
 def create(store):
     folder = store.directory / 'backups'
     folder.mkdir(exist_ok=True, mode=0o700)
-    name = 'floydbot-backup-%s.zip' % time.strftime('%Y%m%dT%H%M%S')
+    base = 'floydbot-backup-' + time.strftime('%Y%m%dT%H%M%S')
+    name = base + '.zip'
     destination = folder / name
+    index = 2
+    while destination.exists():
+        name = base + '-' + str(index) + '.zip'
+        destination = folder / name
+        index += 1
     with tempfile.TemporaryDirectory(prefix='floydbot-backup-') as temporary:
         root = Path(temporary)
         db_path = root / 'floydbot.sqlite3'
@@ -41,6 +47,43 @@ def create(store):
     os.chmod(destination, 0o600)
     return {'name': name, 'path': str(destination), 'bytes': destination.stat().st_size,
             'url': '/api/backup-download?name=' + name}
+
+
+def listing(store):
+    folder = store.directory / 'backups'
+    if not folder.is_dir(): return []
+    items = []
+    for path in folder.glob('floydbot-backup-*.zip'):
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        items.append({'name': path.name, 'bytes': stat.st_size, 'created': stat.st_mtime})
+    return sorted(items, key=lambda item: item['created'], reverse=True)
+
+
+def trash_folder():
+    return Path.home() / '.Trash'
+
+
+def delete(store, name):
+    folder = (store.directory / 'backups').resolve()
+    target = (folder / str(name or '')).resolve()
+    if target.parent != folder or not target.is_file() or not target.name.startswith('floydbot-backup-'):
+        raise ValueError('Backup not found.')
+    trash = trash_folder()
+    trash.mkdir(mode=0o700, parents=True, exist_ok=True)
+    destination = trash / target.name
+    index = 2
+    while destination.exists():
+        destination = trash / (target.stem + ' ' + str(index) + target.suffix)
+        index += 1
+    try:
+        shutil.move(str(target), str(destination))
+    except OSError as error:
+        raise ValueError('Could not move this backup to the Trash: ' + (error.strerror or str(error))) from error
+    store.audit('backup.delete', target.name, detail={'trashed_to': str(destination)})
+    return {'deleted': target.name, 'trashed_to': str(destination)}
 
 
 def _safe_extract(archive, root):
