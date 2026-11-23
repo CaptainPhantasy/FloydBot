@@ -1,0 +1,56 @@
+"""Direct tests for run-step retention and automatic conversation cleanup."""
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from floydbot.store import Store
+
+
+class AutomaticCleanupTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = Store(Path(self.tmp.name))
+        self.now = time.time()
+
+    def tearDown(self):
+        self.store.db.close()
+        self.tmp.cleanup()
+
+    def test_retention_removes_old_run_steps_and_keeps_recent_ones(self):
+        self.store.put('runs', {'id': 'old', 'chat_id': 'c1', 'bot_id': 'floyd', 'status': 'complete',
+                                'started': self.now - 90 * 86400, 'finished': self.now - 40 * 86400})
+        self.store.put('runs', {'id': 'recent', 'chat_id': 'c2', 'bot_id': 'floyd', 'status': 'complete',
+                                'started': self.now, 'finished': self.now})
+        self.store.step('old', 'checkpoint', {})
+        self.store.step('recent', 'checkpoint', {})
+        self.store.retention(event_days=30)
+        self.assertEqual(self.store.steps('old'), [])
+        self.assertEqual(len(self.store.steps('recent')), 1)
+
+    def test_old_automatic_conversations_can_be_cleared_without_touching_others(self):
+        old = {'id': 'old-checkin', 'title': 'Floyd · Check-in', 'bot_id': 'floyd',
+               'trigger': 'heartbeat', 'created': self.now - 60 * 86400, 'updated': self.now - 40 * 86400}
+        recent = {'id': 'recent-checkin', 'title': 'Floyd · Check-in', 'bot_id': 'floyd',
+                  'trigger': 'heartbeat', 'created': self.now, 'updated': self.now}
+        manual = {'id': 'manual', 'title': 'My work', 'bot_id': 'floyd',
+                  'created': self.now - 60 * 86400, 'updated': self.now - 40 * 86400}
+        for chat in (old, recent, manual): self.store.put('chats', chat)
+        self.store.put('runs', {'id': 'run', 'chat_id': 'old-checkin', 'bot_id': 'floyd',
+                                'status': 'complete', 'started': self.now - 40 * 86400,
+                                'finished': self.now - 40 * 86400, 'trigger': 'heartbeat'})
+        self.store.message('old-checkin', {'role': 'user', 'content': 'check in'})
+        self.assertEqual([chat['id'] for chat in self.store.automatic_chats(30)], ['old-checkin'])
+        plan = self.store.clear_automatic_chats(30)
+        self.assertEqual(plan['count'], 1)
+        self.assertTrue(plan['chats'][0]['title'].startswith('Floyd'))
+        result = self.store.clear_automatic_chats(30, confirm=True)
+        self.assertEqual(result['deleted'], ['old-checkin'])
+        self.assertIsNone(self.store.get('chats', 'old-checkin'))
+        self.assertEqual(self.store.messages('old-checkin'), [])
+        self.assertIsNotNone(self.store.get('chats', 'recent-checkin'))
+        self.assertIsNotNone(self.store.get('chats', 'manual'))
+
+
+if __name__ == '__main__':
+    unittest.main()

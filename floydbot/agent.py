@@ -703,7 +703,8 @@ class Engine:
             try:
                 chat = {'id': uid(), 'title': job.get('name') or job.get('prompt', ''), 'bot_id': bot['id'],
                         'created': time.time(), 'updated': time.time(), 'workspace': job.get('workspace', ''),
-                        'provider_id': job.get('provider_id', ''), 'archived': False}
+                        'provider_id': job.get('provider_id', ''), 'archived': False,
+                        'trigger': 'schedule'}
                 self.store.put('chats', chat)
                 run = self.start(chat['id'], job['prompt'], job.get('mode', 'chat'), trigger='schedule',
                                  schedule_id=job['id'])

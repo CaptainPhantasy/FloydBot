@@ -467,6 +467,12 @@ def make_server(port, directory):
                 return self.send_json(mcp_connections.catalog(query.get('search', [''])[0], query.get('cursor', [''])[0]))
             if path == '/api/worktrees':
                 return self.send_json({'worktrees': coding.worktrees(store)})
+            if path == '/api/automatic-chats':
+                days = int(query.get('days', ['30'])[0] or 30)
+                chats = store.automatic_chats(days)
+                return self.send_json({'count': len(chats), 'days': days,
+                                       'chats': [{'id': chat['id'], 'title': chat.get('title', ''),
+                                                  'updated': chat.get('updated', 0)} for chat in chats]})
             if path == '/api/model-import':
                 return self.send_json(store.get('model_imports', query.get('id', [''])[0]))
             if path == '/api/model-capabilities':
@@ -835,6 +841,12 @@ def make_server(port, directory):
                 return self.send_json({'worktrees': coding.worktrees(store)})
             if path == '/api/model-import':
                 return self.send_json(local_models.start(store, d))
+            if path == '/api/automatic-chats-clear':
+                result = store.clear_automatic_chats(int(d.get('days') or 30), confirm=d.get('confirm') is True)
+                for chat_id in result.get('deleted', []):
+                    folder = _chat_attachment_path(store, chat_id)
+                    if folder.exists(): shutil.rmtree(folder, ignore_errors=True)
+                return self.send_json(result)
             if path == '/api/model-uninstall':
                 return self.send_json(local_models.uninstall(store, d['id'], confirm=d.get('confirm') is True))
             if path == '/api/model-import-delete':

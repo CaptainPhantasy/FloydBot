@@ -1109,6 +1109,38 @@ class Store:
             self.db.commit()
         return len(rows)
 
+    def automatic_chats(self, older_than_days=30):
+        cutoff = time.time() - max(1, float(older_than_days)) * 86400
+        chats = []
+        for chat in self.all('chats'):
+            runs = self.runs_page(chat_id=chat['id'], limit=500)
+            automatic = chat.get('trigger') in ('heartbeat', 'schedule') or (
+                runs and all(run.get('trigger') in ('heartbeat', 'schedule') for run in runs))
+            if not automatic or chat.get('updated', 0) >= cutoff:
+                continue
+            if any(run.get('status') in ('queued', 'running', 'waiting') for run in runs):
+                continue
+            chats.append(chat)
+        return chats
+
+    def clear_automatic_chats(self, older_than_days=30, confirm=False):
+        chats = self.automatic_chats(older_than_days)
+        plan = {'confirm': bool(confirm), 'count': len(chats),
+                'chats': [{'id': chat['id'], 'title': chat.get('title', ''), 'updated': chat.get('updated', 0)}
+                          for chat in chats]}
+        if not confirm:
+            return plan
+        deleted = []
+        for chat in chats:
+            try:
+                self.purge_chat(chat['id'])
+                deleted.append(chat['id'])
+            except ValueError:
+                pass
+        self.audit('automatic-chats.clear', detail={'deleted': deleted})
+        self.sweep_artifacts()
+        return {**plan, 'deleted': deleted}
+
     def report_delete(self, identity):
         report = self.get('reports', identity)
         if not report:
@@ -1276,6 +1308,8 @@ class Store:
             # Keep events for runs that can still be inspected, but cap terminal
             # history so a busy scheduler cannot grow the database forever.
             self.db.execute('DELETE FROM events WHERE run_id IN (SELECT id FROM runs WHERE status IN ' + terminal + ' AND finished<?)',
+                            (*TERMINAL_RUN_STATES, now - event_days * 86400))
+            self.db.execute('DELETE FROM run_steps WHERE run_id IN (SELECT id FROM runs WHERE status IN ' + terminal + ' AND finished<?)',
                             (*TERMINAL_RUN_STATES, now - event_days * 86400))
             self.db.execute('DELETE FROM notifications WHERE created<?', (now - notification_days * 86400,))
             self.db.execute('DELETE FROM audit WHERE created<?', (now - audit_days * 86400,))

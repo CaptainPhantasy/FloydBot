@@ -238,6 +238,7 @@ function renderSettings() {
   <div class="card"><h2>Model library</h2><p>Save providers and models, then assign each bot the connection you choose.</p><button id="open-model-library">Open Models & providers ↗</button></div>
   <div class="card"><h2>Agent browser · Safari</h2><p>Bots use Apple’s separate Safari automation session. It does not use your ordinary profiles or personal AutoFill passwords. Your Chrome browser stays yours.</p><button id="check-browser">Check Safari connection</button><p id="browser-status" role="status"></p><button id="open-browser-logins">Choose browser logins ↗</button></div>
   <form id="preferences"><div class="card"><h2>Your coding platform</h2><p>Coding mode runs the program you choose. Each program keeps its own account and settings. The built-in agent uses the provider and model you assigned to the bot.</p><label class="field">Default coding platform<select id="coding-select" name="coding_id"><option value="">Choose during setup…</option>${state.coding_platforms.map(p=>`<option value="${p.id}">${esc(p.label)}${p.available||p.id==='custom'?'':' · not installed'}</option>`).join('')}</select></label><button type="button" id="browse-coding-command">Browse programs…</button><div id="coding-fields">${field('Command or full executable path','command',c.command||'')}${textarea('Arguments (JSON array)','args',JSON.stringify(c.args||['{prompt}']),'The {prompt} placeholder is replaced with your request. Arguments are passed directly to the program, without a shell.')}</div></div>
+  <div class="card"><h2>Automatic check-ins</h2><p>Heartbeat and scheduled conversations older than 30 days. Clearing removes those conversations, their messages and runs. Bots, schedules and other conversations stay.</p><div class="row"><button id="refresh-automatic">Refresh</button><button id="clear-automatic" class="danger">Clear older check-ins…</button></div><p id="automatic-summary" class="subtle">Checking…</p></div>
   <div class="card"><h2>Version history</h2><p>Copies saved when files are overwritten or edited. Clearing history frees these copies; your current files are unchanged.</p><div class="row"><button id="refresh-versions">Refresh</button><button id="clear-versions" class="danger">Clear version history…</button></div><p id="version-summary" class="subtle">Checking…</p></div>
   <div class="card"><h2>Coding worktrees</h2><p>Isolated copies made for coding runs. Cleanup removes copies whose runs have finished; uncommitted changes inside them are discarded.</p><div class="row"><button id="refresh-worktrees">Refresh</button><button id="cleanup-worktrees" class="danger">Clean up finished…</button></div><div id="worktree-list" class="backup-list"></div></div>
   <div class="card"><h2>Backups</h2><p>Snapshots of your conversations, bots, knowledge, settings and managed files. Restoring replaces this instance; a safety copy is made first.</p><div class="row"><button id="create-backup" class="primary">Create backup now</button><button id="refresh-backups">Refresh</button></div><div id="backup-list" class="backup-list"></div></div>
@@ -255,6 +256,9 @@ function renderSettings() {
   $('#refresh-versions').onclick=safe(renderVersionStorage);
   $('#clear-versions').onclick=()=>clearVersions();
   renderVersionStorage();
+  $('#refresh-automatic').onclick=safe(renderAutomaticChats);
+  $('#clear-automatic').onclick=()=>clearAutomaticChats();
+  renderAutomaticChats();
   $('#check-browser').onclick=safe(async()=>{const target=$('#browser-status');target.textContent='Connecting to Safari…';try{const r=await api('browser-status');target.textContent=r.version+' · '+r.tool_count+' native tools connected.';}catch(e){target.textContent=e.message;}});
   $('#coding-select').value=c.id||'';$('#preferences [name=theme]').value=state.settings.theme;
   $('#coding-fields').hidden=c.id==='builtin';
@@ -449,6 +453,19 @@ function deleteLogin(login) {
     await refresh();renderLogins();toast('Login deleted.');
   });
   $('#editor-form [type=submit]').textContent='Delete login';
+  $('#editor-form [type=submit]').classList.add('danger-fill');
+}
+async function renderAutomaticChats(){
+  const root=$('#automatic-summary');if(!root)return;
+  try{const data=await api('automatic-chats?days=30');root.textContent=data.count+' automatic conversation'+(data.count===1?'':'s')+' older than 30 days.';$('#clear-automatic').hidden=!data.count;}catch(e){root.textContent=e.message;}
+}
+function clearAutomaticChats(){
+  dialog(`<h2>Clear older check-in conversations?</h2><p>Heartbeat and scheduled conversations older than 30 days are removed with their messages and runs. Bots, schedules and other conversations stay.</p>`,async()=>{
+    const result=await api('automatic-chats-clear',{days:30,confirm:true});
+    toast(result.count+' automatic conversation'+(result.count===1?'':'s')+' cleared.');
+    await renderAutomaticChats();
+  });
+  $('#editor-form [type=submit]').textContent='Clear check-ins';
   $('#editor-form [type=submit]').classList.add('danger-fill');
 }
 async function renderVersionStorage(){
