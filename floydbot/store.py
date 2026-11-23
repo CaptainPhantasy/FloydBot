@@ -1035,6 +1035,18 @@ class Store:
             self.db.commit()
         return len(rows)
 
+    def report_delete(self, identity):
+        report = self.get('reports', identity)
+        if not report:
+            raise ValueError('Report not found.')
+        run_id = report.get('run_id') or identity
+        run = self.get('runs', run_id)
+        if run and run.get('status') in ('queued', 'running', 'waiting'):
+            raise ValueError('This report belongs to work that is still running.')
+        if self.active_parent_for(run_id):
+            raise ValueError('An active orchestrator still needs this report. Let it finish first.')
+        return self.delete_document('reports', identity)
+
     def task_delete(self, identity):
         with self.lock:
             task = self.task(identity)

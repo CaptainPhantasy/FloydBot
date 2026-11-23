@@ -860,6 +860,8 @@ def make_server(port, directory):
                               'conversations' / (chat_id + '.json'))
                 transcript.unlink(missing_ok=True)
                 return self.send_json({'deleted': chat_id, 'counts': result['counts']})
+            if path == '/api/report-delete':
+                return self.send_json({'deleted': store.report_delete(d['id'])})
             if path == '/api/message-delete':
                 store.delete_message(d['id']); return self.send_json({'deleted': d['id']})
             if path == '/api/drafts':
