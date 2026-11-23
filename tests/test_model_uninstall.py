@@ -37,6 +37,17 @@ class ModelUninstallTest(unittest.TestCase):
         self.assertIsNone(self.store.get('model_imports', 'job'))
         self.assertNotIn('imported', self.store.get('providers', 'p')['models'])
 
+    def test_explicit_latest_import_matches_the_untagged_selection(self):
+        self.store.put('providers', {**self.store.get('providers', 'p'), 'model': ''})
+        self.store.put('model_imports', {'id': 'job', 'name': 'imported:latest', 'provider_id': 'p',
+                                         'status': 'complete'})
+        self.store.put('settings', {**(self.store.get('settings', 'main') or {}),
+                                    'provider_id': 'p', 'model': 'imported'})
+        with patch.object(local_models.subprocess, 'run') as run:
+            with self.assertRaisesRegex(ValueError, 'default model'):
+                local_models.uninstall(self.store, 'job', confirm=True)
+        run.assert_not_called()
+
     def test_uninstall_is_refused_while_an_active_run_uses_the_model(self):
         self.store.put('runs', {'id': 'run', 'chat_id': 'c', 'bot_id': 'b', 'status': 'running',
                                 'provider_id': 'p', 'model': 'imported', 'started': 1})

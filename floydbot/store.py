@@ -1222,12 +1222,15 @@ class Store:
             if not current or not self._automatic_eligible(current, cutoff):
                 continue
             try:
-                self.purge_chat(chat['id'])
+                result = self.purge_chat(chat['id'])
+                for path in result.get('artifact_paths', []):
+                    self.discard_artifact_file(path)
+                for artifact_id in result.get('artifact_ids', []):
+                    (self.directory / 'thumbs' / (artifact_id + '.png')).unlink(missing_ok=True)
                 deleted.append(chat['id'])
             except ValueError:
                 pass
         self.audit('automatic-chats.clear', detail={'deleted': deleted})
-        self.sweep_artifacts()
         return {**plan, 'deleted': deleted}
 
     def report_delete(self, identity):

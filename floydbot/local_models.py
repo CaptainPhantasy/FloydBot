@@ -131,7 +131,8 @@ def uninstall(store, identity, confirm=False):
         raise ValueError('Only models imported into Ollama can be uninstalled here.')
     name = str(job.get('name') or '')
     if not name: raise ValueError('This import has no model name.')
-    variants = (name, name + ':latest')
+    base_name = name[:-7] if name.endswith(':latest') else name
+    variants = {base_name, base_name + ':latest'}
     settings = store.get('settings', 'main') or {}
 
     def selects(record):

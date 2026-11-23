@@ -59,6 +59,22 @@ class AutomaticCleanupTest(unittest.TestCase):
         self.assertIsNotNone(self.store.get('chats', 'manual'))
         self.assertIsNotNone(self.store.get('chats', 'continued'))
 
+    def test_cleanup_does_not_sweep_unrelated_artifact_files(self):
+        chat = {'id': 'old-checkin', 'title': 'Floyd · Check-in', 'bot_id': 'floyd',
+                'trigger': 'heartbeat', 'created': self.now - 60 * 86400, 'updated': self.now - 40 * 86400}
+        self.store.put('chats', chat)
+        self.store.put('runs', {'id': 'heartbeat', 'chat_id': 'old-checkin', 'bot_id': 'floyd',
+                                'status': 'complete', 'trigger': 'heartbeat',
+                                'started': self.now - 40 * 86400, 'finished': self.now - 40 * 86400})
+        owned = self.store.directory / 'artifacts' / 'heartbeat' / 'owned.txt'
+        owned.parent.mkdir(parents=True); owned.write_text('owned')
+        self.store.artifact(path=str(owned), chat_id='old-checkin', run_id='heartbeat', kind='text', title='owned')
+        unrelated = self.store.directory / 'artifacts' / 'live' / 'in-progress.txt'
+        unrelated.parent.mkdir(parents=True); unrelated.write_text('not registered yet')
+        self.store.clear_automatic_chats(30, confirm=True)
+        self.assertFalse(owned.exists())
+        self.assertTrue(unrelated.is_file())
+
     def test_a_new_owner_run_between_plan_and_confirm_cancels_the_cleanup(self):
         old = {'id': 'old-checkin', 'title': 'Floyd · Check-in', 'bot_id': 'floyd',
                'trigger': 'heartbeat', 'created': self.now - 60 * 86400, 'updated': self.now - 40 * 86400}
