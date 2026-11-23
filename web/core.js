@@ -394,6 +394,7 @@ function handleRunEvent(runId, type, data) {
     if (['complete','error','cancelled','interrupted'].includes(run.status)) {
       activeRuns.delete(runId);
       announce('Floyd ' + run.status + '.');
+      if (run.chat_id === currentChat && currentView === 'chat') safe(async () => { await refresh(); await openChat(currentChat, false); })();
     }
   }
   if (type === 'done') {

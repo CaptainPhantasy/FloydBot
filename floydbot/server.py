@@ -830,7 +830,9 @@ def make_server(port, directory):
             if path == '/api/run':
                 return self.send_json(engine.start(d['chat_id'], d['prompt'], d.get('mode', 'chat'), d.get('attachments')))
             if path == '/api/stop':
-                engine.stop(d['id']); return self.send_json({'stopping': d['id']})
+                if not engine.stop(d['id']):
+                    raise ValueError('This run is not active. If it was interrupted, open its conversation to resume it.')
+                return self.send_json({'stopping': d['id']})
             if path == '/api/stop-all':
                 return self.send_json({'stopped': engine.stop_all()})
             if path == '/api/resume':

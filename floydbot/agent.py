@@ -171,6 +171,8 @@ class Engine:
 
     def answer(self, run_id, answer):
         with self.lock:
+            if run_id in self.active:
+                raise ValueError('The previous step is still finishing. Try answering again in a moment.')
             run = self.store.get('runs', run_id)
             if not run or run.get('status') != 'waiting':
                 raise ValueError('This run is not waiting for an answer.')
@@ -201,9 +203,11 @@ class Engine:
             return run
 
     def stop(self, run_id):
+        """Stop or cancel one run; return whether this call actually acted."""
+        acted = False
         with self.lock:
             if run_id in self.active:
-                self.active[run_id].set()
+                self.active[run_id].set(); acted = True
             else:
                 run = self.store.get('runs', run_id)
                 if run and run.get('status') in ('waiting', 'queued'):
@@ -218,17 +222,29 @@ class Engine:
                         self.store.task_sync_run(run)
                     except Exception:
                         pass
+                    self.store.event(run_id, 'done', run)
+                    acted = True
             for child in self.store.runs_page(parent_run_id=run_id, limit=200):
-                if child['status'] in ('queued', 'running', 'waiting'):
-                    self.stop(child['id'])
+                if child['status'] in ('queued', 'running', 'waiting') and self.stop(child['id']):
+                    acted = True
+        return acted
 
     def stop_all(self):
         """Stop running work and cancel queued or waiting runs."""
         with self.lock:
-            run_ids = [run['id'] for run in self.store.active_runs()]
-        for run_id in run_ids:
-            self.stop(run_id)
-        return run_ids
+            runs = self.store.active_runs()
+        for run in runs:
+            current = self.store.get('runs', run['id'])
+            if (current and current.get('status') == 'running' and run['id'] not in self.active):
+                current.update(status='interrupted', resumable=True, finished=time.time(),
+                               error='No worker was running this work; it was marked interrupted.')
+                self.store.put('runs', current)
+                try: self.store.task_sync_run(current)
+                except Exception: pass
+                self.store.event(run['id'], 'done', current)
+                continue
+            self.stop(run['id'])
+        return [run['id'] for run in runs]
 
     def replace_history(self, chat_id, after_created, prompt, mode='chat', attachments=None, timeout=30):
         """Atomically stop the current work, replace the conversation tail, and start anew.
