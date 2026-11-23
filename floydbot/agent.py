@@ -87,9 +87,11 @@ class Engine:
                 provider, selection_source = providers.selection(self.store, chat)
             workspace = str(Path(chat.get('workspace') or settings['workspace']).expanduser().resolve())
             if not Path(workspace).is_dir(): raise ValueError('Workspace folder does not exist: ' + workspace)
-            if chat['title'] == 'New chat': chat['title'] = str(prompt).strip()[:65]
-            chat['updated'] = time.time()
-            self.store.put('chats', chat)
+            def touch(current):
+                if current.get('title') == 'New chat': current['title'] = str(prompt).strip()[:65]
+                current['updated'] = time.time()
+                return current
+            chat = self.store.update_document('chats', chat_id, touch) or chat
             now = time.time()
             limits = self.limits(settings)
             run = {'id': uid(), 'chat_id': chat_id, 'status': 'running', 'mode': mode, 'started': now,
@@ -109,8 +111,10 @@ class Engine:
                 frozen = chat.get('prompt_snapshot')
                 if not frozen or frozen.get('bot_id') != bot['id']:
                     frozen = context.snapshot(self.store, bot)
-                    chat['prompt_snapshot'] = frozen
-                    self.store.put('chats', chat)
+                    def freeze(current):
+                        current['prompt_snapshot'] = frozen
+                        return current
+                    chat = self.store.update_document('chats', chat_id, freeze) or chat
                 current_files = context.file_records(self.store, bot)
                 context_state = self.store.get('agent_context', bot['id']) or {}
                 run['bootstrap_version'] = context_state.get('bootstrap_version', 0)
@@ -171,6 +175,8 @@ class Engine:
 
     def answer(self, run_id, answer):
         with self.lock:
+            if run_id in self.active:
+                raise ValueError('The previous step is still finishing. Try answering again in a moment.')
             run = self.store.get('runs', run_id)
             if not run or run.get('status') != 'waiting':
                 raise ValueError('This run is not waiting for an answer.')
@@ -201,9 +207,11 @@ class Engine:
             return run
 
     def stop(self, run_id):
+        """Stop or cancel one run; return whether this call actually acted."""
+        acted = False
         with self.lock:
             if run_id in self.active:
-                self.active[run_id].set()
+                self.active[run_id].set(); acted = True
             else:
                 run = self.store.get('runs', run_id)
                 if run and run.get('status') in ('waiting', 'queued'):
@@ -218,17 +226,35 @@ class Engine:
                         self.store.task_sync_run(run)
                     except Exception:
                         pass
+                    self.store.event(run_id, 'done', run)
+                    acted = True
             for child in self.store.runs_page(parent_run_id=run_id, limit=200):
-                if child['status'] in ('queued', 'running', 'waiting'):
-                    self.stop(child['id'])
+                if child['status'] in ('queued', 'running', 'waiting') and self.stop(child['id']):
+                    acted = True
+        return acted
 
     def stop_all(self):
         """Stop running work and cancel queued or waiting runs."""
         with self.lock:
-            run_ids = [run['id'] for run in self.store.active_runs()]
-        for run_id in run_ids:
-            self.stop(run_id)
-        return run_ids
+            runs = self.store.active_runs()
+            known = {run['id'] for run in runs}
+            runs = runs + [{'id': identity} for identity in self.active if identity not in known]
+        for run in runs:
+            reconciled = None
+            with self.lock:
+                current = self.store.get('runs', run['id'])
+                if current and current.get('status') == 'running' and run['id'] not in self.active:
+                    current.update(status='interrupted', resumable=True, finished=time.time(),
+                                   error='No worker was running this work; it was marked interrupted.')
+                    self.store.put('runs', current)
+                    reconciled = current
+            if reconciled:
+                try: self.store.task_sync_run(reconciled)
+                except Exception: pass
+                self.store.event(run['id'], 'done', reconciled)
+                continue
+            self.stop(run['id'])
+        return [run['id'] for run in runs]
 
     def replace_history(self, chat_id, after_created, prompt, mode='chat', attachments=None, timeout=30):
         """Atomically stop the current work, replace the conversation tail, and start anew.
@@ -687,7 +713,8 @@ class Engine:
             try:
                 chat = {'id': uid(), 'title': job.get('name') or job.get('prompt', ''), 'bot_id': bot['id'],
                         'created': time.time(), 'updated': time.time(), 'workspace': job.get('workspace', ''),
-                        'provider_id': job.get('provider_id', ''), 'archived': False}
+                        'provider_id': job.get('provider_id', ''), 'archived': False,
+                        'trigger': 'schedule'}
                 self.store.put('chats', chat)
                 run = self.start(chat['id'], job['prompt'], job.get('mode', 'chat'), trigger='schedule',
                                  schedule_id=job['id'])

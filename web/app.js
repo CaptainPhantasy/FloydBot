@@ -238,6 +238,9 @@ function renderSettings() {
   <div class="card"><h2>Model library</h2><p>Save providers and models, then assign each bot the connection you choose.</p><button id="open-model-library">Open Models & providers ↗</button></div>
   <div class="card"><h2>Agent browser · Safari</h2><p>Bots use Apple’s separate Safari automation session. It does not use your ordinary profiles or personal AutoFill passwords. Your Chrome browser stays yours.</p><button id="check-browser">Check Safari connection</button><p id="browser-status" role="status"></p><button id="open-browser-logins">Choose browser logins ↗</button></div>
   <form id="preferences"><div class="card"><h2>Your coding platform</h2><p>Coding mode runs the program you choose. Each program keeps its own account and settings. The built-in agent uses the provider and model you assigned to the bot.</p><label class="field">Default coding platform<select id="coding-select" name="coding_id"><option value="">Choose during setup…</option>${state.coding_platforms.map(p=>`<option value="${p.id}">${esc(p.label)}${p.available||p.id==='custom'?'':' · not installed'}</option>`).join('')}</select></label><button type="button" id="browse-coding-command">Browse programs…</button><div id="coding-fields">${field('Command or full executable path','command',c.command||'')}${textarea('Arguments (JSON array)','args',JSON.stringify(c.args||['{prompt}']),'The {prompt} placeholder is replaced with your request. Arguments are passed directly to the program, without a shell.')}</div></div>
+  <div class="card"><h2>Retained artifact files</h2><p>Managed files you chose to keep when removing their Library entry. They are not shown anywhere else; this list and cleanup keep them reachable.</p><div class="row"><button id="refresh-retained">Refresh</button><button id="clear-retained" class="danger">Delete retained files…</button></div><p id="retained-summary" class="subtle">Checking…</p></div>
+  <div class="card"><h2>Plugin downloads</h2><p>Downloaded MCP plugin files. Cleanup removes downloads that no saved connection uses; an in-use plugin is kept.</p><div class="row"><button id="refresh-plugins">Refresh</button><button id="cleanup-plugins" class="danger">Clean up downloads…</button></div><p id="plugin-summary" class="subtle">Checking…</p></div>
+  <div class="card"><h2>Automatic check-ins</h2><p>Heartbeat and scheduled conversations older than 30 days. Clearing removes those conversations, their messages and runs. Bots, schedules and other conversations stay.</p><div class="row"><button id="refresh-automatic">Refresh</button><button id="clear-automatic" class="danger">Clear older check-ins…</button></div><p id="automatic-summary" class="subtle">Checking…</p></div>
   <div class="card"><h2>Version history</h2><p>Copies saved when files are overwritten or edited. Clearing history frees these copies; your current files are unchanged.</p><div class="row"><button id="refresh-versions">Refresh</button><button id="clear-versions" class="danger">Clear version history…</button></div><p id="version-summary" class="subtle">Checking…</p></div>
   <div class="card"><h2>Coding worktrees</h2><p>Isolated copies made for coding runs. Cleanup removes copies whose runs have finished; uncommitted changes inside them are discarded.</p><div class="row"><button id="refresh-worktrees">Refresh</button><button id="cleanup-worktrees" class="danger">Clean up finished…</button></div><div id="worktree-list" class="backup-list"></div></div>
   <div class="card"><h2>Backups</h2><p>Snapshots of your conversations, bots, knowledge, settings and managed files. Restoring replaces this instance; a safety copy is made first.</p><div class="row"><button id="create-backup" class="primary">Create backup now</button><button id="refresh-backups">Refresh</button></div><div id="backup-list" class="backup-list"></div></div>
@@ -255,6 +258,15 @@ function renderSettings() {
   $('#refresh-versions').onclick=safe(renderVersionStorage);
   $('#clear-versions').onclick=()=>clearVersions();
   renderVersionStorage();
+  $('#refresh-automatic').onclick=safe(renderAutomaticChats);
+  $('#clear-automatic').onclick=()=>clearAutomaticChats();
+  renderAutomaticChats();
+  $('#refresh-plugins').onclick=safe(renderPluginStorage);
+  $('#cleanup-plugins').onclick=()=>cleanupPlugins();
+  renderPluginStorage();
+  $('#refresh-retained').onclick=safe(renderRetainedArtifacts);
+  $('#clear-retained').onclick=()=>clearRetainedArtifacts();
+  renderRetainedArtifacts();
   $('#check-browser').onclick=safe(async()=>{const target=$('#browser-status');target.textContent='Connecting to Safari…';try{const r=await api('browser-status');target.textContent=r.version+' · '+r.tool_count+' native tools connected.';}catch(e){target.textContent=e.message;}});
   $('#coding-select').value=c.id||'';$('#preferences [name=theme]').value=state.settings.theme;
   $('#coding-fields').hidden=c.id==='builtin';
@@ -289,8 +301,9 @@ function renderModelLibrary() {
   };
   $('#model-search').oninput=draw;draw();
   if(state.model_imports?.length){
-    const imports=document.createElement('section');imports.className='card';imports.innerHTML='<h2>Model imports</h2>'+state.model_imports.map(j=>`<div class="row"><span>${esc(j.name)} · ${esc(j.status)}</span><button data-import-job="${esc(j.id)}">View import</button>${['running','queued'].includes(j.status)?'':`<button data-remove-import="${esc(j.id)}" class="danger">Remove</button>`}</div>`).join('');$('#models-view').append(imports);
+    const imports=document.createElement('section');imports.className='card';imports.innerHTML='<h2>Model imports</h2>'+state.model_imports.map(j=>`<div class="row"><span>${esc(j.name)} · ${esc(j.status)}</span><button data-import-job="${esc(j.id)}">View import</button>${['running','queued'].includes(j.status)?'':`<button data-uninstall-import="${esc(j.id)}">Uninstall model…</button><button data-remove-import="${esc(j.id)}" class="danger">Remove record</button>`}</div>`).join('');$('#models-view').append(imports);
     imports.querySelectorAll('[data-import-job]').forEach(b=>b.onclick=safe(()=>showModelImport(state.model_imports.find(j=>j.id===b.dataset.importJob))));
+    imports.querySelectorAll('[data-uninstall-import]').forEach(b=>b.onclick=()=>uninstallModel(state.model_imports.find(j=>j.id===b.dataset.uninstallImport)));
     imports.querySelectorAll('[data-remove-import]').forEach(b=>b.onclick=safe(async()=>{await api('model-import-delete',{id:b.dataset.removeImport});await refresh();view('models');toast('Import record removed.');}));
   }
   if(!catalogSync&&state.providers.some(p=>!p.catalog_checked||Date.now()/1000-p.catalog_checked>=3600)){
@@ -404,6 +417,14 @@ function deleteReport(report){
   $('#editor-form [type=submit]').textContent='Dismiss report';
   $('#editor-form [type=submit]').classList.add('danger-fill');
 }
+function uninstallModel(job){
+  dialog(`<h2>Uninstall ${esc(job.name)} from Ollama?</h2><p>This removes the imported model and frees its disk space. It is refused while a bot, conversation, schedule or your default still selects it. Your import record is removed after a successful uninstall.</p>`,async()=>{
+    await api('model-uninstall',{id:job.id,confirm:true});
+    toast(job.name+' uninstalled.');
+  });
+  $('#editor-form [type=submit]').textContent='Uninstall model';
+  $('#editor-form [type=submit]').classList.add('danger-fill');
+}
 function renderAttachments() {$('#attachment-list').innerHTML=attachments.map((a,i)=>`<span>${esc(a.name)} <button data-remove="${i}" title="Remove attachment">×</button></span>`).join('');$('#attachment-list').querySelectorAll('button').forEach(b=>b.onclick=()=>{attachments.splice(+b.dataset.remove,1);renderAttachments();});}
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=safe(async()=>{await refresh();view(b.dataset.view);}));
 $('#mode-label').onclick=()=>view('settings');
@@ -442,6 +463,46 @@ function deleteLogin(login) {
   $('#editor-form [type=submit]').textContent='Delete login';
   $('#editor-form [type=submit]').classList.add('danger-fill');
 }
+async function renderRetainedArtifacts(){
+  const root=$('#retained-summary');if(!root)return;
+  try{const data=await api('retained-artifacts');root.textContent=data.count+' retained file'+(data.count===1?'':'s')+' · '+(data.bytes/1048576).toFixed(1)+' MB';$('#clear-retained').hidden=!data.count;}catch(e){root.textContent=e.message;}
+}
+function clearRetainedArtifacts(){
+  dialog(`<h2>Delete retained artifact files?</h2><p>The files listed here are permanently removed. Current Library artifacts and files outside this retained list are unchanged.</p>`,async()=>{
+    const result=await api('retained-artifacts-clear',{confirm:true});
+    const failed=(result.failed||[]).length;
+    toast(result.deleted+' retained file'+(result.deleted===1?'':'s')+' deleted.'+(failed?' '+failed+' could not be deleted; they remain listed.':''));
+    await renderRetainedArtifacts();
+  });
+  $('#editor-form [type=submit]').textContent='Delete files';
+  $('#editor-form [type=submit]').classList.add('danger-fill');
+}
+async function renderPluginStorage(){
+  const root=$('#plugin-summary');if(!root)return;
+  try{const data=await api('plugin-storage');root.textContent=data.count+' download'+(data.count===1?'':'s')+' · '+(data.bytes/1048576).toFixed(1)+' MB';$('#cleanup-plugins').hidden=!data.count;}catch(e){root.textContent=e.message;}
+}
+function cleanupPlugins(){
+  dialog(`<h2>Clean up plugin downloads?</h2><p>Downloads that no saved connection references are removed. A plugin currently used by a connection is kept.</p>`,async()=>{
+    const result=await api('plugin-cleanup',{confirm:true});
+    toast(result.count+' plugin download'+(result.count===1?'':'s')+' removed.');
+    await renderPluginStorage();
+  });
+  $('#editor-form [type=submit]').textContent='Clean up';
+  $('#editor-form [type=submit]').classList.add('danger-fill');
+}
+async function renderAutomaticChats(){
+  const root=$('#automatic-summary');if(!root)return;
+  try{const data=await api('automatic-chats?days=30');root.textContent=data.count+' automatic conversation'+(data.count===1?'':'s')+' older than 30 days.';$('#clear-automatic').hidden=!data.count;}catch(e){root.textContent=e.message;}
+}
+function clearAutomaticChats(){
+  dialog(`<h2>Clear older check-in conversations?</h2><p>Heartbeat and scheduled conversations older than 30 days are removed with their messages and runs. Bots, schedules and other conversations stay.</p>`,async()=>{
+    const result=await api('automatic-chats-clear',{days:30,confirm:true});
+    toast(result.count+' automatic conversation'+(result.count===1?'':'s')+' cleared.');
+    await renderAutomaticChats();
+  });
+  $('#editor-form [type=submit]').textContent='Clear check-ins';
+  $('#editor-form [type=submit]').classList.add('danger-fill');
+}
 async function renderVersionStorage(){
   const root=$('#version-summary');if(!root)return;
   try{const s=await api('version-storage');root.textContent=s.records+' saved version(s) · '+(s.bytes/1048576).toFixed(1)+' MB';}catch(e){root.textContent=e.message;}
@@ -473,14 +534,15 @@ function cleanupWorktrees(){
 async function renderBackups(){
   const root=$('#backup-list');if(!root)return;
   const data=await api('backups'),items=data.backups||[];
-  root.innerHTML=items.map(b=>`<div class="version-row"><span>${new Date(b.created*1000).toLocaleString()}</span><small>${Math.round(b.bytes/1024)} KB</small><a href="/api/backup-download?name=${encodeURIComponent(b.name)}" download>Download</a><button data-restore-backup="${esc(b.name)}">Restore…</button><button data-delete-backup="${esc(b.name)}" class="danger">Delete…</button></div>`).join('')||'<p class="subtle">No backups yet.</p>';
+  root.innerHTML=items.map(b=>`<div class="version-row"><span>${b.kind==='safety'?'Safety copy':'Backup'} · ${esc(b.name)}</span><small>${Math.round(b.bytes/1024)} KB${b.valid?'':' · incomplete'}</small>${b.kind==='backup'&&b.valid?`<a href="/api/backup-download?name=${encodeURIComponent(b.name)}" download>Download</a>`:''}${b.restorable?`<button data-restore-backup="${esc(b.name)}">Restore…</button>`:''}<button data-delete-backup="${esc(b.name)}" class="danger">Delete…</button></div>`).join('')||'<p class="subtle">No backups yet.</p>';
   root.querySelectorAll('[data-restore-backup]').forEach(b=>b.onclick=()=>restoreBackup(b.dataset.restoreBackup));
   root.querySelectorAll('[data-delete-backup]').forEach(b=>b.onclick=()=>deleteBackup(b.dataset.deleteBackup));
 }
 function restoreBackup(name){
-  dialog(`<h2>Restore ${esc(name)}?</h2><p>This replaces your current conversations, bots, settings, knowledge and managed files with this backup. A safety copy of the live instance is made first. Type <strong>RESTORE</strong> to confirm.</p>${field('Confirmation','confirm','')}`,async d=>{
-    await api('restore',{name,confirm:(d.confirm||'').trim()});
-    toast('Backup restored.');
+  dialog(`<h2>Restore ${esc(name)}?</h2><p>This replaces your current conversations, bots, settings, knowledge and managed files with this backup. A safety copy of the live instance is made first and stays listed below. Type <strong>RESTORE</strong> to confirm.</p>${field('Confirmation','confirm','')}`,async d=>{
+    const result=await api('restore',{name,confirm:(d.confirm||'').trim()});
+    const saved=String(result.safety_copy||'').split('/').pop();
+    toast('Backup restored.'+(saved?' Safety copy: '+saved:'' ));
   });
   $('#editor-form [type=submit]').textContent='Restore backup';
   $('#editor-form [type=submit]').classList.add('danger-fill');

@@ -200,11 +200,31 @@ def restart(config):
     return 0
 
 
+def service_loaded(config):
+    result = subprocess.run(['/bin/launchctl', 'print', domain() + '/' + config['label']],
+                            capture_output=True, text=True)
+    return result.returncode == 0
+
+
+def bootout(config):
+    result = subprocess.run(['/bin/launchctl', 'bootout', domain(), str(config['target'])],
+                            capture_output=True, text=True)
+    if result.returncode:
+        detail = (result.stderr or result.stdout or '').strip() or 'launchctl returned ' + str(result.returncode)
+        print('Could not stop ' + config['label'] + ': ' + detail, file=sys.stderr)
+        print('The launch agent was not removed. Your data remains at ' + str(config['data_dir']), file=sys.stderr)
+        return False
+    return True
+
+
 def stop(config):
     if not config['target'].exists():
         raise SystemExit('FLOYDBOT is not installed. Run tools/install_service.py first.')
-    subprocess.run(['/bin/launchctl', 'bootout', domain(), str(config['target'])],
-                   capture_output=True, text=True)
+    if not service_loaded(config):
+        print(config['label'], 'is not loaded; nothing to stop. Your data remains at', config['data_dir'])
+        return 0
+    if not bootout(config):
+        return 1
     print('Stopped', config['label'], '· your data remains at', config['data_dir'])
     return 0
 
@@ -216,8 +236,8 @@ def uninstall(config, confirmed=False):
         print('Re-run with: python3 tools/install_service.py uninstall --yes')
         return 2
     if config['target'].exists():
-        subprocess.run(['/bin/launchctl', 'bootout', domain(), str(config['target'])],
-                       capture_output=True, text=True)
+        if service_loaded(config) and not bootout(config):
+            return 1
         config['target'].unlink()
         print('Uninstalled', config['label'] + '. Your data remains at', config['data_dir'])
     else:

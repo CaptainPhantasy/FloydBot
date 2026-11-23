@@ -83,6 +83,13 @@ def install(store, data):
         if destination.exists():
             destination.rename(destination.with_name(destination.name + '.backup-' + str(time.time_ns())))
         shutil.move(str(staging), destination)
+        def backup_rank(path):
+            suffix = path.name.rsplit('.backup-', 1)[-1]
+            try: return int(suffix)
+            except ValueError: return 0
+        backups = sorted(destination.parent.glob(destination.name + '.backup-*'), key=backup_rank)
+        for old_backup in backups[:-1]:
+            shutil.rmtree(old_backup, ignore_errors=True)
     record = {**old, **info, 'id': identity, 'source': source, 'revision': revision,
               'path': str(destination / 'SKILL.md'), 'installed_at': time.time(), 'enabled': True}
     return store.put('skills', record)

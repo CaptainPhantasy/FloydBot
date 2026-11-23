@@ -154,6 +154,10 @@ def delete(store, bot_id, confirm=False):
         folder = store.directory / 'attachments' / safe
         if folder.exists():
             shutil.rmtree(folder, ignore_errors=True)
+    for path in result.get('artifact_paths', []):
+        store.discard_artifact_file(path)
+    for artifact_id in result.get('artifact_ids', []):
+        (store.directory / 'thumbs' / (artifact_id + '.png')).unlink(missing_ok=True)
     media_root = (store.directory / 'media').resolve()
     for name in result['media_files']:
         path = (media_root / name).resolve()

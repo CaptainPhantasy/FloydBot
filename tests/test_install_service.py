@@ -202,6 +202,18 @@ class InstallServiceTest(unittest.TestCase):
         self.assertIn('bootout', stop_args)
         self.assertTrue(self.target.exists())
 
+    def test_launchctl_bootout_failure_is_reported_and_keeps_the_agent(self):
+        self.target.write_bytes(plistlib.dumps({'Label': 'com.floyd.floydbot'}))
+        failure = [SimpleNamespace(returncode=0), SimpleNamespace(returncode=1, stderr='Operation not permitted', stdout='')]
+        with patch.object(installer.subprocess, 'run', side_effect=failure), redirect_stderr(StringIO()) as error:
+            self.assertEqual(installer.stop(self.config), 1)
+        self.assertIn('Could not stop', error.getvalue())
+        self.assertTrue(self.target.exists())
+        failure = [SimpleNamespace(returncode=0), SimpleNamespace(returncode=1, stderr='Operation not permitted', stdout='')]
+        with patch.object(installer.subprocess, 'run', side_effect=failure), redirect_stderr(StringIO()):
+            self.assertEqual(installer.uninstall(self.config, confirmed=True), 1)
+        self.assertTrue(self.target.exists())
+
     def test_uninstall_requires_confirmation_then_removes_only_the_agent(self):
         self.config['data_dir'].mkdir(parents=True)
         self.target.write_bytes(plistlib.dumps({'Label': 'com.floyd.floydbot'}))

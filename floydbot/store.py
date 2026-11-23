@@ -58,12 +58,22 @@ class Store:
         self._media_avatars()
         # A process that has ended cannot still own running work. Keep enough
         # state to offer an honest resume without replaying uncertain effects.
+        self.interrupted_at_startup = self.recover_runs()
+        self.retention()
+        self.sweep_artifacts()
+
+    def recover_runs(self):
+        """Convert process-owned running runs into resumable interrupted work."""
+        changed = []
         for run in self.all('runs'):
             if run.get('status') == 'running':
                 run.update(status='interrupted', resumable=True, finished=time.time(),
                            error='FLOYDBOT restarted while this run was active.')
                 self.put('runs', run)
-        self.retention()
+                try: self.task_sync_run(run)
+                except Exception: pass
+                changed.append(run)
+        return changed
 
     def _media_avatars(self):
         # Older records embedded full data URLs. Move them to file-backed media
@@ -283,6 +293,17 @@ class Store:
         with self.lock:
             return self.db.execute("SELECT COUNT(*) FROM documents WHERE kind='chats'" + where, values).fetchone()[0]
 
+    def update_document(self, kind, identity, apply):
+        """Read, update and write one document while holding the store lock."""
+        with self.lock:
+            current = self.get(kind, identity)
+            if current is None:
+                return None
+            updated = apply(dict(current))
+            if updated is None:
+                return None
+            return self.put(kind, updated)
+
     def delete_document(self, kind, identity):
         with self.lock:
             row = self.db.execute('SELECT 1 FROM documents WHERE kind=? AND id=?', (kind, identity)).fetchone()
@@ -497,9 +518,11 @@ class Store:
             run_ids = select('SELECT id FROM runs WHERE chat_id=?', (chat_id,))
             run_marks = ','.join('?' for _ in run_ids)
             message_ids = select('SELECT id FROM messages WHERE chat_id=?', (chat_id,))
-            artifact_ids = select('SELECT id FROM artifacts WHERE chat_id=?' +
-                                  (f' OR run_id IN ({run_marks})' if run_ids else ''),
-                                  [chat_id, *run_ids])
+            artifact_rows = self.db.execute('SELECT id,path FROM artifacts WHERE chat_id=?' +
+                                            (f' OR run_id IN ({run_marks})' if run_ids else ''),
+                                            [chat_id, *run_ids]).fetchall()
+            artifact_ids = [row['id'] for row in artifact_rows]
+            artifact_paths = [row['path'] for row in artifact_rows if row['path']]
             task_ids = select('SELECT id FROM tasks WHERE chat_id=?' +
                               (f' OR run_id IN ({run_marks})' if run_ids else ''),
                               [chat_id, *run_ids])
@@ -541,7 +564,7 @@ class Store:
             self.db.execute('INSERT INTO audit VALUES(?,?,?,?,?,?)',
                             (uid(), 'action', 'chat-delete', chat_id, json.dumps(counts), time.time()))
             self.db.commit()
-        return {'counts': counts, 'artifact_ids': artifact_ids,
+        return {'counts': counts, 'artifact_ids': artifact_ids, 'artifact_paths': artifact_paths,
                 'bot_id': chat.get('bot_id') or 'floyd', 'chat': chat}
 
     def purge_bot(self, bot_id):
@@ -591,8 +614,10 @@ class Store:
             if run_ids:
                 artifact_clauses.append(f'run_id IN ({run_marks})')
                 artifact_values.extend(run_ids)
-            artifact_ids = select('SELECT id FROM artifacts WHERE ' + ' OR '.join(artifact_clauses),
-                                  artifact_values)
+            artifact_rows = self.db.execute('SELECT id,path FROM artifacts WHERE ' + ' OR '.join(artifact_clauses),
+                                            artifact_values).fetchall()
+            artifact_ids = [row['id'] for row in artifact_rows]
+            artifact_paths = [row['path'] for row in artifact_rows if row['path']]
             knowledge_ids = select('SELECT id FROM knowledge_docs WHERE bot_id=?', (bot_id,))
             knowledge_marks = ','.join('?' for _ in knowledge_ids)
             chunk_ids = select(f'SELECT id FROM knowledge_chunks WHERE doc_id IN ({knowledge_marks})',
@@ -667,7 +692,8 @@ class Store:
                              time.time()))
             self.db.commit()
         return {'counts': counts, 'media_files': [row['filename'] for row in media_rows],
-                'children': children, 'chat_ids': chat_ids}
+                'children': children, 'chat_ids': chat_ids,
+                'artifact_ids': artifact_ids, 'artifact_paths': artifact_paths}
 
     def delete_message(self, identity):
         with self.lock:
@@ -781,6 +807,12 @@ class Store:
                              record['thumbnail'], record['created'], redact.scrub_json(record['data'])))
             self.db.execute('INSERT INTO artifacts_fts(key,owner,text) VALUES(?,?,?)',
                             (record['id'], record['chat_id'], record['title'] + ' ' + record['path']))
+            if path:
+                try: resolved = str(Path(path).resolve())
+                except OSError: resolved = ''
+                if resolved:
+                    self.db.execute("DELETE FROM documents WHERE kind='kept_artifacts' AND id=?",
+                                    (resolved,))
             self.db.commit()
         return record
 
@@ -810,14 +842,149 @@ class Store:
                 return []
         return [{**dict(r), 'data': _json(r['data'], {})} for r in rows]
 
-    def artifact_delete(self, identity):
+    def artifact_rehome(self, identity, path, chat_id, bot_id):
         with self.lock, self.db:
-            row = self.db.execute('SELECT 1 FROM artifacts WHERE id=?', (identity,)).fetchone()
+            row = self.db.execute('SELECT title FROM artifacts WHERE id=?', (identity,)).fetchone()
             if not row:
-                raise ValueError('Artifact not found.')
+                return
+            self.db.execute('UPDATE artifacts SET path=?,chat_id=?,bot_id=? WHERE id=?',
+                            (str(path), chat_id, bot_id, identity))
+            self.db.execute('DELETE FROM artifacts_fts WHERE key=?', (identity,))
+            self.db.execute('INSERT INTO artifacts_fts(key,owner,text) VALUES(?,?,?)',
+                            (identity, chat_id, (row['title'] or '') + ' ' + str(path)))
+            for value in (path,):
+                try: resolved = str(Path(str(value)).resolve())
+                except OSError: resolved = ''
+                if resolved:
+                    self.db.execute("DELETE FROM documents WHERE kind='kept_artifacts' AND id=?",
+                                    (resolved,))
+
+    def kept_artifacts(self):
+        with self.lock:
+            rows = self.db.execute("SELECT id,body FROM documents WHERE kind='kept_artifacts'").fetchall()
+        items = []
+        for row in rows:
+            path = Path(_json(row['body'], {}).get('path', ''))
+            if path.is_file():
+                try: size = path.stat().st_size
+                except OSError: size = 0
+                items.append({'path': str(path), 'bytes': size})
+        return items
+
+    def clear_kept_artifacts(self, confirm=False):
+        items = self.kept_artifacts()
+        with self.lock:
+            rows = self.db.execute('SELECT path FROM artifacts').fetchall()
+        referenced = set()
+        for row in rows:
+            if row['path']:
+                try: referenced.add(str(Path(row['path']).resolve()))
+                except OSError: pass
+        removable = [item for item in items if item['path'] not in referenced]
+        plan = {'confirm': bool(confirm), 'count': len(removable),
+                'bytes': sum(item['bytes'] for item in removable),
+                'files': [item['path'] for item in removable],
+                'kept_by_library': len(items) - len(removable)}
+        if not confirm:
+            return plan
+        deleted_markers, failed = [], []
+        for item in removable:
+            try:
+                Path(item['path']).unlink(missing_ok=True)
+                deleted_markers.append(item['path'])
+            except OSError:
+                failed.append(item['path'])
+        referenced_markers = [item['path'] for item in items if item['path'] in referenced]
+        with self.lock, self.db:
+            for path in deleted_markers + referenced_markers:
+                self.db.execute("DELETE FROM documents WHERE kind='kept_artifacts' AND id=?", (path,))
+        self.audit('retained-artifacts.clear', detail={'count': len(deleted_markers),
+                                                       'failed': len(failed)})
+        return {**plan, 'deleted': len(deleted_markers), 'failed': failed}
+
+    def keep_artifact_file(self, path):
+        """Remember a managed file the owner chose to retain without its library record."""
+        try: resolved = str(Path(str(path or '')).resolve())
+        except OSError: return
+        if not Path(resolved).is_file():
+            return
+        with self.lock, self.db:
+            self.db.execute("INSERT OR REPLACE INTO documents VALUES('kept_artifacts',?,?)",
+                            (resolved, json.dumps({'id': resolved, 'path': resolved})))
+
+    def discard_artifact_file(self, path):
+        """Remove a managed file only when no remaining artifact record references it."""
+        root = (self.directory / 'artifacts').resolve()
+        try: target = Path(str(path or '')).resolve()
+        except OSError: return False
+        if not target.is_relative_to(root) or not target.is_file():
+            return False
+        with self.lock:
+            rows = self.db.execute('SELECT path FROM artifacts').fetchall()
+        for row in rows:
+            if not row['path']: continue
+            try:
+                if Path(row['path']).resolve() == target:
+                    return False
+            except OSError:
+                continue
+        try: target.unlink()
+        except OSError:
+            return False
+        try: target.parent.rmdir()
+        except OSError: pass
+        return True
+
+    def sweep_artifacts(self):
+        """Remove files and thumbnails in managed folders that no artifact record references."""
+        root = (self.directory / 'artifacts').resolve()
+        thumbs = self.directory / 'thumbs'
+        with self.lock:
+            rows = self.db.execute('SELECT id,path FROM artifacts').fetchall()
+            kept = self.db.execute("SELECT body FROM documents WHERE kind='kept_artifacts'").fetchall()
+        ids = {row['id'] for row in rows}
+        known = set()
+        for row in rows:
+            if row['path']:
+                try: known.add(str(Path(row['path']).resolve()))
+                except OSError: pass
+        for row in kept:
+            try: known.add(str(Path(_json(row['body'], {}).get('path', '')).resolve()))
+            except OSError: pass
+        removed = 0
+        if root.is_dir():
+            for path in sorted(root.rglob('*'), key=lambda item: len(item.parts), reverse=True):
+                if path.is_file():
+                    try: resolved = str(path.resolve())
+                    except OSError: continue
+                    if resolved not in known:
+                        try: path.unlink(); removed += 1
+                        except OSError: pass
+                elif path.is_dir():
+                    try: path.rmdir()
+                    except OSError: pass
+        if thumbs.is_dir():
+            for path in thumbs.iterdir():
+                if path.suffix == '.png' and path.stem not in ids:
+                    try: path.unlink(); removed += 1
+                    except OSError: pass
+        return removed
+
+    def artifact_delete(self, identity, delete_file=False):
+        record = self.artifact_get(identity)
+        if not record:
+            raise ValueError('Artifact not found.')
+        with self.lock, self.db:
             self.db.execute('DELETE FROM artifacts WHERE id=?', (identity,))
             self.db.execute('DELETE FROM artifacts_fts WHERE key=?', (identity,))
         (self.directory / 'thumbs' / (identity + '.png')).unlink(missing_ok=True)
+        if delete_file:
+            self.discard_artifact_file(record.get('path'))
+        elif record.get('path'):
+            root = (self.directory / 'artifacts').resolve()
+            try: managed = Path(record['path']).resolve().is_relative_to(root)
+            except OSError: managed = False
+            if managed: self.keep_artifact_file(record['path'])
         return identity
 
     def artifact_for_path(self, path):
@@ -1017,7 +1184,8 @@ class Store:
 
     def task_sync_run(self, run):
         """Mirror a terminal run onto the tasks that launched it."""
-        status = {'complete': 'complete', 'error': 'error', 'cancelled': 'cancelled'}.get(run.get('status'))
+        status = {'complete': 'complete', 'error': 'error', 'cancelled': 'cancelled',
+                  'interrupted': 'interrupted'}.get(run.get('status'))
         if not status:
             return 0
         result = str(run.get('error') or '')
@@ -1034,6 +1202,43 @@ class Store:
                                 (status, result[:200000], time.time(), row['id']))
             self.db.commit()
         return len(rows)
+
+    def _automatic_eligible(self, chat, cutoff):
+        runs = self.runs_page(chat_id=chat['id'], limit=500)
+        automatic = (all(run.get('trigger') in ('heartbeat', 'schedule') for run in runs)
+                     if runs else chat.get('trigger') in ('heartbeat', 'schedule'))
+        if not automatic or chat.get('updated', 0) >= cutoff:
+            return False
+        return not any(run.get('status') in ('queued', 'running', 'waiting') for run in runs)
+
+    def automatic_chats(self, older_than_days=30):
+        cutoff = time.time() - max(1, float(older_than_days)) * 86400
+        return [chat for chat in self.all('chats') if self._automatic_eligible(chat, cutoff)]
+
+    def clear_automatic_chats(self, older_than_days=30, confirm=False):
+        chats = self.automatic_chats(older_than_days)
+        plan = {'confirm': bool(confirm), 'count': len(chats),
+                'chats': [{'id': chat['id'], 'title': chat.get('title', ''), 'updated': chat.get('updated', 0)}
+                          for chat in chats]}
+        if not confirm:
+            return plan
+        deleted = []
+        cutoff = time.time() - max(1, float(older_than_days)) * 86400
+        for chat in chats:
+            current = self.get('chats', chat['id'])
+            if not current or not self._automatic_eligible(current, cutoff):
+                continue
+            try:
+                result = self.purge_chat(chat['id'])
+                for path in result.get('artifact_paths', []):
+                    self.discard_artifact_file(path)
+                for artifact_id in result.get('artifact_ids', []):
+                    (self.directory / 'thumbs' / (artifact_id + '.png')).unlink(missing_ok=True)
+                deleted.append(chat['id'])
+            except ValueError:
+                pass
+        self.audit('automatic-chats.clear', detail={'deleted': deleted})
+        return {**plan, 'deleted': deleted}
 
     def report_delete(self, identity):
         report = self.get('reports', identity)
@@ -1062,7 +1267,7 @@ class Store:
         return identity
 
     def task_clear_finished(self):
-        statuses = ('complete', 'error', 'cancelled')
+        statuses = ('complete', 'error', 'cancelled', 'interrupted')
         marks = ','.join('?' for _ in statuses)
         with self.lock:
             rows = self.db.execute(f'SELECT id,run_id FROM tasks WHERE status IN ({marks})',
@@ -1202,6 +1407,8 @@ class Store:
             # Keep events for runs that can still be inspected, but cap terminal
             # history so a busy scheduler cannot grow the database forever.
             self.db.execute('DELETE FROM events WHERE run_id IN (SELECT id FROM runs WHERE status IN ' + terminal + ' AND finished<?)',
+                            (*TERMINAL_RUN_STATES, now - event_days * 86400))
+            self.db.execute('DELETE FROM run_steps WHERE run_id IN (SELECT id FROM runs WHERE status IN ' + terminal + ' AND finished<?)',
                             (*TERMINAL_RUN_STATES, now - event_days * 86400))
             self.db.execute('DELETE FROM notifications WHERE created<?', (now - notification_days * 86400,))
             self.db.execute('DELETE FROM audit WHERE created<?', (now - audit_days * 86400,))

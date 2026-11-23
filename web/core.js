@@ -394,6 +394,7 @@ function handleRunEvent(runId, type, data) {
     if (['complete','error','cancelled','interrupted'].includes(run.status)) {
       activeRuns.delete(runId);
       announce('Floyd ' + run.status + '.');
+      if (run.chat_id === currentChat && currentView === 'chat') safe(async () => { await refresh(); await openChat(currentChat, false); })();
     }
   }
   if (type === 'done') {
@@ -516,9 +517,9 @@ async function renderLibrary() {
 }
 
 function deleteArtifact(item){
-  dialog(`<h2>Delete ${esc(item.title||'this artifact')}?</h2><p>This removes the library entry and its thumbnail.${item.path?` Optionally, the original file can move to your Mac’s Trash as well.`:' The artifact has no file on disk.'}</p>${item.path?`<label class="login-choice"><input type="checkbox" name="delete_file"> Also move <code>${esc(item.path)}</code> to the Trash</label>`:''}`,async d=>{
-    await api('artifact-delete',{id:item.id,confirm:true,delete_file:d.delete_file==='on'});
-    toast(d.delete_file==='on'?'Artifact deleted and file moved to Trash.':'Artifact removed from the library.');
+  dialog(`<h2>Delete ${esc(item.title||'this artifact')}?</h2><p>This removes the library entry and its thumbnail.${item.path?` Optionally, the original file can move to your Mac’s Trash as well.`:' The artifact has no file on disk.'}</p>${item.path?`<label class="login-choice"><input type="checkbox" name="delete_file"> Also delete <code>${esc(item.path)}</code> (files outside FloydBot’s data folder move to the Trash)</label>`:''}`,async d=>{
+    const result=await api('artifact-delete',{id:item.id,confirm:true,delete_file:d.delete_file==='on'});
+    toast(result.trashed_to?'Artifact deleted and file moved to Trash.':result.file_deleted?'Artifact and its managed file deleted.':result.file_kept_shared?'Artifact removed; the file is still used by another Library entry.':d.delete_file==='on'?'Artifact removed; the file was not found.':'Artifact removed from the library.');
   });
   $('#editor-form [type=submit]').textContent='Delete artifact';
   $('#editor-form [type=submit]').classList.add('danger-fill');
@@ -640,8 +641,8 @@ async function renderBotMemory(b) {
   document.querySelectorAll('[data-knowledge]').forEach(item => {
     item.querySelector('[data-knowledge-delete]').onclick = safe(() => api('knowledge-delete', {id:item.dataset.knowledge}).then(() => renderBotMemory(b)));
   });
-  if ($('#add-knowledge-file')) $('#add-knowledge-file').onclick = () => pickMacPath({title:'Add a knowledge file', kind:'file', onChoose:async path => { await api('knowledge', {bot_id:b.id, path}); toast('Knowledge file added.'); renderBotMemory(b); }});
-  if ($('#add-knowledge-folder')) $('#add-knowledge-folder').onclick = () => pickMacPath({title:'Add a knowledge folder', kind:'folder', onChoose:async path => { await api('knowledge', {bot_id:b.id, path}); toast('Knowledge folder added.'); renderBotMemory(b); }});
+  if ($('#add-knowledge-file')) $('#add-knowledge-file').onclick = () => pickMacPath({title:'Add a knowledge file', kind:'file', onChoose:async path => { const result=await api('knowledge', {bot_id:b.id, path}); toast(result.documents.length+' knowledge document added.'); renderBotMemory(b); }});
+  if ($('#add-knowledge-folder')) $('#add-knowledge-folder').onclick = () => pickMacPath({title:'Add a knowledge folder', kind:'folder', onChoose:async path => { const result=await api('knowledge', {bot_id:b.id, path}); const skipped=(result.skipped||[]).length; toast(result.documents.length+' knowledge document'+(result.documents.length===1?'':'s')+' added.'+(skipped?' '+skipped+' file'+(skipped===1?' was':'s were')+' skipped: no readable text.':'')); renderBotMemory(b); }});
   if ($('#add-knowledge-url')) $('#add-knowledge-url').onclick = () => dialog(`<h2>Add a web page to knowledge</h2>${field('Address','url','https://','url')}${field('Title (optional)','title','')}`, d => api('knowledge', {...d, bot_id:b.id}));
 }
 

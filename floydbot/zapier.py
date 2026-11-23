@@ -30,6 +30,13 @@ def redact(text, auth):
     return re.sub(r'(?i)(token=|Bearer\s+)[^\s"&<>]+', r'\1[redacted]', text)
 
 
+def _address(url):
+    parsed = urllib.parse.urlsplit(str(url or '').strip())
+    default = 443 if parsed.scheme.lower() == 'https' else 80
+    return (parsed.scheme.lower(), (parsed.hostname or '').lower(),
+            parsed.port if parsed.port is not None else default)
+
+
 def normalize(url, token):
     parsed = urllib.parse.urlsplit(url.strip() or ENDPOINT)
     if parsed.scheme not in ('http', 'https') or not parsed.hostname or parsed.username or parsed.fragment:
@@ -146,7 +153,7 @@ def save(store, data):
         embedded = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(data.get('server_url', '')).query)).get('token')
         proposed = data.get('server_url') or auth['url']
         if (old.get('has_key') and auth.get('token') and not (data.get('token') or embedded)
-                and urllib.parse.urlsplit(proposed).hostname != urllib.parse.urlsplit(auth['url']).hostname):
+                and _address(proposed) != _address(auth['url'])):
             raise ValueError('The server address changed. Enter its connection token again so it is saved for the new address.')
         auth = normalize(proposed, data.get('token') or embedded or auth['token'])
     client = Client(auth)

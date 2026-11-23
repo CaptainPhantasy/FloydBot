@@ -107,6 +107,85 @@ def bundle_config(prepared, values):
             'env': {k: str(expand(v)) for k, v in config.get('env', {}).items()}, 'cwd': str(root)}
 
 
+def _tree_bytes(path):
+    total = 0
+    for file in path.rglob('*'):
+        if file.is_file():
+            try: total += file.stat().st_size
+            except OSError: pass
+    return total
+
+
+def storage(store):
+    root = (store.directory / 'plugins').resolve()
+    items = []
+    if root.is_dir():
+        for path in root.iterdir():
+            if path.is_dir():
+                items.append({'name': path.name, 'bytes': _tree_bytes(path)})
+    return {'count': len(items), 'bytes': sum(item['bytes'] for item in items), 'directories': items}
+
+
+def _referenced_paths(store):
+    referenced, failed = set(), False
+    root = (store.directory / 'plugins').resolve()
+    for record in store.all('mcp_connections'):
+        try: config = mcp_connections.credentials(record)
+        except Exception:
+            failed = True
+            continue
+        for value in (config.get('command'), config.get('cwd'), *(config.get('args') or [])):
+            if not isinstance(value, str) or not value:
+                continue
+            try: path = str(Path(value).resolve())
+            except OSError:
+                continue
+            if Path(path).is_relative_to(root):
+                referenced.add(path)
+    return referenced, failed
+
+
+def cleanup(store, confirm=False):
+    """Remove plugin downloads that no saved connection references."""
+    root = (store.directory / 'plugins').resolve()
+    referenced, failed = _referenced_paths(store)
+    if failed:
+        raise ValueError('FloydBot could not read every saved connection credential. Nothing was removed.')
+    def in_use(path):
+        resolved = str(path.resolve())
+        return any(ref == resolved or ref.startswith(resolved + os.sep) for ref in referenced)
+
+    removable = []
+    if root.is_dir():
+        for source in root.iterdir():
+            if not source.is_dir():
+                continue
+            if source.name.startswith('cargo-'):
+                if not in_use(source):
+                    removable.append(source)
+                continue
+            children = [child for child in source.iterdir() if child.is_dir()]
+            obsolete = [child for child in children if not in_use(child)]
+            if children and len(obsolete) == len(children) and not any(item.is_file() for item in source.iterdir()):
+                removable.append(source)
+            else:
+                removable.extend(obsolete)
+    plan = {'confirm': bool(confirm), 'count': len(removable),
+            'bytes': sum(_tree_bytes(path) for path in removable),
+            'directories': [path.name for path in removable]}
+    if not confirm:
+        return plan
+    removed = []
+    for path in removable:
+        resolved = path.resolve()
+        if resolved == root or not resolved.is_relative_to(root):
+            continue
+        shutil.rmtree(resolved, ignore_errors=True)
+        removed.append(path.name)
+    store.audit('plugins.cleanup', detail={'removed': removed})
+    return {**plan, 'removed': removed}
+
+
 def connect(store, data):
     package, server = data['package'], data['server']
     values, environment = data.get('arguments', []), data.get('environment', {})

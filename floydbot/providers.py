@@ -90,7 +90,9 @@ def selection(store, chat):
 
 def secret_get(profile):
     if profile.get('key_env'):
-        return os.environ.get(profile['key_env'], '')
+        value = os.environ.get(profile['key_env'], '')
+        redact.register(value)
+        return value
     if not profile.get('has_key'):
         return ''
     p = subprocess.run(['/usr/bin/security', 'find-generic-password', '-s',
