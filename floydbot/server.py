@@ -251,6 +251,7 @@ def rotate_logs(directory):
 
 def make_server(port, directory):
     store = Store(directory)
+    local_models.recover(store)
     engine = Engine(store)
 
     class Handler(BaseHTTPRequestHandler):
@@ -739,6 +740,8 @@ def make_server(port, directory):
                 return self.send_json({'providers': [providers.sync(store, i, d.get('force', False)) for i in ids]})
             if path == '/api/model-import':
                 return self.send_json(local_models.start(store, d))
+            if path == '/api/model-import-delete':
+                return self.send_json(local_models.delete(store, d['id']))
             if path == '/api/model-import-stop':
                 return self.send_json(local_models.stop(d['id']))
             if path == '/api/default-model':

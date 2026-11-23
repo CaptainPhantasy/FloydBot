@@ -118,6 +118,29 @@ def start(store, data):
     return job
 
 
+def recover(store):
+    """Mark imports interrupted by a previous process so they never show as forever running."""
+    changed = 0
+    for job in store.all('model_imports'):
+        if job.get('status') == 'running':
+            job.update(status='interrupted', finished=time.time(),
+                       error='FLOYDBOT restarted while this import was running. Start the import again.')
+            store.put('model_imports', job)
+            changed += 1
+    return changed
+
+
+def delete(store, identity):
+    with _lock:
+        if identity in _active:
+            raise ValueError('Stop the import before removing it.')
+    if not store.get('model_imports', identity):
+        raise ValueError('Import not found.')
+    store.delete_document('model_imports', identity)
+    store.audit('model-import.delete', identity)
+    return {'deleted': identity}
+
+
 def stop(identity):
     with _lock:
         cancel = _active.get(identity)

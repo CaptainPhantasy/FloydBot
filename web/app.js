@@ -281,8 +281,9 @@ function renderModelLibrary() {
   };
   $('#model-search').oninput=draw;draw();
   if(state.model_imports?.length){
-    const imports=document.createElement('section');imports.className='card';imports.innerHTML='<h2>Model imports</h2>'+state.model_imports.map(j=>`<div class="row"><span>${esc(j.name)} · ${esc(j.status)}</span><button data-import-job="${esc(j.id)}">View import</button></div>`).join('');$('#models-view').append(imports);
+    const imports=document.createElement('section');imports.className='card';imports.innerHTML='<h2>Model imports</h2>'+state.model_imports.map(j=>`<div class="row"><span>${esc(j.name)} · ${esc(j.status)}</span><button data-import-job="${esc(j.id)}">View import</button>${['running','queued'].includes(j.status)?'':`<button data-remove-import="${esc(j.id)}" class="danger">Remove</button>`}</div>`).join('');$('#models-view').append(imports);
     imports.querySelectorAll('[data-import-job]').forEach(b=>b.onclick=safe(()=>showModelImport(state.model_imports.find(j=>j.id===b.dataset.importJob))));
+    imports.querySelectorAll('[data-remove-import]').forEach(b=>b.onclick=safe(async()=>{await api('model-import-delete',{id:b.dataset.removeImport});await refresh();view('models');toast('Import record removed.');}));
   }
   if(!catalogSync&&state.providers.some(p=>!p.catalog_checked||Date.now()/1000-p.catalog_checked>=3600)){
     syncModelLibrary().then(()=>{if(currentView==='models')renderModelLibrary();}).catch(e=>toast(e.message));
