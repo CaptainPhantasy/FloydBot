@@ -644,6 +644,14 @@ class Engine:
                 job['next_run'] = time.time()
                 self.store.put('schedules', job)
                 return None
+            if any(run.get('status') in ('queued', 'running', 'waiting')
+                   for run in self.store.runs_page(bot_id=bot['id'], limit=100)):
+                interval = float(job.get('interval_minutes', 0)) * 60
+                if interval:
+                    job['next_run'] = time.time() + interval
+                job['last_error'] = 'Skipped: the bot still has active work. It will run when the bot is free.'
+                self.store.put('schedules', job)
+                return None
             interval = float(job.get('interval_minutes', 0)) * 60
             job['enabled'] = interval > 0
             job['next_run'] = time.time() + interval if interval else job['next_run']
