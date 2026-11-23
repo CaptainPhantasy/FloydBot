@@ -91,16 +91,18 @@ function readDraft(chatId) {
 function writeDraft(chatId, body, files) {
   try { localStorage.setItem(draftKey(chatId), JSON.stringify({body, attachments:files, updated:Date.now()})); } catch {}
 }
-let draftTimer = null;
+let draftTimer = null, pendingDraft = null, composerEpoch = 0, chatRequest = 0, sending = false;
 function saveDraftSoon() {
+  pendingDraft = {chatId:currentChat, body:$('#prompt').value, files:attachments.slice()};
   clearTimeout(draftTimer);
-  draftTimer = setTimeout(safe(async () => {
-    const body = $('#prompt').value;
-    writeDraft(currentChat, body, attachments);
-    if (currentChat) {
-      try { await api('drafts', {chat_id:currentChat, body, attachments}); } catch {}
-    }
-  }), 350);
+  draftTimer = setTimeout(flushDraftSoon, 350);
+}
+function flushDraftSoon() {
+  clearTimeout(draftTimer); draftTimer = null;
+  const pending = pendingDraft; pendingDraft = null;
+  if (!pending) return;
+  writeDraft(pending.chatId, pending.body, pending.files);
+  if (pending.chatId) api('drafts', {chat_id:pending.chatId, body:pending.body, attachments:pending.files}).catch(() => {});
 }
 function clearDraft(chatId) {
   try { localStorage.removeItem(draftKey(chatId)); } catch {}
@@ -112,13 +114,36 @@ function renderChatList() {
   const q = $('#search').value.toLowerCase();
   const chats = (state.chats || []).filter(c => !!c.archived === archived);
   const shown = q ? chats.filter(c => c.title.toLowerCase().includes(q)) : chats;
-  $('#chat-list').innerHTML = shown.sort((a,b)=>b.updated-a.updated).map(c => {
+  const viewKey = archived ? 'chats_archived_total' : 'chats_recent_total';
+  const total = Number(state[viewKey]);
+  const loadedCount = (state.chats || []).filter(c => !!c.archived === archived).length;
+  const more = !q && Number.isFinite(total) && total > loadedCount;
+  const list = shown.sort((a,b)=>b.updated-a.updated).map(c => {
     const running = [...activeRuns.values()].some(r => r.chat_id === c.id);
     return `<button data-chat="${esc(c.id)}" class="${c.id===currentChat?'active':''}"><span>${esc(c.title)}</span>${running?'<i class="chat-busy" title="Working">●</i>':''}</button>`;
   }).join('') || `<div class="subtle chat-list-empty">${q?'No matching conversations':'No conversations yet'}</div>`;
-  $('#chat-list').querySelectorAll('button').forEach(b => b.onclick = safe(() => openChat(b.dataset.chat)));
+  const count = Number.isFinite(total) ? `${loadedCount} of ${total}` : `${loadedCount} loaded`;
+  $('#chat-list').innerHTML = list + `<div class="chat-list-more"><small>${count}</small>${more?'<button id="load-older-chats">Load older</button>':''}</div>`;
+  $('#chat-list').querySelectorAll('button[data-chat]').forEach(b => b.onclick = safe(() => openChat(b.dataset.chat)));
+  if (more) $('#load-older-chats').onclick = safe(loadOlderChats);
   $('#archive-toggle').textContent = archived ? 'Recent' : 'Archive';
 
+}
+
+async function loadOlderChats() {
+  if (loadOlderChats.busy) return;
+  loadOlderChats.busy = true;
+  try {
+    const loaded = (state.chats || []).filter(c => !!c.archived === archived);
+    const before = loaded.length ? Math.min(...loaded.map(c => c.updated)) : null;
+    const data = await api('chats?limit=500&archived=' + (archived ? 1 : 0) + (before === null ? '' : '&before=' + encodeURIComponent(before)));
+    const known = new Set((state.chats || []).map(c => c.id));
+    const added = (data.chats || []).filter(c => !known.has(c.id));
+    state.chats.push(...added);
+    if (typeof data.total === 'number') state[archived ? 'chats_archived_total' : 'chats_recent_total'] = data.total;
+    renderChatList();
+    if (!added.length) toast('No older conversations.');
+  } finally { loadOlderChats.busy = false; }
 }
 
 async function searchConversations(q) {
@@ -156,9 +181,19 @@ view = function(name, opts={}) {
 };
 
 async function openChat(id, follow=true, opts={}) {
+  const request = ++chatRequest;
+  if (currentChat && currentChat !== id) {
+    flushDraftSoon();
+    $('#prompt').value = '';
+    attachments = [];
+    renderAttachments();
+    syncComposerHeight();
+  }
   currentChat = id;
+  const typedAt = composerEpoch;
   view('chat', {route:false});
   const data = await api('chats/' + encodeURIComponent(id));
+  if (request !== chatRequest || currentChat !== id) return;
   $('#bot-select').value = data.chat.bot_id;
   $('#chat-workspace').textContent = data.chat.workspace || state.settings.workspace;
   $('#export-chat').hidden = false; $('#archive-chat').hidden = false;
@@ -186,9 +221,10 @@ async function openChat(id, follow=true, opts={}) {
     if (!older.has_more) $('#load-older')?.remove(); else data.before = older.before;
   });
   const draft = readDraft(id) || data.draft;
-  if (draft && !$('#prompt').value) {
+  if (draft && composerEpoch === typedAt) {
     $('#prompt').value = draft.body || '';
-    if (Array.isArray(draft.attachments) && draft.attachments.length) { attachments = draft.attachments; renderAttachments(); }
+    attachments = Array.isArray(draft.attachments) ? draft.attachments : [];
+    renderAttachments();
   }
   syncComposerHeight();
   stickBottom = true; scrollBottom();
@@ -200,6 +236,8 @@ async function openChat(id, follow=true, opts={}) {
 }
 
 welcome = function() {
+  flushDraftSoon();
+  $('#prompt').value = ''; attachments = []; renderAttachments(); syncComposerHeight();
   currentChat = null; activeRun = null;
   $('#send').disabled = false; $('#stop').hidden = true;
   $('#chat-workspace').textContent = state?.settings?.workspace || '';
@@ -209,6 +247,7 @@ welcome = function() {
   attachments = [];
   const draft = readDraft(null); if (draft) { $('#prompt').value = draft.body || ''; attachments = draft.attachments || []; }
   renderAttachments();
+  syncComposerHeight();
   renderChatList(); updateConnectionLabel();
 };
 
@@ -285,16 +324,26 @@ function bindQuestionCard() {
 }
 
 async function send() {
+  if (sending) return;
   const promptText = $('#prompt').value.trim(); if (!promptText) return;
-  $('#send').disabled = true;
+  sending = true; $('#send').disabled = true;
+  const files = attachments, mode = $('#mode').value, botId = $('#bot-select').value;
   try {
-    if (!currentChat) { const c = await api('chats', {bot_id:$('#bot-select').value}); currentChat = c.id; }
-    const run = await api('run', {chat_id:currentChat, prompt:promptText, mode:$('#mode').value, attachments});
-    writeDraft(currentChat, '', []); attachments = []; renderAttachments();
-    $('#prompt').value = ''; syncComposerHeight();
-    clearDraft(currentChat); clearDraft(null);
-    await refresh(); await openChat(currentChat, false); followRun(run.id);
+    let chatId = currentChat, createdFromWelcome = false;
+    if (!chatId) { const c = await api('chats', {bot_id:botId}); chatId = c.id; currentChat = chatId; createdFromWelcome = true; }
+    const run = await api('run', {chat_id:chatId, prompt:promptText, mode, attachments:files});
+    if (pendingDraft && (pendingDraft.chatId === chatId || (createdFromWelcome && pendingDraft.chatId == null))) {
+      clearTimeout(draftTimer); draftTimer = null; pendingDraft = null;
+    }
+    clearDraft(chatId);
+    if (createdFromWelcome) clearDraft(null);
+    if (currentChat === chatId) {
+      $('#prompt').value = ''; attachments = []; renderAttachments(); syncComposerHeight();
+    }
+    await refresh();
+    if (currentChat === chatId) { await openChat(chatId, false); followRun(run.id); }
   } catch (e) { $('#send').disabled = false; throw e; }
+  finally { sending = false; if (currentChat) $('#send').disabled = !!activeRun; }
 }
 
 function ensureLive(runId) {
@@ -457,6 +506,7 @@ function scrollBottom() {
 }
 
 async function uploadFiles(files) {
+  const targetChat = currentChat;
   for (const file of files) {
     const chip = document.createElement('span'); chip.className='attachment-chip'; chip.textContent='Uploading '+file.name+'…';
     $('#attachment-list').append(chip);
@@ -470,7 +520,9 @@ async function uploadFiles(files) {
         try {
           const data = JSON.parse(xhr.responseText);
           if (xhr.status >= 400) throw new Error(data.error || 'Upload failed');
+          if (currentChat !== targetChat) { chip.remove(); throw new Error('The conversation changed. Attach the file again.'); }
           attachments.push({name:data.name, path:data.path, mime:data.mime, bytes:data.bytes, artifact_id:data.artifact?.id || ''});
+          composerEpoch++; saveDraftSoon();
           chip.remove(); renderAttachments(); resolve();
         } catch (e) { chip.textContent = file.name + ' failed'; reject(e); }
       };
@@ -497,7 +549,7 @@ $('#conversation').addEventListener('scroll', () => {
   const jump = $('#jump-to-latest');
   if (jump) jump.hidden = stickBottom;
 });
-$('#prompt').addEventListener('input', () => { saveDraftSoon(); syncComposerHeight(); });
+$('#prompt').addEventListener('input', () => { composerEpoch++; saveDraftSoon(); syncComposerHeight(); });
 document.addEventListener('paste', e => {
   const files = [...(e.clipboardData?.files || [])]; if (files.length) { e.preventDefault(); uploadFiles(files); }
 });
@@ -515,6 +567,8 @@ setInterval(() => { if (!document.hidden && currentChat && !activeRun) api('chat
 
 $('#search').oninput = () => { renderChatList(); clearTimeout(searchTimer); const q = $('#search').value.trim(); if (q.length > 1) searchTimer = setTimeout(() => searchConversations(q), 250); };
 $('#notification-bell').onclick = async () => { await refreshNotifications(); openNotifications(); };
+$('#send').onclick = safe(send);
+$('#prompt').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!$('#send').disabled) safe(send)(); } };
 $('#jump-to-latest').onclick = () => { stickBottom = true; scrollBottom(); $('#jump-to-latest').hidden = true; };
 document.addEventListener('click', e => { if (e.target?.id === 'jump-to-latest') { stickBottom = true; scrollBottom(); } });
 

@@ -260,7 +260,7 @@ class Store:
         clauses, values = [], []
         if archived is not None: clauses.append("json_extract(body,'$.archived')=?"); values.append(1 if archived else 0)
         if before is not None: clauses.append("json_extract(body,'$.updated')<?"); values.append(float(before))
-        where = (' WHERE ' + ' AND '.join(clauses)) if clauses else ''
+        where = (' AND ' + ' AND '.join(clauses)) if clauses else ''
         values.append(max(1, min(int(limit), 500)))
         with self.lock:
             rows = self.db.execute("SELECT body FROM documents WHERE kind='chats'" + where +
@@ -270,6 +270,14 @@ class Store:
     def count(self, kind):
         with self.lock:
             return self.db.execute('SELECT COUNT(*) FROM documents WHERE kind=?', (kind,)).fetchone()[0]
+
+    def chats_count(self, archived=None):
+        where, values = '', []
+        if archived is not None:
+            where = " AND json_extract(body,'$.archived')=?"
+            values.append(1 if archived else 0)
+        with self.lock:
+            return self.db.execute("SELECT COUNT(*) FROM documents WHERE kind='chats'" + where, values).fetchone()[0]
 
     def delete_document(self, kind, identity):
         with self.lock:

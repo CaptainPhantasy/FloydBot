@@ -235,6 +235,8 @@ def make_server(port, directory):
                     'zapier': [zapier.public(r) for r in store.all('zapier')],
                     'browser_logins': store.all('browser_logins'),
                     'chats': [{k: v for k, v in c.items() if k != 'prompt_snapshot'} for c in chats[:500]],
+                    'chats_recent_total': store.chats_count(False),
+                    'chats_archived_total': store.chats_count(True),
                     'chats_total': len(chats),
                     'schedules': store.all('schedules'),
                     'runs': [_clean_run(r) for r in runs],
@@ -403,7 +405,8 @@ def make_server(port, directory):
                 before = query.get('before', [None])[0]
                 return self.send_json({'chats': store.chats_page(limit=int(query.get('limit', ['50'])[0]),
                                                                  before=float(before) if before else None,
-                                                                 archived=archived)})
+                                                                 archived=archived),
+                                       'total': store.chats_count(archived)})
             if path == '/api/runs':
                 return self.send_json({'runs': [_clean_run(r) for r in store.runs_page(
                     chat_id=query.get('chat_id', [''])[0] or None, status=query.get('status', [''])[0] or None,
