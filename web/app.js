@@ -57,15 +57,26 @@ function view(name) {
   if(name==='files')safe(()=>renderFiles())();
 }
 let filePath='', fileFolder='';
+function trashFile(path,directory,currentFolder){
+  dialog(`<h2>Move ${esc(path.split('/').pop()||path)} to the Trash?</h2><p>${directory?'This folder and everything inside it':'This item'} moves to your Mac’s Trash, where you can restore it. Nothing is permanently erased.</p>`,async()=>{
+    await api('file-delete',{path,confirm:true});
+    await renderFiles(currentFolder);
+    toast('Moved to Trash.');
+  });
+  $('#editor-form [type=submit]').textContent='Move to Trash';
+  $('#editor-form [type=submit]').classList.add('danger-fill');
+}
+
 async function renderFiles(path=fileFolder||state.settings.workspace) {
   const d=await api('files?path='+encodeURIComponent(path));fileFolder=d.path;
   const systemDrive=/^(\.|Recovery$|Preboot$|VM$|Update$|com\.apple\.)/i;
   const driveButtons=d.drives.filter(v=>!systemDrive.test(v.name)).map(v=>`<button data-folder="${esc(v.path)}">▤ ${esc(v.name)}</button>`).join('');
-  $('#files-view').innerHTML=`<div class="page-intro"><div><h1>Files & drives</h1><p>Open, edit, upload, and download files from this device.</p></div></div><div class="drive-shortcuts"><button data-folder="${esc(state.settings.workspace)}">Workspace</button><button data-folder="/Volumes">All drives</button>${driveButtons}</div><form id="path-form" class="path-form"><button type="button" id="folder-up" aria-label="Parent folder">↑</button><input aria-label="Folder path" name="path" value="${esc(d.path)}"><button class="primary">Open</button></form><div class="row"><button id="new-file">＋ New file</button><button id="new-folder">＋ Folder</button><button id="upload-file">Upload from this device</button><input id="drive-upload" type="file" multiple hidden><button id="use-folder">Use as workspace</button></div><div class="file-list" data-path="${esc(d.path)}">${d.entries.map(e=>`<div class="file-row"><button data-file="${esc(e.path)}" data-directory="${e.directory}"><span>${e.directory?'▤':'◇'}</span> ${esc(e.name)}</button><small>${e.directory?'Folder':e.bytes===null?'Unavailable':e.bytes.toLocaleString()+' B'}</small>${e.directory?'':`<a href="/api/file-download?path=${encodeURIComponent(e.path)}" download title="Download ${esc(e.name)}">↓</a>`}</div>`).join('')||'<div class="empty">This folder is empty.</div>'}</div><div id="file-editor"></div>`;
+  $('#files-view').innerHTML=`<div class="page-intro"><div><h1>Files & drives</h1><p>Open, edit, upload, and download files from this device.</p></div></div><div class="drive-shortcuts"><button data-folder="${esc(state.settings.workspace)}">Workspace</button><button data-folder="/Volumes">All drives</button>${driveButtons}</div><form id="path-form" class="path-form"><button type="button" id="folder-up" aria-label="Parent folder">↑</button><input aria-label="Folder path" name="path" value="${esc(d.path)}"><button class="primary">Open</button></form><div class="row"><button id="new-file">＋ New file</button><button id="new-folder">＋ Folder</button><button id="upload-file">Upload from this device</button><input id="drive-upload" type="file" multiple hidden><button id="use-folder">Use as workspace</button></div><div class="file-list" data-path="${esc(d.path)}">${d.entries.map(e=>`<div class="file-row"><button data-file="${esc(e.path)}" data-directory="${e.directory}"><span>${e.directory?'▤':'◇'}</span> ${esc(e.name)}</button><small>${e.directory?'Folder':e.bytes===null?'Unavailable':e.bytes.toLocaleString()+' B'}</small>${e.directory?'':`<a href="/api/file-download?path=${encodeURIComponent(e.path)}" download title="Download ${esc(e.name)}">↓</a>`}<button data-delete-file="${esc(e.path)}" data-directory="${e.directory}" class="danger" title="Move to Trash">Delete</button></div>`).join('')||'<div class="empty">This folder is empty.</div>'}</div><div id="file-editor"></div>`;
   document.querySelectorAll('[data-folder]').forEach(b=>b.onclick=safe(()=>renderFiles(b.dataset.folder)));
   $('#folder-up').onclick=safe(()=>renderFiles(d.parent));
   $('#path-form').onsubmit=safe(e=>{e.preventDefault();return renderFiles(new FormData(e.target).get('path'));});
   $('#use-folder').onclick=safe(async()=>{await api('settings',{workspace:d.path});await refresh();toast('Default workspace: '+d.path);});
+  document.querySelectorAll('[data-delete-file]').forEach(b=>b.onclick=()=>trashFile(b.dataset.deleteFile,b.dataset.directory==='true',d.path));
   document.querySelectorAll('[data-file]').forEach(b=>b.onclick=safe(async()=>{
     if(b.dataset.directory==='true')return renderFiles(b.dataset.file);
     const f=await api('file?path='+encodeURIComponent(b.dataset.file));openFileEditor(f.path,f.content);

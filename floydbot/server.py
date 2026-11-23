@@ -115,6 +115,40 @@ def _clean_run(run):
     return {k: v for k, v in run.items() if k not in INTERNAL_RUN_FIELDS}
 
 
+def trash_folder():
+    return Path.home() / '.Trash'
+
+
+def trash_path(store, value, confirm=False):
+    """Report, then move an owner-selected file or folder to the macOS Trash."""
+    raw = Path(str(value or '')).expanduser()
+    target = raw.absolute()
+    if not target.exists() and not target.is_symlink():
+        raise ValueError('File or folder not found.')
+    resolved = target.resolve()
+    for protected in (Path('/'), Path.home().resolve(), store.directory.resolve()):
+        if resolved == protected or protected.is_relative_to(resolved):
+            raise ValueError('This location cannot be moved to the Trash from FLOYDBOT.')
+    plan = {'confirm': bool(confirm), 'path': str(target), 'name': target.name,
+            'directory': target.is_dir(), 'symlink': target.is_symlink()}
+    if not confirm:
+        return plan
+    trash = trash_folder()
+    trash.mkdir(mode=0o700, parents=True, exist_ok=True)
+    name = target.name or 'item'
+    destination = trash / name
+    index = 2
+    while destination.exists() or destination.is_symlink():
+        destination = trash / (name + ' ' + str(index))
+        index += 1
+    try:
+        shutil.move(str(target), str(destination))
+    except OSError as error:
+        raise ValueError('Could not move this item to the Trash: ' + (error.strerror or str(error))) from error
+    store.audit('file.trash', str(target), detail={'trashed_to': str(destination)})
+    return {**plan, 'trashed_to': str(destination)}
+
+
 def _chat_attachment_path(store, chat_id):
     safe = re.sub(r'[^\w-]', '_', str(chat_id or ''))[:64] or 'unfiled'
     return store.directory / 'attachments' / safe
@@ -624,6 +658,8 @@ def make_server(port, directory):
                 result = tools.execute_registered('write_file', {'path': d['path'], 'content': d['content']}, ctx)
                 if not result['ok']: raise ValueError(result['error'])
                 return self.send_json(json.loads(result['output']))
+            if path == '/api/file-delete':
+                return self.send_json(trash_path(store, d.get('path'), bool(d.get('confirm'))))
             if path == '/api/file-upload':
                 data = base64.b64decode(d['base64'], validate=True)
                 if len(data) > UPLOAD_LIMIT: raise ValueError('Files larger than 100 MB are not supported.')
