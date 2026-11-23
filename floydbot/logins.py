@@ -45,6 +45,8 @@ def save(store,data):
     url=urllib.parse.urlsplit(record.get('origin','').strip())
     if url.scheme not in ('http','https') or not url.hostname or url.username or url.password:raise ValueError('Enter the website address, such as https://example.com.')
     record['origin']=url.scheme+'://'+url.netloc.lower()
+    if old.get('origin') and record['origin']!=old['origin'] and old.get('has_password') and not data.get('password'):
+        raise ValueError('The website address changed. Enter the password again so it is saved for the new address.')
     record.update(id=identity,enabled=data.get('enabled',old.get('enabled',False)) is True,has_password=old.get('has_password',False))
     if data.get('password'):
         save_secret(identity,data['password']);record['has_password']=True

@@ -244,7 +244,13 @@ def normalize(data, old=None):
 def save(store, data, authorization=None):
     identity = data.get('id') or uid()
     old = store.get('mcp_connections', identity) or {}
-    config = normalize(data, credentials(old) if old else None)
+    old_config = credentials(old) if old else {}
+    config = normalize(data, old_config)
+    sensitive = bool(old_config.get('token') or old_config.get('oauth') or any(old_config.get('headers', {}).values()))
+    if (sensitive and not data.get('token') and not authorization
+            and old_config.get('url') and config.get('url')
+            and urllib.parse.urlsplit(old_config['url']).hostname != urllib.parse.urlsplit(config['url']).hostname):
+        raise ValueError('The server address changed. Enter its access key again so it is saved for the new address.')
     connection = Connection(config, authorization)
     try: discovered = connection.request('discover')
     finally: connection.close()

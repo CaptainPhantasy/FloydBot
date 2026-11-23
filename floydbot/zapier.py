@@ -144,7 +144,11 @@ def save(store, data):
     auth = credentials(old) if old.get('has_key') else {'url': ENDPOINT, 'token': ''}
     if data.get('server_url') or data.get('token'):
         embedded = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(data.get('server_url', '')).query)).get('token')
-        auth = normalize(data.get('server_url') or auth['url'], data.get('token') or embedded or auth['token'])
+        proposed = data.get('server_url') or auth['url']
+        if (old.get('has_key') and auth.get('token') and not (data.get('token') or embedded)
+                and urllib.parse.urlsplit(proposed).hostname != urllib.parse.urlsplit(auth['url']).hostname):
+            raise ValueError('The server address changed. Enter its connection token again so it is saved for the new address.')
+        auth = normalize(proposed, data.get('token') or embedded or auth['token'])
     client = Client(auth)
     try: catalog = client.tools()
     finally: client.close()

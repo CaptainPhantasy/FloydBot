@@ -1,0 +1,53 @@
+"""Direct tests that changed addresses cannot reuse old credentials."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from floydbot import logins, mcp_connections, zapier
+from floydbot.store import Store
+
+
+class CredentialBindingTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = Store(Path(self.tmp.name))
+
+    def tearDown(self):
+        self.store.db.close()
+        self.tmp.cleanup()
+
+    def test_changing_a_login_website_requires_the_password_again(self):
+        self.store.put('browser_logins', {'id': 'login', 'origin': 'https://old.example', 'has_password': True, 'enabled': True})
+        with patch.object(logins, 'save_secret') as saved:
+            with self.assertRaisesRegex(ValueError, 'website address changed'):
+                logins.save(self.store, {'id': 'login', 'origin': 'https://new.example'})
+        saved.assert_not_called()
+        self.assertEqual(self.store.get('browser_logins', 'login')['origin'], 'https://old.example')
+
+    def test_changing_a_zapier_address_requires_its_token_again(self):
+        self.store.put('zapier', {'id': 'z', 'has_key': True, 'name': 'Zapier'})
+        old_auth = json.dumps({'url': 'https://old.example/mcp', 'token': 'secret-token'})
+        with patch('floydbot.providers.secret_get', return_value=old_auth), \
+             patch.object(zapier, 'Client') as client, patch('floydbot.providers.secret_save') as saved:
+            with self.assertRaisesRegex(ValueError, 'address changed'):
+                zapier.save(self.store, {'id': 'z', 'server_url': 'https://new.example/mcp'})
+        client.assert_not_called()
+        saved.assert_not_called()
+
+    def test_changing_an_mcp_address_requires_its_access_key_again(self):
+        self.store.put('mcp_connections', {'id': 'm', 'name': 'Files'})
+        old_config = json.dumps({'transport': 'http', 'url': 'https://old.example/mcp',
+                                 'headers': {'Authorization': 'Bearer secret'}})
+        with patch('floydbot.providers.secret_get', return_value=old_config), \
+             patch.object(mcp_connections, 'Connection') as connection, \
+             patch('floydbot.providers.secret_save') as saved:
+            with self.assertRaisesRegex(ValueError, 'address changed'):
+                mcp_connections.save(self.store, {'id': 'm', 'url': 'https://new.example/mcp'})
+        connection.assert_not_called()
+        saved.assert_not_called()
+
+
+if __name__ == '__main__':
+    unittest.main()
