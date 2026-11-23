@@ -804,7 +804,9 @@ def make_server(port, directory):
             if path == '/api/backup':
                 return self.send_json(backup.create(store))
             if path == '/api/restore':
-                if engine.active: raise ValueError('Stop active runs before restoring a backup.')
+                if engine.active or any(run.get('status') in ('queued', 'running', 'waiting')
+                                        for run in store.active_runs()):
+                    raise ValueError('Stop active runs before restoring a backup.')
                 archive = store.directory / 'backups' / _safe_name(d.get('name', ''))
                 return self.send_json(backup.restore(store, archive, d.get('confirm')))
             if path == '/api/schedules':
