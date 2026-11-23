@@ -206,7 +206,7 @@ class Engine:
                 self.active[run_id].set()
             else:
                 run = self.store.get('runs', run_id)
-                if run and run.get('status') == 'waiting':
+                if run and run.get('status') in ('waiting', 'queued'):
                     run.update(status='cancelled', finished=time.time(), error='Stopped by the owner.')
                     self.store.put('runs', run)
                     question_id = run.get('question_id') or (run.get('data') or {}).get('question_id')
@@ -221,6 +221,14 @@ class Engine:
             for child in self.store.runs_page(parent_run_id=run_id, limit=200):
                 if child['status'] in ('queued', 'running', 'waiting'):
                     self.stop(child['id'])
+
+    def stop_all(self):
+        """Stop running work and cancel queued or waiting runs."""
+        with self.lock:
+            run_ids = [run['id'] for run in self.store.active_runs()]
+        for run_id in run_ids:
+            self.stop(run_id)
+        return run_ids
 
     def replace_history(self, chat_id, after_created, prompt, mode='chat', attachments=None, timeout=30):
         """Atomically stop the current work, replace the conversation tail, and start anew.

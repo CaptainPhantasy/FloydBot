@@ -208,6 +208,15 @@ async function openChat(id, follow=true, opts={}) {
   const run = (data.runs || [])[0];
   if (run?.error) $('#conversation').insertAdjacentHTML('beforeend', `<div class="run-error">${esc(run.error)}</div>`);
   if (run && run.status !== 'running' && run.status !== 'waiting') $('#conversation').insertAdjacentHTML('beforeend', `<div class="run-status">${esc(run.status)} · ${Math.max(0,(run.finished-run.started)).toFixed(1)}s${run.usage?.output_tokens?' · '+run.usage.output_tokens+' output tokens':''}</div>`);
+  if (run?.resumable) {
+    $('#conversation').insertAdjacentHTML('beforeend', `<div class="run-recovery"><p>This run was interrupted. Resume continues from the saved step; a tool call that was in flight is marked unknown instead of being replayed.</p><button class="primary" id="resume-run" type="button">Resume interrupted work</button></div>`);
+    $('#resume-run').onclick = safe(async () => {
+      $('#resume-run').disabled = true;
+      await api('resume', {id: run.id});
+      toast('Resuming interrupted work.');
+      await openChat(currentChat);
+    });
+  }
   activeRun = (data.runs || []).find(r => r.status === 'running' || r.status === 'waiting') || null;
   document.querySelectorAll('[data-edit-message],[data-retry-run]').forEach(b=>b.disabled=!!activeRun);
   $('#send').disabled = !!activeRun; $('#stop').hidden = !activeRun;

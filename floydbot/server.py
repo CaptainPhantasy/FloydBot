@@ -773,6 +773,8 @@ def make_server(port, directory):
                 return self.send_json(engine.start(d['chat_id'], d['prompt'], d.get('mode', 'chat'), d.get('attachments')))
             if path == '/api/stop':
                 engine.stop(d['id']); return self.send_json({'stopping': d['id']})
+            if path == '/api/stop-all':
+                return self.send_json({'stopped': engine.stop_all()})
             if path == '/api/resume':
                 return self.send_json(engine.resume(d['id']))
             if path == '/api/answer':
