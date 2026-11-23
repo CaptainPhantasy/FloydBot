@@ -39,6 +39,13 @@ class AutomaticCleanupTest(unittest.TestCase):
         self.store.put('runs', {'id': 'run', 'chat_id': 'old-checkin', 'bot_id': 'floyd',
                                 'status': 'complete', 'started': self.now - 40 * 86400,
                                 'finished': self.now - 40 * 86400, 'trigger': 'heartbeat'})
+        continued = {'id': 'continued', 'title': 'Continued check-in', 'bot_id': 'floyd',
+                     'trigger': 'heartbeat', 'created': self.now - 60 * 86400, 'updated': self.now - 40 * 86400}
+        self.store.put('chats', continued)
+        for identity, trigger in (('heartbeat-run', 'heartbeat'), ('owner-run', 'owner')):
+            self.store.put('runs', {'id': identity, 'chat_id': 'continued', 'bot_id': 'floyd',
+                                    'status': 'complete', 'started': self.now - 40 * 86400,
+                                    'finished': self.now - 40 * 86400, 'trigger': trigger})
         self.store.message('old-checkin', {'role': 'user', 'content': 'check in'})
         self.assertEqual([chat['id'] for chat in self.store.automatic_chats(30)], ['old-checkin'])
         plan = self.store.clear_automatic_chats(30)
@@ -50,6 +57,7 @@ class AutomaticCleanupTest(unittest.TestCase):
         self.assertEqual(self.store.messages('old-checkin'), [])
         self.assertIsNotNone(self.store.get('chats', 'recent-checkin'))
         self.assertIsNotNone(self.store.get('chats', 'manual'))
+        self.assertIsNotNone(self.store.get('chats', 'continued'))
 
 
 if __name__ == '__main__':

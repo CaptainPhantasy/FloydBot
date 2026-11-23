@@ -36,6 +36,13 @@ class PluginCleanupTest(unittest.TestCase):
         self.assertTrue(self.kept.is_dir())
         self.assertFalse(self.orphan.exists())
 
+    def test_cleanup_keeps_a_revision_referenced_by_the_working_directory(self):
+        config = {'transport': 'stdio', 'command': 'python', 'args': ['server.py'], 'cwd': str(self.kept)}
+        with patch.object(mcp_connections, 'credentials', return_value=config):
+            result = plugins.cleanup(self.store, confirm=True)
+        self.assertEqual(result['removed'], ['revision-2'])
+        self.assertTrue(self.kept.is_dir())
+
     def test_cleanup_refuses_when_connection_credentials_cannot_be_read(self):
         with patch.object(mcp_connections, 'credentials', side_effect=ValueError('missing')):
             with self.assertRaisesRegex(ValueError, 'Nothing was removed'):

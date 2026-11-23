@@ -1144,8 +1144,8 @@ class Store:
         chats = []
         for chat in self.all('chats'):
             runs = self.runs_page(chat_id=chat['id'], limit=500)
-            automatic = chat.get('trigger') in ('heartbeat', 'schedule') or (
-                runs and all(run.get('trigger') in ('heartbeat', 'schedule') for run in runs))
+            automatic = (all(run.get('trigger') in ('heartbeat', 'schedule') for run in runs)
+                         if runs else chat.get('trigger') in ('heartbeat', 'schedule'))
             if not automatic or chat.get('updated', 0) >= cutoff:
                 continue
             if any(run.get('status') in ('queued', 'running', 'waiting') for run in runs):

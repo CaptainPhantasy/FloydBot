@@ -134,7 +134,7 @@ def _referenced_paths(store):
         except Exception:
             failed = True
             continue
-        for value in (config.get('command'), *(config.get('args') or [])):
+        for value in (config.get('command'), config.get('cwd'), *(config.get('args') or [])):
             if not isinstance(value, str) or not value:
                 continue
             try: path = str(Path(value).resolve())
