@@ -128,12 +128,13 @@ def delete_background(store, identity, confirm=False):
     if path.parent == folder and (path.exists() or path.is_symlink()):
         path.unlink(missing_ok=True)
     store.delete_document('backgrounds', identity)
-    settings = store.get('settings', 'main') or {}
-    appearance = dict(settings.get('appearance') or {})
-    if appearance.get('background') == record.get('url'):
-        appearance['background'] = ''
-        settings['appearance'] = appearance
-        store.put('settings', settings)
+    def clear_selection(settings):
+        appearance = dict(settings.get('appearance') or {})
+        if appearance.get('background') == record.get('url'):
+            appearance['background'] = ''
+            settings['appearance'] = appearance
+        return settings
+    store.update_document('settings', 'main', clear_selection)
     store.audit('background-delete', identity, detail={'name': record.get('name', '')})
     return {**plan, 'deleted': identity}
 
@@ -799,20 +800,22 @@ def make_server(port, directory):
                 p = Path(d['path']).expanduser().resolve(); p.mkdir(parents=True, exist_ok=True)
                 return self.send_json({'path': str(p)})
             if path == '/api/settings':
-                settings = store.get('settings', 'main')
-                if 'provider_id' in d and d['provider_id'] != settings.get('provider_id'): settings['model'] = ''
                 if 'budget' in d: d['budget'] = spending.validate_budget(d['budget'])
                 if 'run_limits' in d:
                     limits = d['run_limits'] or {}
                     d['run_limits'] = {'max_steps': max(1, int(limits.get('max_steps') or 60)),
                                        'max_seconds': max(10, int(limits.get('max_seconds') or 1800)),
                                        'max_tokens': max(0, int(limits.get('max_tokens') or 0))}
-                for k in ('provider_id', 'workspace', 'theme', 'coding', 'appearance', 'budget', 'run_limits',
-                          'coding_worktree', 'notify_macos', 'notify_imessage', 'notify_imessage_enabled', 'notify_email', 'notify_email_enabled'):
-                    if k in d: settings[k] = d[k]
                 if d.get('coding', {}).get('id') not in (None, '', 'builtin'):
                     coding.argv_for(d['coding'], 'configuration check')
-                return self.send_json(store.put('settings', settings))
+                def change(settings):
+                    if 'provider_id' in d and d['provider_id'] != settings.get('provider_id'): settings['model'] = ''
+                    for k in ('provider_id', 'workspace', 'theme', 'coding', 'appearance', 'budget', 'run_limits',
+                              'coding_worktree', 'notify_macos', 'notify_imessage', 'notify_imessage_enabled',
+                              'notify_email', 'notify_email_enabled'):
+                        if k in d: settings[k] = d[k]
+                    return settings
+                return self.send_json(store.update_document('settings', 'main', change))
             if path == '/api/spending-reset':
                 return self.send_json({'reset': spending.reset(store)})
             if path == '/api/login-delete':
@@ -863,8 +866,10 @@ def make_server(port, directory):
             if path == '/api/default-model':
                 p = store.get('providers', d.get('provider_id')); model = d.get('model', '').strip()
                 if not p or not model: raise ValueError('Choose a provider and model for your default.')
-                settings = store.get('settings', 'main'); settings.update(provider_id=p['id'], model=model)
-                return self.send_json(store.put('settings', settings))
+                def change(settings):
+                    settings.update(provider_id=p['id'], model=model)
+                    return settings
+                return self.send_json(store.update_document('settings', 'main', change))
             if path == '/api/models':
                 p = store.get('providers', d.get('id')) if d.get('id') else d
                 if not p: raise ValueError('Save your provider first.')
@@ -896,14 +901,16 @@ def make_server(port, directory):
                         'model': d.get('model', ''), 'archived': False, 'created': time.time(), 'updated': time.time()}
                 return self.send_json(store.put('chats', chat))
             if path == '/api/chat-update':
-                chat = store.get('chats', d['id'])
-                if not chat: raise ValueError('Chat not found.')
-                if 'bot_id' in d and d['bot_id'] != chat.get('bot_id') and store.messages(chat['id']):
-                    raise ValueError('Start a new conversation to change the bot; existing history keeps its original model.')
-                for k in ('title', 'archived', 'provider_id', 'model', 'workspace', 'bot_id'):
-                    if k in d: chat[k] = d[k]
-                chat['updated'] = time.time()
-                return self.send_json(store.put('chats', chat))
+                def change(chat):
+                    if 'bot_id' in d and d['bot_id'] != chat.get('bot_id') and store.messages(chat['id']):
+                        raise ValueError('Start a new conversation to change the bot; existing history keeps its original model.')
+                    for k in ('title', 'archived', 'provider_id', 'model', 'workspace', 'bot_id'):
+                        if k in d: chat[k] = d[k]
+                    chat['updated'] = time.time()
+                    return chat
+                updated = store.update_document('chats', d['id'], change)
+                if not updated: raise ValueError('Chat not found.')
+                return self.send_json(updated)
             if path == '/api/run':
                 chat = store.get('chats', d['chat_id'])
                 if not chat: raise ValueError('Chat not found.')

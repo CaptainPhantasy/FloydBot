@@ -293,6 +293,17 @@ class Store:
         with self.lock:
             return self.db.execute("SELECT COUNT(*) FROM documents WHERE kind='chats'" + where, values).fetchone()[0]
 
+    def update_document(self, kind, identity, apply):
+        """Read, update and write one document while holding the store lock."""
+        with self.lock:
+            current = self.get(kind, identity)
+            if current is None:
+                return None
+            updated = apply(dict(current))
+            if updated is None:
+                return None
+            return self.put(kind, updated)
+
     def delete_document(self, kind, identity):
         with self.lock:
             row = self.db.execute('SELECT 1 FROM documents WHERE kind=? AND id=?', (kind, identity)).fetchone()

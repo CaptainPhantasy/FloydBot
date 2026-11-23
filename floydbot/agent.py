@@ -87,9 +87,11 @@ class Engine:
                 provider, selection_source = providers.selection(self.store, chat)
             workspace = str(Path(chat.get('workspace') or settings['workspace']).expanduser().resolve())
             if not Path(workspace).is_dir(): raise ValueError('Workspace folder does not exist: ' + workspace)
-            if chat['title'] == 'New chat': chat['title'] = str(prompt).strip()[:65]
-            chat['updated'] = time.time()
-            self.store.put('chats', chat)
+            def touch(current):
+                if current.get('title') == 'New chat': current['title'] = str(prompt).strip()[:65]
+                current['updated'] = time.time()
+                return current
+            chat = self.store.update_document('chats', chat_id, touch) or chat
             now = time.time()
             limits = self.limits(settings)
             run = {'id': uid(), 'chat_id': chat_id, 'status': 'running', 'mode': mode, 'started': now,
@@ -109,8 +111,10 @@ class Engine:
                 frozen = chat.get('prompt_snapshot')
                 if not frozen or frozen.get('bot_id') != bot['id']:
                     frozen = context.snapshot(self.store, bot)
-                    chat['prompt_snapshot'] = frozen
-                    self.store.put('chats', chat)
+                    def freeze(current):
+                        current['prompt_snapshot'] = frozen
+                        return current
+                    chat = self.store.update_document('chats', chat_id, freeze) or chat
                 current_files = context.file_records(self.store, bot)
                 context_state = self.store.get('agent_context', bot['id']) or {}
                 run['bootstrap_version'] = context_state.get('bootstrap_version', 0)
