@@ -113,6 +113,10 @@ def delete(store, bot_id, confirm=False):
     active = [run for run in runs if run.get('status') in ('queued', 'running', 'waiting')]
     if active:
         raise ValueError('Stop this bot’s active work before deleting it. Finish or stop its current run, then delete the bot.')
+    active_ids = {run['id'] for run in store.active_runs()}
+    dependent = [run for run in runs if run.get('parent_run_id') in active_ids]
+    if dependent:
+        raise ValueError('This bot is part of an active delegated task. Let the orchestrator finish before deleting it.')
     children = [other for other in store.all('bots') if other.get('orchestrator_id') == bot_id]
     schedules = [job for job in store.all('schedules') if job.get('bot_id') == bot_id]
     tasks = {item['id']: item for item in store.tasks(assignee_id=bot_id, limit=1000)}

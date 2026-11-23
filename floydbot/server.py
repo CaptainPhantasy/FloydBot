@@ -587,7 +587,9 @@ def make_server(port, directory):
             if path == '/api/bots':
                 return self.send_json(bots.save(store, d))
             if path == '/api/bot-delete':
-                return self.send_json(bots.delete(store, d.get('id', ''), confirm=d.get('confirm') is True))
+                with engine.lock:
+                    result = bots.delete(store, d.get('id', ''), confirm=d.get('confirm') is True)
+                return self.send_json(result)
             if path == '/api/bot-context':
                 bot = store.get('bots', d['id'])
                 if not bot: raise ValueError('Bot not found.')

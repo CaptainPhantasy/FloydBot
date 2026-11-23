@@ -140,6 +140,28 @@ class BotDeleteTest(unittest.TestCase):
             bots.delete(self.store, delta['id'], confirm=True)
         self.assertIsNotNone(self.store.get('bots', delta['id']))
         self.assertIsNotNone(self.store.get('chats', chat['id']))
+        parent = bots.save(self.store, {'name': 'Parent', 'is_orchestrator': True})
+        worker = bots.save(self.store, {'name': 'Worker', 'orchestrator_id': parent['id']})
+        parent_chat = self.store.put('chats', {'id': uid(), 'title': 'Parent chat', 'bot_id': parent['id'],
+                                               'archived': False, 'created': self.now, 'updated': self.now,
+                                               'workspace': '', 'provider_id': '', 'model': ''})
+        parent_run = self.store.put('runs', {'id': uid(), 'chat_id': parent_chat['id'], 'bot_id': parent['id'],
+                                             'status': 'running', 'mode': 'chat', 'started': self.now, 'data': {}})
+        worker_chat = self.store.put('chats', {'id': uid(), 'title': 'Worker chat', 'bot_id': worker['id'],
+                                               'archived': False, 'created': self.now, 'updated': self.now,
+                                               'workspace': '', 'provider_id': '', 'model': ''})
+        worker_run = self.store.put('runs', {'id': uid(), 'chat_id': worker_chat['id'], 'bot_id': worker['id'],
+                                             'status': 'complete', 'mode': 'chat', 'started': self.now,
+                                             'finished': self.now, 'parent_run_id': parent_run['id'], 'data': {}})
+        self.store.put('reports', {'id': worker_run['id'], 'run_id': worker_run['id'],
+                                   'chat_id': worker_chat['id'], 'worker_bot_id': worker['id'],
+                                   'orchestrator_id': parent['id'], 'parent_run_id': parent_run['id'],
+                                   'status': 'complete', 'content': 'done', 'error': '', 'created': self.now})
+        with self.assertRaisesRegex(ValueError, 'delegated'):
+            bots.delete(self.store, worker['id'], confirm=True)
+        self.assertIsNotNone(self.store.get('bots', worker['id']))
+        self.assertIsNotNone(self.store.get('runs', worker_run['id']))
+        self.assertIsNotNone(self.store.get('reports', worker_run['id']))
 
 
 if __name__ == '__main__':
