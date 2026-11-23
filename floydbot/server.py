@@ -765,7 +765,11 @@ def make_server(port, directory):
                 job.update(id=d.get('id') or uid(), enabled=bool(d.get('enabled', True)), next_run=float(d['next_run']),
                            interval_minutes=float(d.get('interval_minutes', 0)))
                 if not job['prompt'].strip(): raise ValueError('Enter the scheduled task.')
-                return self.send_json(store.put('schedules', job))
+                job['bot_id'] = job.get('bot_id') or 'floyd'
+                with engine.lock:
+                    if not store.get('bots', job['bot_id']): raise ValueError('Choose a bot that exists.')
+                    saved = store.put('schedules', job)
+                return self.send_json(saved)
             return self.send_json({'error': 'Not found'}, 404)
 
         def diagnostics(self):

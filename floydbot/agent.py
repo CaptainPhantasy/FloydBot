@@ -539,22 +539,47 @@ class Engine:
             self.scheduler_last_tick = time.time()
             autonomy.tick(self)
             for job in self.store.all('schedules'):
-                if not job.get('enabled') or job['next_run'] > time.time(): continue
-                interval = float(job.get('interval_minutes', 0)) * 60
-                job['enabled'] = interval > 0
-                job['next_run'] = time.time() + interval if interval else job['next_run']
+                if job.get('enabled') and job.get('next_run', 0) <= time.time():
+                    self.dispatch_schedule(job['id'])
+
+    def dispatch_schedule(self, schedule_id):
+        """Claim and dispatch one due schedule under the engine lock.
+
+        The lock serializes this with run creation, resume and bot deletion.
+        The schedule is re-read here, so a stale scheduler snapshot can never
+        recreate a deleted schedule or a conversation for a deleted bot.
+        """
+        with self.lock:
+            job = self.store.get('schedules', schedule_id)
+            if not job or not job.get('enabled') or job.get('next_run', 0) > time.time():
+                return None
+            bot = self.store.get('bots', job.get('bot_id') or 'floyd')
+            if not bot:
+                job['enabled'] = False
+                job['last_error'] = 'Bot no longer exists.'
+                job['next_run'] = time.time()
                 self.store.put('schedules', job)
-                try:
-                    chat = {'id': uid(), 'title': job['name'], 'bot_id': job.get('bot_id', 'floyd'),
-                            'created': time.time(), 'updated': time.time(), 'workspace': job.get('workspace', ''),
-                            'provider_id': job.get('provider_id', ''), 'archived': False}
-                    self.store.put('chats', chat)
-                    run = self.start(chat['id'], job['prompt'], job.get('mode', 'chat'), trigger='schedule')
-                    job['last_run_id'] = run['id']
-                    job['last_error'] = ''
-                except Exception as e:
-                    job['last_error'] = str(e)
-                self.store.put('schedules', job)
+                return None
+            interval = float(job.get('interval_minutes', 0)) * 60
+            job['enabled'] = interval > 0
+            job['next_run'] = time.time() + interval if interval else job['next_run']
+            self.store.put('schedules', job)
+            chat = None
+            run = None
+            try:
+                chat = {'id': uid(), 'title': job.get('name') or job.get('prompt', ''), 'bot_id': bot['id'],
+                        'created': time.time(), 'updated': time.time(), 'workspace': job.get('workspace', ''),
+                        'provider_id': job.get('provider_id', ''), 'archived': False}
+                self.store.put('chats', chat)
+                run = self.start(chat['id'], job['prompt'], job.get('mode', 'chat'), trigger='schedule')
+                job['last_run_id'] = run['id']
+                job['last_error'] = ''
+            except Exception as e:
+                job['last_error'] = str(e)
+                if chat:
+                    self.store.delete_chat(chat['id'])
+            self.store.put('schedules', job)
+            return run
 
     # ------------------------------------------------------------ coordination
     def wait_for_runs(self, ids, cancel=None, timeout=600):

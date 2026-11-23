@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from floydbot import bots, context
+from floydbot.agent import Engine
 from floydbot.store import Store, uid
 
 
@@ -123,6 +124,10 @@ class BotDeleteTest(unittest.TestCase):
         self.assertIsNotNone(self.store.task(self.other_task['id']))
         self.assertEqual(len(self.store.memories(bot_id=self.charlie['id'])), 1)
         self.assertIsNotNone(self.store.get('bots', 'floyd'))
+        engine = Engine(self.store)
+        self.assertIsNone(engine.dispatch_schedule(self.schedule['id']))
+        self.assertIsNone(self.store.get('schedules', self.schedule['id']))
+        self.assertFalse(any(chat.get('bot_id') == self.alpha['id'] for chat in self.store.all('chats')))
 
     def test_refuses_builtin_missing_and_active_bot(self):
         with self.assertRaisesRegex(ValueError, 'built-in'):
