@@ -69,6 +69,11 @@ class HostValidationTest(unittest.TestCase):
         self.assertTrue(browser_host_allowed(
             {'Host': 'mac-mini.example-tailnet.ts.net:8448'}, origins))
         self.assertFalse(browser_host_allowed({'Host': 'evil.example:8448'}, origins))
+        https = {'https://mac-mini.example-tailnet.ts.net'}
+        self.assertTrue(browser_host_allowed({'Host': 'mac-mini.example-tailnet.ts.net'}, https))
+        self.assertTrue(browser_host_allowed(
+            {'Host': 'mac-mini.example-tailnet.ts.net'}, {('https', 'mac-mini.example-tailnet.ts.net', 443)}))
+        self.assertFalse(browser_host_allowed({'Host': 'evil.example'}, https))
 
 
 if __name__ == '__main__':

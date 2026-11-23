@@ -79,14 +79,29 @@ def browser_host_allowed(headers, origins):
     host = (headers.get('Host') or '').strip().lower().rstrip('.')
     if not host:
         return False
+    try:
+        request = urllib.parse.urlsplit('//' + host)
+        if request.username is not None or request.password is not None or not request.hostname:
+            return False
+        request_port = request.port
+    except ValueError:
+        return False
     for origin in origins:
         try:
-            scheme, name, port = origin
-            authority = ('[%s]' % name if ':' in name else name) + ':' + str(port)
+            if isinstance(origin, str):
+                parsed = urllib.parse.urlsplit(origin)
+                scheme = parsed.scheme
+                name = parsed.hostname
+                port = parsed.port if parsed.port is not None else (443 if scheme == 'https' else 80)
+            else:
+                scheme, name, port = origin
+            if not name or name.lower().rstrip('.') != request.hostname:
+                continue
+            default_port = 443 if scheme == 'https' else 80
+            if request_port == port or (request_port is None and port == default_port):
+                return True
         except (TypeError, ValueError):
-            authority = urllib.parse.urlsplit(str(origin)).netloc
-        if authority.lower().rstrip('.') == host:
-            return True
+            continue
     return False
 
 
@@ -589,6 +604,8 @@ def make_server(port, directory):
                 if d.get('coding', {}).get('id') not in (None, '', 'builtin'):
                     coding.argv_for(d['coding'], 'configuration check')
                 return self.send_json(store.put('settings', settings))
+            if path == '/api/spending-reset':
+                return self.send_json({'reset': spending.reset(store)})
             if path == '/api/browser-logins':
                 return self.send_json(logins.save(store, d))
             if path == '/api/providers':
