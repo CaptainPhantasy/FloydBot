@@ -37,6 +37,15 @@ class ModelUninstallTest(unittest.TestCase):
         self.assertIsNone(self.store.get('model_imports', 'job'))
         self.assertNotIn('imported', self.store.get('providers', 'p')['models'])
 
+    def test_uninstall_targets_the_endpoint_where_the_model_was_imported(self):
+        self.store.put('model_imports', {'id': 'job', 'name': 'imported', 'provider_id': 'p',
+                                         'base_url': 'http://127.0.0.1:9999', 'status': 'complete'})
+        with patch.object(local_models.shutil, 'which', return_value='/usr/local/bin/ollama'), \
+             patch.object(local_models.subprocess, 'run', return_value=SimpleNamespace(returncode=0, stdout='', stderr='')) as run, \
+             patch.object(local_models.providers, 'sync', return_value={}):
+            local_models.uninstall(self.store, 'job', confirm=True)
+        self.assertEqual(run.call_args[1]['env']['OLLAMA_HOST'], 'http://127.0.0.1:9999')
+
     def test_a_second_profile_for_the_same_ollama_endpoint_blocks_uninstall(self):
         self.store.put('providers', {'id': 'p2', 'kind': 'ollama', 'name': 'Second',
                                      'base_url': 'http://127.0.0.1:11434',

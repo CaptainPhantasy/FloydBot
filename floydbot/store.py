@@ -1222,7 +1222,7 @@ class Store:
                           for chat in chats]}
         if not confirm:
             return plan
-        deleted = []
+        deleted, details = [], []
         cutoff = time.time() - max(1, float(older_than_days)) * 86400
         for chat in chats:
             current = self.get('chats', chat['id'])
@@ -1235,10 +1235,11 @@ class Store:
                 for artifact_id in result.get('artifact_ids', []):
                     (self.directory / 'thumbs' / (artifact_id + '.png')).unlink(missing_ok=True)
                 deleted.append(chat['id'])
+                details.append({'id': chat['id'], 'bot_id': current.get('bot_id') or 'floyd'})
             except ValueError:
                 pass
         self.audit('automatic-chats.clear', detail={'deleted': deleted})
-        return {**plan, 'deleted': deleted}
+        return {**plan, 'deleted': deleted, 'deleted_chats': details}
 
     def report_delete(self, identity):
         report = self.get('reports', identity)

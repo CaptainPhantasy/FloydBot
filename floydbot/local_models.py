@@ -74,7 +74,8 @@ def start(store, data):
     elif source.suffix.lower() != '.gguf':
         raise ValueError('Choose a GGUF file or a Safetensors model folder.')
     job = {'id': uid(), 'provider_id': profile['id'], 'name': name, 'path': str(source),
-           'status': 'running', 'started': time.time(), 'output': ''}
+           'base_url': profile.get('base_url', ''), 'status': 'running',
+           'started': time.time(), 'output': ''}
     cancel = threading.Event()
     with _lock: _active[job['id']] = cancel
     store.put('model_imports', job)
@@ -143,9 +144,12 @@ def uninstall(store, identity, confirm=False):
     variants = {base_name, base_name + ':latest'}
     settings = store.get('settings', 'main') or {}
     profiles = {item['id']: item for item in store.all('providers') if item.get('kind') == 'ollama'}
-    endpoint = _endpoint(provider)
+    import_url = str(job.get('base_url') or provider.get('base_url') or '')
+    endpoint = _endpoint({'base_url': import_url})
     matching = {item_id: item for item_id, item in profiles.items() if _endpoint(item) == endpoint}
-    matching[provider['id']] = provider
+    if _endpoint(provider) == endpoint:
+        matching[provider['id']] = provider
+    prune_ids = set(matching) | {provider['id']}
 
     def selects(record):
         provider_id = record.get('provider_id')
@@ -163,8 +167,9 @@ def uninstall(store, identity, confirm=False):
     default = selects({'provider_id': settings.get('provider_id'),
                        'model': settings.get('model')})
     active = [run for run in store.active_runs()
-              if run.get('provider_id') in matching
-              and base_name_of(run.get('model') or matching[run['provider_id']].get('model')) in variants]
+              if run.get('provider_id') in prune_ids
+              and base_name_of(run.get('model')
+                               or (matching.get(run['provider_id']) or provider).get('model')) in variants]
     blockers = {'bots': bots, 'chats': chats, 'schedules': schedules, 'default': default,
                 'active_runs': len(active)}
     plan = {'confirm': bool(confirm), 'model': name, 'provider': provider.get('name', ''),
@@ -178,11 +183,11 @@ def uninstall(store, identity, confirm=False):
     executable = shutil.which('ollama')
     if not executable: raise ValueError('Install Ollama on this Mac to uninstall model files.')
     result = subprocess.run([executable, 'rm', name], capture_output=True, text=True, timeout=300,
-                            env={**os.environ, 'OLLAMA_HOST': provider['base_url']})
+                            env={**os.environ, 'OLLAMA_HOST': import_url})
     if result.returncode:
         raise ValueError('Ollama could not remove the model: ' + (result.stderr or result.stdout or 'no detail')[-1000:])
     with store.lock:
-        for profile_id in matching:
+        for profile_id in prune_ids:
             current = store.get('providers', profile_id)
             if not current: continue
             current['models'] = [model for model in providers.saved_models(current)

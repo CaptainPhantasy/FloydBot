@@ -21,7 +21,9 @@ class Storage:
         tokens = self.data.get('tokens') or {}
         client = self.data.get('client') or {}
         for value in (tokens.get('access_token'), tokens.get('refresh_token'), client.get('client_secret')):
-            if value: providers.redact.register(str(value))
+            text = str(value or '')
+            if len(text) >= 12:
+                providers.redact.register(text)
 
     async def get_tokens(self):
         from mcp.shared.auth import OAuthToken
