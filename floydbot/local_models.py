@@ -147,9 +147,6 @@ def uninstall(store, identity, confirm=False):
     import_url = str(job.get('base_url') or provider.get('base_url') or '')
     endpoint = _endpoint({'base_url': import_url})
     matching = {item_id: item for item_id, item in profiles.items() if _endpoint(item) == endpoint}
-    if _endpoint(provider) == endpoint:
-        matching[provider['id']] = provider
-    prune_ids = set(matching) | {provider['id']}
 
     def selects(record):
         provider_id = record.get('provider_id')
@@ -167,9 +164,10 @@ def uninstall(store, identity, confirm=False):
     default = selects({'provider_id': settings.get('provider_id'),
                        'model': settings.get('model')})
     active = [run for run in store.active_runs()
-              if run.get('provider_id') in prune_ids
-              and base_name_of(run.get('model')
-                               or (matching.get(run['provider_id']) or provider).get('model')) in variants]
+              if run.get('provider_id') in matching or run.get('provider_id') == provider['id']]
+    active = [run for run in active
+              if base_name_of(run.get('model')
+                              or (matching.get(run['provider_id']) or provider).get('model')) in variants]
     blockers = {'bots': bots, 'chats': chats, 'schedules': schedules, 'default': default,
                 'active_runs': len(active)}
     plan = {'confirm': bool(confirm), 'model': name, 'provider': provider.get('name', ''),
@@ -187,7 +185,7 @@ def uninstall(store, identity, confirm=False):
     if result.returncode:
         raise ValueError('Ollama could not remove the model: ' + (result.stderr or result.stdout or 'no detail')[-1000:])
     with store.lock:
-        for profile_id in prune_ids:
+        for profile_id in matching:
             current = store.get('providers', profile_id)
             if not current: continue
             current['models'] = [model for model in providers.saved_models(current)
