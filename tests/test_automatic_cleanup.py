@@ -53,6 +53,7 @@ class AutomaticCleanupTest(unittest.TestCase):
         self.assertTrue(plan['chats'][0]['title'].startswith('Floyd'))
         result = self.store.clear_automatic_chats(30, confirm=True)
         self.assertEqual(result['deleted'], ['old-checkin'])
+        self.assertEqual(result['deleted_chats'], [{'id': 'old-checkin', 'bot_id': 'floyd'}])
         self.assertIsNone(self.store.get('chats', 'old-checkin'))
         self.assertEqual(self.store.messages('old-checkin'), [])
         self.assertIsNotNone(self.store.get('chats', 'recent-checkin'))

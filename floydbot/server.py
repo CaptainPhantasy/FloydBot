@@ -880,9 +880,13 @@ def make_server(port, directory):
             if path == '/api/automatic-chats-clear':
                 with engine.lock:
                     result = store.clear_automatic_chats(int(d.get('days') or 30), confirm=d.get('confirm') is True)
-                for chat_id in result.get('deleted', []):
+                for item in result.get('deleted_chats', []):
+                    chat_id = item['id']
                     folder = _chat_attachment_path(store, chat_id)
                     if folder.exists(): shutil.rmtree(folder, ignore_errors=True)
+                    transcript = (context.directory(store, item.get('bot_id') or 'floyd') /
+                                  'conversations' / (chat_id + '.json'))
+                    transcript.unlink(missing_ok=True)
                 return self.send_json(result)
             if path == '/api/model-uninstall':
                 return self.send_json(local_models.uninstall(store, d['id'], confirm=d.get('confirm') is True))
