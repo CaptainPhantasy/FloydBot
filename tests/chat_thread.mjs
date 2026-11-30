@@ -86,6 +86,10 @@ try {
     check(`${name}: send button is a comfortable tap target`, geo.send.width >= 40 && geo.send.height >= 40);
     check(`${name}: conversation options ${width < 1100 ? 'fold into one menu' : 'show inline'}`, width < 1100 ? geo.more !== 'none' && geo.actions === 'hidden' : geo.more === 'none' && geo.actions === 'visible');
     await page.screenshot({path:path.join(evidence, name + '-thread.png')});
+    await page.locator('#chat-history-toggle').click();
+    check(`${name}: Chats lists this bot's conversations`, await page.locator('#chat-history [data-history-chat]').count() >= 1);
+    await page.screenshot({path:path.join(evidence, name + '-chats.png')});
+    await page.keyboard.press('Escape');
     if (touch) {
       await page.locator('#conversation > .message.assistant .bubble').last().tap();
       check(`${name}: tapping a bot bubble shows Copy and Fork`, await page.locator('#conversation > .message.assistant.show-actions [data-copy-message]').isVisible());

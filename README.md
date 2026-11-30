@@ -90,9 +90,15 @@ Appearance controls work in both views. Background images are displayed in Visua
 
 ## Talk to a bot
 
-Tap a bot's card on Home or in **My bots** to open its conversation. Each conversation reads like Messages: the bot's replies sit on the left beside its portrait, your messages sit on the right in your color, and consecutive messages group into one turn. Tool steps appear as small steps inside the bot's turn; tap one to see its result. While the bot works, a typing bubble shows in the thread and the header says it is working.
+Tap a bot's card on Home or in **My bots** and its conversation opens as its own full screen: just you and that bot. Its replies sit on the left beside its portrait and yours on the right, like Messages. **Bots** goes back to where you came from.
 
-The header shows who you are talking to and which model it uses; tap the name for its profile, or **Bots** to go back to where you came from. On a phone or tablet, Export, Rename, Archive and Delete are under the options button. Hover over a bubble on a computer, or tap it on a phone, for Copy, Retry, Edit and Fork. A new conversation opens on the bot's introduction until you send the first message.
+- **Header:** the bot's name and the model it uses. Tap the name for its profile. **Chats** lists your past conversations with this bot; **New** starts a fresh one.
+- **Replies:** stream in as they are written, with a typing bubble first. Send turns into **Stop** while a reply streams. Code blocks show their language and a **Copy** button. Tool steps appear as small steps inside the bot's turn.
+- **Messages:** hover on a computer, or tap on a phone, for Copy, Retry and Fork on replies, and Edit and Fork on yours. Edit opens in the bubble; **Save & resend** asks again from there.
+- **Errors:** a failed reply says so in the thread with **Try again** and a link to the bot's model settings.
+- **Composer:** Enter sends, Shift + Enter adds a line, and **＋** attaches files. A new conversation opens on the bot's introduction with a few ways to start. If you scroll up while a reply arrives, **New messages** takes you back down.
+
+On a phone or tablet, Export, Rename, Archive and Delete are under the options button.
 
 ## Make the workspace yours
 
