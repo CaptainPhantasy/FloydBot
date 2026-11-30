@@ -1,0 +1,289 @@
+/* Conversations as a two-sided thread (2026-11-30).
+   The bot speaks from the left with its portrait; you answer from the right in the rust bubble.
+   Loaded last and scoped to #chat-view so the earlier card-style message rules do not leak in. */
+
+#chat-view{--bubble-bot:var(--reading-surface,var(--panel));--bubble-bot-line:var(--line);--bubble-you:#7a3a22;--bubble-you-ink:#fff1dc;--bubble-radius:20px;--bubble-tight:6px;--avatar-size:32px;--thread-max:980px;--ease-out:cubic-bezier(.2,.8,.2,1)}
+body.light #chat-view{--bubble-you:#8c4326;--bubble-you-ink:#fff6ea}
+
+/* The conversation is its own screen: the navigation rail, page header and team panel step aside. */
+body.chat-screen #sidebar,body.chat-screen #team-panel,body.chat-screen main>header,body.chat-screen #sidebar-scrim{display:none!important}
+body.chat-screen main{flex:1 1 auto;width:100%;max-width:none}
+body.chat-screen #chat-view{height:var(--app-height,100dvh);background:rgba(var(--surface-rgb,22,28,25),calc(var(--surface-alpha,.88) * .94))}
+body.chat-screen #chat-view .chat-toolbar{padding-top:max(10px,env(safe-area-inset-top))}
+#chat-view.screen-enter{animation:screen-in .28s var(--ease-out,cubic-bezier(.2,.8,.2,1)) both}
+@keyframes screen-in{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){#chat-view.screen-enter{animation:none}}
+
+/* Header: back to the staff, the bot you are talking to, and conversation actions. */
+#chat-view .chat-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:nowrap;padding:10px clamp(12px,2.4vw,24px);border-bottom:1px solid var(--line);background:var(--panel);position:relative;z-index:3;min-height:64px}
+#chat-view .chat-back{display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;color:var(--accent);padding:6px 8px 6px 2px;font-size:var(--type-body);min-height:40px;border-radius:10px;transition:background-color .2s var(--ease-out)}
+#chat-view .chat-back span{font-size:1.75rem;line-height:1;margin-top:-3px}
+#chat-view .chat-back b{font-weight:550}
+#chat-view .chat-back:hover{background:rgba(222,192,138,.1)}
+#chat-view .chat-peer{min-width:0;flex:0 1 auto}
+#chat-view .peer-card{display:flex;align-items:center;gap:10px;border:0;background:transparent;padding:4px 8px 4px 4px;border-radius:14px;min-width:0;text-align:left;color:var(--text);transition:background-color .2s var(--ease-out)}
+#chat-view .peer-card:hover{background:rgba(255,255,255,.05)}
+#chat-view .peer-card .bot-avatar{width:42px;height:42px;border-radius:50%;margin:0;flex:none;object-fit:cover;object-position:center 22%;font-size:var(--type-body);display:inline-flex}
+#chat-view .peer-text{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+#chat-view .peer-text strong{font-size:var(--type-body);font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#chat-view .peer-text small{font-size:var(--type-caption);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px}
+#chat-view .peer-text small.is-working{color:var(--accent)}
+#chat-view .peer-pulse{width:7px;height:7px;border-radius:50%;background:var(--accent);flex:none;animation:peer-pulse 1.4s ease-in-out infinite}
+#chat-view .bot-switch{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:var(--type-caption);margin-left:4px;white-space:nowrap}
+#chat-view .bot-switch select{max-width:180px;border:1px solid var(--line);border-radius:10px;padding:5px 8px;background:transparent;color:var(--text);font-size:var(--type-caption);font-weight:500}
+#chat-view .chat-toolbar #chat-workspace{max-width:260px}
+#chat-view .chat-more{display:none;border:1px solid var(--line);background:transparent;color:var(--text);border-radius:50%;width:40px;height:40px;min-height:40px;padding:0;font-size:.7rem;letter-spacing:1px;flex:none}
+#chat-view .chat-more[aria-expanded=true]{background:rgba(222,192,138,.14);border-color:var(--accent)}
+#chat-view .chat-actions{display:flex;align-items:center;gap:2px}
+#chat-view .chat-actions button{border:0;background:transparent;color:var(--muted);padding:6px 10px;border-radius:9px;font-size:var(--type-caption)}
+#chat-view .chat-actions button:hover{background:rgba(255,255,255,.06);color:var(--text)}
+#chat-view .chat-actions button.danger{color:var(--danger)}
+#chat-view.is-new .chat-actions button:not([hidden]){display:none}
+#chat-view.is-new .chat-more{display:none!important}
+
+/* Thread */
+#chat-view #conversation{display:flex;flex-direction:column;padding:18px max(clamp(14px,3vw,32px),calc((100% - var(--thread-max)) / 2)) 14px;max-width:none!important;overscroll-behavior:contain;scroll-behavior:auto}
+#chat-view #conversation>*{flex-shrink:0}
+#chat-view #conversation .message{display:flex;align-items:flex-end;gap:8px;max-width:none;width:100%;margin:14px 0 0;padding:0;border:0;border-radius:0;background:transparent;color:var(--text);font-size:var(--type-body);min-width:0}
+#chat-view #conversation .message.continued{margin-top:3px}
+#chat-view #conversation .message.user{justify-content:flex-end}
+#chat-view #conversation .message.assistant,#chat-view #conversation .message.tool-message{justify-content:flex-start}
+#chat-view #conversation>.message:first-child,#chat-view #conversation>.day-divider+.message{margin-top:4px}
+
+#chat-view .bubble-avatar{flex:0 0 var(--avatar-size);width:var(--avatar-size);height:var(--avatar-size);visibility:hidden;margin-bottom:2px}
+#chat-view .message.has-avatar .bubble-avatar{visibility:visible}
+#chat-view .bubble-avatar .bot-avatar{width:var(--avatar-size);height:var(--avatar-size);border-radius:50%;margin:0;object-fit:cover;object-position:center 22%;font-size:var(--type-caption);display:inline-flex}
+
+#chat-view .bubble-body{position:relative;display:flex;flex-direction:column;min-width:0;max-width:min(70%,680px)}
+#chat-view .message.user .bubble-body{align-items:flex-end;max-width:min(62%,600px)}
+#chat-view .message.assistant .bubble-body{align-items:flex-start}
+
+#chat-view #conversation .message-label{display:flex;align-items:baseline;gap:8px;margin:0 12px 4px;font-size:.75rem;font-weight:500;color:var(--muted);letter-spacing:0;line-height:1.3}
+#chat-view #conversation .message-label .sender{color:var(--text);font-weight:650;font-size:var(--type-caption)}
+#chat-view #conversation .message-label time{font-variant-numeric:tabular-nums}
+#chat-view #conversation .message.continued .message-label{display:none}
+
+#chat-view .bubble{position:relative;max-width:100%;min-width:0;padding:9px 14px 10px;border-radius:var(--bubble-radius);background:var(--bubble-bot);border:1px solid var(--bubble-bot-line);color:var(--text);box-shadow:0 1px 1px rgba(0,0,0,.12)}
+#chat-view .message.user .bubble{background:var(--bubble-you);border-color:transparent;color:var(--bubble-you-ink)}
+/* Bubbles in one turn hug each other; the last one carries the tail corner toward its speaker. */
+#chat-view .message.assistant.continued .bubble{border-top-left-radius:var(--bubble-tight)}
+#chat-view .message.assistant:not(.tail) .bubble{border-bottom-left-radius:var(--bubble-tight)}
+#chat-view .message.user.continued .bubble{border-top-right-radius:var(--bubble-tight)}
+#chat-view .message.user:not(.tail) .bubble{border-bottom-right-radius:var(--bubble-tight)}
+#chat-view .message.assistant.tail .bubble{border-bottom-left-radius:4px}
+#chat-view .message.user.tail .bubble{border-bottom-right-radius:4px}
+
+#chat-view #conversation .message-content{background:none;border:0;padding:0;margin:0;display:block;font-size:var(--type-body);line-height:1.5;color:inherit;white-space:normal;overflow-wrap:break-word;max-width:68ch}
+#chat-view #conversation .message.user .message-content{white-space:pre-wrap}
+#chat-view #conversation .message-content p{margin:0 0 .65em}
+#chat-view #conversation .message-content> :last-child{margin-bottom:0}
+#chat-view #conversation .message-content pre{margin:.6em 0;border-radius:10px;max-width:100%;overflow-x:auto}
+#chat-view #conversation .message.user .message-content a,#chat-view #conversation .message.user .message-content code{color:inherit}
+#chat-view #conversation .message.user .message-content code{background:rgba(0,0,0,.2);border-color:rgba(255,255,255,.18)}
+#chat-view .bubble .attachment-line{display:block;margin-top:6px;font-size:var(--type-caption);opacity:.85;color:inherit}
+
+/* Reasoning and tool steps belong to the bot's turn, indented past its portrait. */
+#chat-view #conversation .reasoning{margin:0 0 6px;padding:0 0 0 12px;border-left:2px solid var(--line);max-width:100%}
+#chat-view #conversation details.reasoning summary{font-size:var(--type-caption);color:var(--muted);cursor:pointer}
+#chat-view #conversation .message.tool-message{margin-top:4px;padding-left:calc(var(--avatar-size) + 8px)}
+#chat-view #conversation .message.tool-message .tool-card{max-width:min(70%,680px);border-radius:14px;padding:6px 12px;background:transparent;border:1px dashed var(--line);font-size:var(--type-caption)}
+#chat-view #conversation .message.tool-message .tool-card[open]{background:rgba(0,0,0,.18);border-style:solid;width:min(70%,680px)}
+#chat-view #conversation .tool-card summary{color:var(--muted);display:flex;align-items:center;gap:6px;list-style:none}
+#chat-view #conversation .tool-card summary::-webkit-details-marker{display:none}
+#chat-view #conversation .tool-mark{color:var(--accent);font-size:.8em}
+#chat-view #conversation .tool-message.failed .tool-mark,#chat-view #conversation .tool-message.failed summary{color:var(--danger)}
+#chat-view #conversation .tool-message+.message:not(.tool-message).continued{margin-top:4px}
+#chat-view .live-tools{margin:6px 12px 0;gap:2px}
+#chat-view .live-status{color:var(--accent)}
+
+/* Copy, Retry, Edit and Fork: beside the bubble on hover, under it after a tap on touch screens. */
+#chat-view #conversation .message-actions{position:absolute;top:-16px;z-index:2;display:flex;gap:4px;margin:0;padding:3px;border-radius:999px;background:rgb(var(--surface-rgb,22,28,25));border:1px solid var(--line);box-shadow:0 6px 18px rgba(0,0,0,.28);opacity:0;pointer-events:none;transform:translateY(4px);transition:opacity .18s var(--ease-out),transform .18s var(--ease-out)}
+#chat-view #conversation .message.assistant .message-actions{left:10px}
+#chat-view #conversation .message.user .message-actions{right:10px}
+#chat-view #conversation .message:hover .message-actions,#chat-view #conversation .message:focus-within .message-actions{opacity:1;pointer-events:auto;transform:none}
+#chat-view #conversation .message-actions button{min-height:0;padding:4px 10px;border-radius:999px;border:1px solid transparent;background:transparent;color:var(--muted);font-size:.75rem;white-space:nowrap}
+#chat-view #conversation .message-actions button:hover{color:var(--text);border-color:var(--accent)}
+@media (hover:none){
+  #chat-view #conversation .message-actions{position:static;display:none;opacity:1;transform:none;pointer-events:auto;margin:6px 4px 2px;background:transparent;border:0;box-shadow:none;padding:0}
+  #chat-view #conversation .message.show-actions .message-actions{display:flex}
+  #chat-view #conversation .message-actions button{min-height:36px;padding:6px 12px;font-size:var(--type-caption);border-color:var(--line);background:var(--panel)}
+  #chat-view #conversation .message.show-actions .bubble{filter:brightness(1.08)}
+}
+
+/* Typing indicator while the bot works, replaced by its words as they stream in. */
+#chat-view .typing{display:flex;gap:5px;align-items:center;height:20px;padding:0 2px}
+#chat-view .typing i{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:typing-dot 1.2s ease-in-out infinite}
+#chat-view .typing i:nth-child(2){animation-delay:.16s}
+#chat-view .typing i:nth-child(3){animation-delay:.32s}
+#chat-view .live-message.has-text .typing{display:none}
+#chat-view .live-message:not(.has-text) .message-content{display:none}
+
+/* Dividers, notes and receipts sit centered between turns. */
+#chat-view .day-divider{display:flex;justify-content:center;margin:20px 0 8px;font-size:.75rem;color:var(--muted);font-weight:550}
+#chat-view .day-divider span{padding:3px 10px;border-radius:999px;background:rgba(var(--surface-rgb,22,28,25),.55)}
+#chat-view #conversation .run-status{align-self:flex-start;margin:6px 0 0 calc(var(--avatar-size) + 20px);padding:0;border:0;background:transparent;font-size:.75rem;color:var(--muted);max-width:none}
+#chat-view #conversation .run-error{align-self:flex-start;margin:8px 0 0 calc(var(--avatar-size) + 8px);max-width:min(70%,680px);border-radius:14px}
+#chat-view #conversation .team-chat-note{align-self:center;max-width:640px;margin:0 auto 8px;border:1px solid var(--line);border-radius:12px;text-align:center}
+#chat-view #conversation .run-recovery,#chat-view #conversation .question-card,#chat-view #conversation .artifact-strip{max-width:680px;width:100%;margin:14px 0 0 calc(var(--avatar-size) + 8px)}
+#chat-view #conversation .load-older{align-self:center}
+
+/* A new conversation opens on the bot itself, carried over from its staff card. */
+#chat-view .chat-intro{margin:auto;padding:40px 16px;text-align:center;display:flex;flex-direction:column;align-items:center;max-width:460px}
+#chat-view .chat-intro .bot-avatar{width:96px;height:96px;border-radius:50%;object-fit:cover;object-position:center 22%;margin:0 0 14px;font-size:2rem;box-shadow:0 0 0 4px rgba(var(--surface-rgb,22,28,25),.9),0 0 0 5px var(--line)}
+#chat-view .chat-intro h2{font:400 var(--type-title)/1.2 Georgia,'Times New Roman',serif;margin:0 0 4px;color:var(--text)}
+#chat-view .chat-intro .intro-role{margin:0;color:var(--accent);font-size:var(--type-caption);font-weight:550}
+#chat-view .chat-intro .intro-mission{margin:12px 0 0;color:var(--muted);font-size:var(--type-caption);line-height:1.55}
+#chat-view .chat-intro .intro-hint{margin:18px 0 0;color:var(--muted);font-size:.75rem}
+
+/* Composer: one rounded field, attach on the left, send on the right. */
+#chat-view .composer-wrap{position:relative;max-width:none!important;width:100%;margin:0;padding:8px max(clamp(12px,3vw,32px),calc((100% - var(--thread-max)) / 2)) max(12px,env(safe-area-inset-bottom));background:linear-gradient(to top,rgba(var(--surface-rgb,22,28,25),calc(var(--surface-alpha,.88) * .9)) 70%,transparent)}
+#chat-view .composer{border-radius:24px;border:1px solid var(--line);background:var(--bubble-bot);box-shadow:0 2px 14px rgba(0,0,0,.18);transition:border-color .2s var(--ease-out),box-shadow .2s var(--ease-out)}
+#chat-view .composer:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px rgba(222,192,138,.16)}
+#chat-view .composer-row{display:flex;align-items:flex-end;gap:6px;padding:6px}
+#chat-view .composer-row #prompt{flex:1;min-width:0;display:block;min-height:24px;max-height:200px;padding:10px 4px;margin:0;border:0;background:transparent;box-shadow:none;resize:none;color:var(--text);font-size:max(16px,var(--type-body));line-height:1.4;overflow-y:auto}
+#chat-view .composer-row #prompt:focus{outline:none}
+#chat-view .composer-row #attach,#chat-view .composer-row #send{flex:none;width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:1.1rem;line-height:1;transition:transform .2s var(--ease-out),background-color .2s var(--ease-out),opacity .2s var(--ease-out)}
+#chat-view .composer-row #attach{border:1px solid var(--line);background:transparent;color:var(--muted)}
+#chat-view .composer-row #attach:hover{color:var(--text);border-color:var(--accent)}
+#chat-view .composer-row #send{border:0;background:var(--bubble-you);color:var(--bubble-you-ink);font-weight:700}
+#chat-view .composer-row #send:not(:disabled):hover{transform:translateY(-1px)}
+#chat-view .composer-row #send:not(:disabled):active{transform:scale(.92)}
+#chat-view .composer-row #send:disabled{opacity:.38;cursor:default}
+#chat-view .composer-row #stop{flex:none;height:40px;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--danger);background:transparent;color:var(--danger);font-size:var(--type-caption)}
+#chat-view .composer-bottom{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;padding:0 12px 6px 52px;min-height:0}
+#chat-view .composer-bottom select,#chat-view .composer-bottom #mode-label{font-size:.75rem;color:var(--muted);background:transparent;border:0;padding:2px 4px;min-height:24px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#chat-view .composer-note{display:flex;justify-content:space-between;gap:12px;margin:6px 8px 0;padding:0;background:transparent;font-size:.75rem;color:var(--muted)}
+#chat-view #jump-to-latest{position:absolute;left:50%;bottom:calc(100% + 4px);transform:translateX(-50%);background:var(--panel);box-shadow:0 4px 16px rgba(0,0,0,.25);font-size:var(--type-caption);white-space:nowrap}
+
+/* Text view: same thread, flatter surfaces and no portraits. */
+[data-interface=text] #chat-view{--avatar-size:0px;--bubble-you:#5d3a2b}
+[data-interface=text] #chat-view .bubble-avatar{display:none}
+[data-interface=text] #chat-view #conversation .message{gap:0}
+[data-interface=text] #chat-view .bubble{box-shadow:none}
+[data-interface=text] #chat-view .peer-card .bot-avatar{display:none}
+
+/* Motion that answers an action: your message lands from the right, the bot's turn from the left. */
+#chat-view .message.arrive{animation:bubble-in .26s var(--ease-out) both}
+#chat-view .message.user.arrive{transform-origin:100% 100%}
+#chat-view .message.assistant.arrive{transform-origin:0 100%}
+@keyframes bubble-in{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes typing-dot{0%,60%,100%{opacity:.35;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
+@keyframes peer-pulse{0%,100%{opacity:.4}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){
+  #chat-view .message.arrive,#chat-view .typing i,#chat-view .peer-pulse{animation:none}
+  #chat-view .composer-row #send,#chat-view #conversation .message-actions{transition:none}
+}
+
+/* Tablet: options fold into one menu; bubbles get more of the width. */
+@media (max-width:1099px){
+  #chat-view .chat-toolbar #chat-workspace{display:none}
+  #chat-view .chat-more{display:inline-flex;align-items:center;justify-content:center}
+  #chat-view .chat-actions{position:absolute;right:clamp(12px,2.4vw,24px);top:calc(100% - 4px);flex-direction:column;align-items:stretch;min-width:190px;padding:6px;border:1px solid var(--line);border-radius:14px;background:rgb(var(--surface-rgb,22,28,25));box-shadow:0 12px 32px rgba(0,0,0,.35);opacity:0;visibility:hidden;transform:translateY(-6px) scale(.98);transform-origin:top right;transition:opacity .2s var(--ease-out),transform .2s var(--ease-out),visibility 0s linear .2s}
+  #chat-view .chat-actions.open{opacity:1;visibility:visible;transform:none;transition:opacity .2s var(--ease-out),transform .2s var(--ease-out)}
+  #chat-view .chat-actions button{text-align:left;padding:10px 12px;min-height:44px;font-size:var(--type-body);color:var(--text)}
+  #chat-view .bubble-body{max-width:80%}
+  #chat-view .message.user .bubble-body{max-width:74%}
+  #chat-view #conversation .message.tool-message .tool-card,#chat-view #conversation .message.tool-message .tool-card[open],#chat-view #conversation .run-error{max-width:80%}
+  #chat-view .composer-tagline{display:none}
+}
+
+/* Phone: a compact header like Messages, larger bubbles, no hint row. */
+@media (max-width:700px){
+  #chat-view{--avatar-size:28px;--bubble-radius:18px}
+  #chat-view .chat-toolbar{gap:4px;padding:6px 8px;min-height:56px}
+  #chat-view .chat-back b{display:none}
+  #chat-view .chat-back{padding:6px 6px 6px 0;min-width:36px;min-height:44px}
+  #chat-view .chat-peer{flex:1}
+  #chat-view .peer-card .bot-avatar{width:36px;height:36px}
+  #chat-view .bot-switch{display:none}
+  #chat-view.is-new .bot-switch{display:inline-flex;margin-left:auto}
+  #chat-view.is-new .bot-switch span{display:none}
+  #chat-view.is-new .bot-switch select{max-width:130px;min-height:40px}
+  #chat-view .chat-toolbar>.spacer{display:none}
+  #chat-view .chat-more{width:44px;height:44px;min-height:44px}
+  #chat-view #conversation{padding:12px 10px 10px}
+  #chat-view .bubble-body{max-width:86%}
+  #chat-view .message.user .bubble-body{max-width:80%}
+  #chat-view #conversation .message-content{font-size:var(--type-body)}
+  #chat-view #conversation .message.tool-message .tool-card,#chat-view #conversation .message.tool-message .tool-card[open],#chat-view #conversation .run-error{max-width:86%;width:auto}
+  #chat-view #conversation .run-recovery,#chat-view #conversation .question-card,#chat-view #conversation .artifact-strip{margin-left:0}
+  #chat-view .composer-wrap{padding:6px 8px max(8px,env(safe-area-inset-bottom))}
+  #chat-view .composer-row #attach,#chat-view .composer-row #send{width:44px;height:44px;min-height:44px}
+  #chat-view .composer-row #prompt{padding:12px 4px}
+  #chat-view .composer-bottom{padding-left:56px}
+  #chat-view .composer-bottom select,#chat-view .composer-bottom #mode-label{min-height:32px}
+  #chat-view .composer-note .composer-hint{display:none}
+  #chat-view .composer-note{margin:0}
+  #chat-view .chat-intro{padding:28px 12px}
+  #chat-view .chat-intro .bot-avatar{width:80px;height:80px}
+}
+
+/* Header controls for this bot's conversations (2026-11-30). */
+#chat-view{position:relative}
+#chat-view .chat-icon-button{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:transparent;color:var(--text);border-radius:999px;padding:0 12px;height:36px;min-height:36px;font-size:var(--type-caption);flex:none;transition:background-color .2s var(--ease-out),border-color .2s var(--ease-out)}
+#chat-view .chat-icon-button span{font-size:1rem;line-height:1;color:var(--accent)}
+#chat-view .chat-icon-button b{font-weight:550}
+#chat-view .chat-icon-button:hover,#chat-view .chat-icon-button[aria-expanded=true]{background:rgba(222,192,138,.12);border-color:var(--accent)}
+
+/* Conversation list for this bot: a drawer from the left, over the thread. */
+#chat-view .chat-history{position:absolute;z-index:6;top:64px;left:0;bottom:0;width:min(320px,86vw);display:flex;flex-direction:column;background:rgb(var(--surface-rgb,22,28,25));border-right:1px solid var(--line);box-shadow:18px 0 48px rgba(0,0,0,.35);animation:history-in .24s var(--ease-out) both}
+#chat-view .chat-history[hidden]{display:none}
+@keyframes history-in{from{opacity:0;transform:translateX(-16px)}to{opacity:1;transform:none}}
+#chat-view .history-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 14px 8px}
+#chat-view .history-head strong{font-size:var(--type-body);font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#chat-view .history-head button{border:0;background:transparent;color:var(--muted);font-size:1.4rem;width:40px;height:40px;min-height:40px;border-radius:50%}
+#chat-view .history-new{margin:0 12px 8px;display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--text);padding:10px 12px;min-height:44px;font-size:var(--type-caption);text-align:left}
+#chat-view .history-new span{color:var(--accent)}
+#chat-view .history-list{flex:1;overflow:auto;padding:0 8px 12px;display:flex;flex-direction:column;gap:2px}
+#chat-view .history-list button{display:flex;flex-direction:column;gap:2px;align-items:flex-start;text-align:left;border:0;background:transparent;color:var(--text);padding:9px 10px;border-radius:10px;min-height:44px;width:100%}
+#chat-view .history-list button span{font-size:var(--type-caption);font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+#chat-view .history-list button small{font-size:.75rem;color:var(--muted)}
+#chat-view .history-list button:hover{background:rgba(255,255,255,.05)}
+#chat-view .history-list button.active{background:rgba(222,192,138,.14)}
+#chat-view .history-empty{color:var(--muted);font-size:var(--type-caption);padding:8px 10px}
+
+/* Code blocks in replies: a quiet header with the language and Copy. */
+#chat-view #conversation .code-block{margin:.7em 0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:rgba(6,10,8,.55);max-width:100%}
+#chat-view #conversation .code-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 6px 4px 12px;font-size:.75rem;color:var(--muted);border-bottom:1px solid var(--line)}
+#chat-view #conversation .code-copy{border:0;background:transparent;color:var(--muted);font-size:.75rem;padding:4px 10px;min-height:28px;border-radius:8px}
+#chat-view #conversation .code-copy:hover{color:var(--text);background:rgba(255,255,255,.06)}
+#chat-view #conversation .code-block pre{margin:0;border:0;border-radius:0;background:transparent;padding:12px 14px;max-height:480px}
+#chat-view #conversation .message.assistant .bubble:has(.code-block){width:100%}
+
+/* A failed reply reads as the bot telling you, with a way forward. */
+#chat-view #conversation .run-error{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1px solid rgba(244,170,160,.45);background:rgba(90,40,32,.35);color:var(--text);border-radius:18px 18px 18px 4px}
+#chat-view #conversation .run-error strong{color:var(--danger);font-weight:650;font-size:var(--type-caption)}
+#chat-view #conversation .run-error span{font-size:var(--type-caption);color:var(--muted);overflow-wrap:anywhere}
+#chat-view .run-error-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+#chat-view .run-error-actions button{border:1px solid var(--line);background:transparent;color:var(--text);border-radius:999px;padding:6px 14px;min-height:36px;font-size:var(--type-caption)}
+#chat-view .run-error-actions button.primary{background:var(--bubble-you);border-color:transparent;color:var(--bubble-you-ink)}
+
+/* Starter prompts on a new conversation. */
+#chat-view .starters{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:22px}
+#chat-view .starter{border:1px solid var(--line);background:var(--bubble-bot);color:var(--text);border-radius:999px;padding:8px 14px;min-height:40px;font-size:var(--type-caption);text-align:left;max-width:100%;transition:border-color .2s var(--ease-out),transform .2s var(--ease-out)}
+#chat-view .starter:hover{border-color:var(--accent);transform:translateY(-1px)}
+
+/* Editing a sent message in place. */
+#chat-view .message.editing .bubble-body{max-width:min(80%,680px);width:100%}
+#chat-view .message.editing .bubble{width:100%;background:var(--bubble-bot);border-color:var(--accent);color:var(--text)}
+#chat-view .edit-box{width:100%;min-height:72px;max-height:320px;border:0;background:transparent;color:var(--text);font:inherit;font-size:max(16px,var(--type-body));line-height:1.45;resize:none;padding:0}
+#chat-view .edit-box:focus{outline:none}
+#chat-view .edit-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+#chat-view .edit-actions button{border:1px solid var(--line);background:transparent;color:var(--text);border-radius:999px;padding:6px 14px;min-height:36px;font-size:var(--type-caption)}
+#chat-view .edit-actions button.primary{background:var(--bubble-you);border-color:transparent;color:var(--bubble-you-ink)}
+#chat-view .message.editing .message-actions{display:none!important}
+
+/* While a reply streams, Send becomes Stop in the same place. */
+#chat-view .composer-row #stop{width:40px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;border:0;background:var(--text);color:rgb(var(--surface-rgb,22,28,25));font-size:.7rem}
+#chat-view .composer-row #stop[hidden]{display:none}
+#chat-view .composer-row #stop:not([hidden])~#send{display:none}
+body.chat-screen .offline-banner{top:76px;bottom:auto}
+
+@media (max-width:1099px){#chat-view .chat-icon-button b{display:none}#chat-view .chat-icon-button{width:40px;height:40px;min-height:40px;padding:0;justify-content:center}}
+@media (max-width:700px){
+  #chat-view .chat-icon-button{width:44px;height:44px;min-height:44px}
+  #chat-view .composer-row #stop{width:44px;height:44px;min-height:44px}
+  #chat-view .chat-history{top:56px;width:min(320px,88vw)}
+  #chat-view .starters{flex-direction:column;align-items:stretch}
+}
+@media (prefers-reduced-motion:reduce){#chat-view .chat-history{animation:none}#chat-view .starter{transition:none}}

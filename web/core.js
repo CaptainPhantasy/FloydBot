@@ -164,7 +164,11 @@ async function searchConversations(q) {
 
 view = function(name, opts={}) {
   if (name === 'prompts') { selectedStaff = selectedStaff || $('#bot-select').value || 'floyd'; staffTab = 'mind'; name = 'bot-detail'; }
+  const entering = name === 'chat' && !document.body.classList.contains('chat-screen');
   baseView(name);
+  // A conversation is its own full screen: just you and the bot, with Back to the staff.
+  document.body.classList.toggle('chat-screen', name === 'chat');
+  if (entering) { const v = $('#chat-view'); v.classList.remove('screen-enter'); void v.offsetWidth; v.classList.add('screen-enter'); }
   if (name === 'bots') $('#page-title').textContent = 'My bots';
   if (name === 'tasks') renderTasks();
   if (name === 'library') renderLibrary();
@@ -191,6 +195,7 @@ async function openChat(id, follow=true, opts={}) {
   }
   currentChat = id;
   const typedAt = composerEpoch;
+  if (['dashboard','bots','bot-detail'].includes(currentView)) chatReturnView = currentView;
   view('chat', {route:false});
   const data = await api('chats/' + encodeURIComponent(id));
   if (request !== chatRequest || currentChat !== id) return;
@@ -202,11 +207,15 @@ async function openChat(id, follow=true, opts={}) {
   const report = (data.runs || []).find(r => r.report_id);
   const artifacts = data.artifacts || [];
   const olderButton = data.has_more ? `<button class="load-older" id="load-older">Load earlier messages</button>` : '';
+  const thread = (data.messages || []).map(renderMessage).join('');
+  const running = (data.runs || []).some(r => r.status === 'running' || r.status === 'waiting' || r.status === 'queued');
   $('#conversation').innerHTML = olderButton + (parent ? `<div class="team-chat-note">${botAvatar(bot,'avatar-small')} ${esc(bot.name)} · ${bot.report_only_to_orchestrator?'Reports only to':'Assigned to'} ${esc(parent.name)}. You can work with this bot directly.${report?' Latest report delivered.':''}</div>` : '')
-    + (data.messages || []).map(renderMessage).join('')
+    + (!thread && !data.has_more && !running ? renderChatIntro(bot) : '')
+    + thread
     + renderArtifactStrip(artifacts);
+  layoutThread(); markArrivals(id);
   const run = (data.runs || [])[0];
-  if (run?.error) $('#conversation').insertAdjacentHTML('beforeend', `<div class="run-error">${esc(run.error)}</div>`);
+  if (run?.error) $('#conversation').insertAdjacentHTML('beforeend', `<div class="run-error" role="alert"><strong>${esc(botDisplayName(bot))} couldn’t finish that reply.</strong><span>${esc(run.error)}</span>${run.status!=='running'&&run.status!=='waiting'?`<div class="run-error-actions"><button type="button" class="primary" data-retry-failed="${esc(run.id)}">Try again</button><button type="button" data-open-bot-model="${esc(bot?.id||'')}">Check its model</button></div>`:''}</div>`);
   if (run && run.status !== 'running' && run.status !== 'waiting') $('#conversation').insertAdjacentHTML('beforeend', `<div class="run-status">${esc(run.status)} · ${Math.max(0,(run.finished-run.started)).toFixed(1)}s${run.usage?.output_tokens?' · '+run.usage.output_tokens+' output tokens':''}</div>`);
   if (run?.resumable) {
     $('#conversation').insertAdjacentHTML('beforeend', `<div class="run-recovery"><p>This run was interrupted. Resume continues from the saved step; a tool call that was in flight is marked unknown instead of being replayed.</p><button class="primary" id="resume-run" type="button">Resume interrupted work</button></div>`);
@@ -220,12 +229,14 @@ async function openChat(id, follow=true, opts={}) {
   activeRun = (data.runs || []).find(r => r.status === 'running' || r.status === 'waiting') || null;
   document.querySelectorAll('[data-edit-message],[data-retry-run]').forEach(b=>b.disabled=!!activeRun);
   $('#send').disabled = !!activeRun; $('#stop').hidden = !activeRun;
+  renderChatPeer(); if (!$('#chat-history').hidden) renderChatHistory();
   bindMessageActions(); bindQuestionCard();
   if (data.has_more) $('#load-older').onclick = safe(async () => {
     const older = await api('chats/' + encodeURIComponent(id) + '?limit=500&before=' + encodeURIComponent(data.before));
     const holder = document.createElement('div'); holder.innerHTML = older.messages.map(renderMessage).join('');
     const first = $('#conversation').querySelector('.message');
     while (holder.firstChild) $('#conversation').insertBefore(holder.firstChild, first);
+    layoutThread(); markArrivals(currentChat);
     bindMessageActions();
     if (!older.has_more) $('#load-older')?.remove(); else data.before = older.before;
   });
@@ -257,21 +268,178 @@ welcome = function() {
   const draft = readDraft(null); if (draft) { $('#prompt').value = draft.body || ''; attachments = draft.attachments || []; }
   renderAttachments();
   syncComposerHeight();
-  renderChatList(); updateConnectionLabel();
+  renderChatList(); updateConnectionLabel(); renderChatPeer();
 };
 
+/* Conversation thread: iMessage-style bubbles. The bot speaks on the left, you on the right. */
+let threadSeen = {chat:null, ids:new Set()};
+let chatReturnView = 'dashboard';
+const chatPeerBot = () => state?.bots?.find(b => b.id === (state.chats.find(c => c.id === currentChat)?.bot_id || $('#bot-select').value));
+function clockTime(ts) {
+  if (!ts) return '';
+  return new Date(ts * 1000).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+}
+function dayKey(ts) { const d = new Date(ts * 1000); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); }
+function dayLabel(ts) {
+  const d = new Date(ts * 1000), today = new Date(), yesterday = new Date(Date.now() - 86400000);
+  if (dayKey(ts) === dayKey(today / 1000)) return 'Today';
+  if (dayKey(ts) === dayKey(yesterday / 1000)) return 'Yesterday';
+  const sameYear = d.getFullYear() === today.getFullYear();
+  return d.toLocaleDateString([], sameYear ? {weekday:'long', month:'long', day:'numeric'} : {month:'long', day:'numeric', year:'numeric'});
+}
+function botDisplayName(b) { return typeof shortName === 'function' ? shortName(b) : (b?.name || 'Floyd'); }
+function botRole(b) { return typeof roleFor === 'function' ? roleFor(b) : (b?.is_orchestrator ? 'Orchestrator' : 'Assistant'); }
+
 function renderMessage(m) {
+  const created = Number(m.created) || 0;
   if (m.role === 'tool') {
     const failed = toolFailed(m.content) || m.status === 'error';
     const result = m.tool_result || {};
-    return `<article class="message tool-message" data-message-id="${esc(m.id||'')}"><details class="tool-card"><summary>${failed?'Could not finish:':'✓'} ${esc(toolLabel(m.name))}${m.status==='unknown'?' · outcome unknown':''}</summary><pre>${esc(m.content)}</pre>${result.artifact_path?`<p class="artifact-link">Saved result: <a href="/api/file-download?path=${encodeURIComponent(result.artifact_path)}" download>open artifact</a></p>`:''}</details></article>`;
+    return `<article class="message tool-message ${failed?'failed':''}" data-side="bot" data-created="${created}" data-message-id="${esc(m.id||'')}"><details class="tool-card"><summary><span class="tool-mark" aria-hidden="true">${failed?'✕':'✓'}</span>${failed?'Could not finish: ':''}${esc(toolLabel(m.name))}${m.status==='unknown'?' · outcome unknown':''}</summary><pre>${esc(m.content)}</pre>${result.artifact_path?`<p class="artifact-link">Saved result: <a href="/api/file-download?path=${encodeURIComponent(result.artifact_path)}" download>open artifact</a></p>`:''}</details></article>`;
   }
+  const user = m.role === 'user';
+  const text = String(m.content || '');
+  const files = m.attachments || [];
+  if (!user && !text.trim() && !m.reasoning && !files.length) return '';
   const b = state.bots.find(x => x.id === (m.bot_id || state.chats.find(c => c.id === currentChat)?.bot_id));
-  const actions = m.role === 'user'
-    ? `<div class="message-actions"><button data-edit-message="${esc(m.id||'')}" data-message-text="${esc(m.content||'')}">Edit</button><button data-fork-message="${esc(m.id||'')}">Fork</button></div>`
+  const actions = user
+    ? `<div class="message-actions"><button data-edit-message="${esc(m.id||'')}" data-message-text="${esc(text)}">Edit</button><button data-fork-message="${esc(m.id||'')}">Fork</button></div>`
     : `<div class="message-actions"><button data-copy-message>Copy</button>${m.tool_calls||!m.run_id?'':`<button data-retry-run="${esc(m.run_id)}">Retry</button>`}<button data-fork-message="${esc(m.id||'')}">Fork</button></div>`;
   const reasoning = m.reasoning ? `<details class="reasoning"><summary>Reasoning</summary><pre>${esc(m.reasoning)}</pre></details>` : '';
-  return `<article class="message ${esc(m.role)}" data-message-id="${esc(m.id||'')}"><div class="message-label">${m.role==='user'?'YOU':botAvatar(b,'avatar-small')+' '+esc(b?.name||'FLOYDBOT')}${m.partial?' · partial response':''}</div>${reasoning}<div class="message-content">${messageContent(m.content,m.role)}</div>${(m.attachments||[]).map(a=>`<small class="subtle attachment-line">▤ ${esc(a.name)}</small>`).join('')}${actions}</article>`;
+  const when = created ? `<time datetime="${new Date(created*1000).toISOString()}">${esc(clockTime(created))}</time>` : '';
+  const label = user
+    ? `<div class="message-label"><span class="sr-only">You</span>${when}${m.partial?'<span>Partial</span>':''}</div>`
+    : `<div class="message-label"><span class="sender">${esc(botDisplayName(b))}</span>${when}${m.partial?'<span>Partial response</span>':''}</div>`;
+  const avatar = user ? '' : `<div class="bubble-avatar" aria-hidden="true">${botAvatar(b,'avatar-small')}</div>`;
+  const bubble = text.trim() || files.length
+    ? `<div class="bubble">${text.trim()?`<div class="message-content">${messageContent(text,m.role)}</div>`:''}${files.map(a=>`<small class="attachment-line">▤ ${esc(a.name)}</small>`).join('')}</div>`
+    : '';
+  return `<article class="message ${esc(m.role)}" data-side="${user?'user':'bot'}" data-created="${created}" data-message-id="${esc(m.id||'')}">${avatar}<div class="bubble-body">${label}${reasoning}${bubble}${actions}</div></article>`;
+}
+
+/* Group consecutive messages, add day dividers and decide which bubble carries the tail and avatar. */
+function layoutThread() {
+  const root = $('#conversation'); if (!root) return;
+  root.querySelectorAll(':scope > .day-divider').forEach(n => n.remove());
+  const items = [...root.querySelectorAll(':scope > .message[data-side]')];
+  let prev = null, prevDay = '';
+  items.forEach((el, i) => {
+    const created = Number(el.dataset.created) || 0;
+    const day = created ? dayKey(created) : prevDay;
+    if (created && day !== prevDay) {
+      const divider = document.createElement('div');
+      divider.className = 'day-divider'; divider.setAttribute('role', 'separator');
+      divider.innerHTML = `<span>${esc(dayLabel(created))}</span>`;
+      el.before(divider); prev?.classList.add('tail'); prev = null;
+    }
+    prevDay = day || prevDay;
+    const prevCreated = Number(prev?.dataset.created) || 0;
+    const continued = !!prev && prev.dataset.side === el.dataset.side && (!created || !prevCreated || created - prevCreated < 300);
+    el.classList.toggle('continued', continued);
+    if (prev) prev.classList.toggle('tail', !continued);
+    prev = el;
+    if (i === items.length - 1) el.classList.add('tail');
+  });
+  // Tool steps sit inside the bot's turn; the avatar belongs to the last bot bubble of each turn.
+  items.forEach(el => el.classList.remove('has-avatar'));
+  let turn = [];
+  const flush = () => { const speaker = [...turn].reverse().find(n => !n.classList.contains('tool-message')); speaker?.classList.add('has-avatar'); turn = []; };
+  items.forEach(el => { if (el.dataset.side !== 'bot' || (turn.length && !el.classList.contains('continued'))) flush(); if (el.dataset.side === 'bot') turn.push(el); });
+  flush();
+}
+
+function markArrivals(chatId) {
+  const ids = [...document.querySelectorAll('#conversation > .message[data-message-id]')].map(n => n.dataset.messageId).filter(Boolean);
+  if (threadSeen.chat === chatId) {
+    document.querySelectorAll('#conversation > .message.user[data-message-id]').forEach(n => {
+      if (n.dataset.messageId && !threadSeen.ids.has(n.dataset.messageId)) n.classList.add('arrive');
+    });
+  }
+  threadSeen = {chat:chatId, ids:new Set(ids)};
+}
+
+function renderChatPeer() {
+  const peer = $('#chat-peer'); if (!peer || !state) return;
+  $('#chat-view')?.classList.toggle('is-new', !currentChat);
+  const bot = chatPeerBot();
+  const chat = state.chats.find(c => c.id === currentChat);
+  const choice = chosenModel(bot?.id, chat);
+  const working = !!activeRun || [...activeRuns.values()].some(r => r.chat_id === currentChat && currentChat);
+  const status = working ? 'Working on it' : (choice.provider && choice.model ? choice.model : 'Choose a model in Models & costs');
+  peer.innerHTML = bot ? `<button type="button" class="peer-card" data-peer-profile="${esc(bot.id)}" title="Open ${esc(bot.name)}’s profile">${botAvatar(bot,'peer-avatar')}<span class="peer-text"><strong>${esc(botDisplayName(bot))}</strong><small class="${working?'is-working':''}">${working?'<i class="peer-pulse" aria-hidden="true"></i>':''}${esc(status)}</small></span></button>` : '';
+  peer.querySelector('[data-peer-profile]')?.addEventListener('click', () => {
+    if (typeof selectedStaff === 'undefined') return view('bots');
+    selectedStaff = bot.id; staffTab = 'overview'; view('bot-detail');
+  });
+}
+
+function starterPrompts(bot) {
+  const skills = String(bot?.card_skills || '').split(/[,;\n]/).map(x => x.trim()).filter(Boolean).slice(0, 2);
+  const list = skills.map(x => 'Help me with ' + x.charAt(0).toLowerCase() + x.slice(1));
+  list.push('What can you help me with?', 'Look through my workspace and tell me what you find');
+  return [...new Set(list)].slice(0, 3);
+}
+function renderChatIntro(bot) {
+  const mission = bot?.card_mission || '';
+  const starters = starterPrompts(bot).map(p => `<button type="button" class="starter" data-starter="${esc(p)}">${esc(p)}</button>`).join('');
+  return `<div class="chat-intro">${botAvatar(bot,'intro-avatar')}<h2>${esc(bot?.name || 'Floyd')}</h2><p class="intro-role">${esc(botRole(bot))}</p>${mission?`<p class="intro-mission">${esc(mission)}</p>`:''}<div class="starters" aria-label="Ways to start">${starters}</div></div>`;
+}
+
+/* This bot's conversations, opened from the chat header. */
+function renderChatHistory() {
+  const panel = $('#chat-history'); if (!panel || !state) return;
+  const bot = chatPeerBot();
+  const chats = (state.chats || []).filter(c => c.bot_id === bot?.id && !c.archived).sort((a,b) => b.updated - a.updated);
+  const when = ts => typeof timeAgo === 'function' ? timeAgo(ts) : new Date(ts*1000).toLocaleDateString();
+  panel.innerHTML = `<div class="history-head"><strong>Chats with ${esc(botDisplayName(bot))}</strong><button type="button" data-history-close aria-label="Close conversations">×</button></div><button type="button" class="history-new" data-history-new><span aria-hidden="true">＋</span> New conversation</button><div class="history-list">${chats.map(c => {
+    const busy = [...activeRuns.values()].some(r => r.chat_id === c.id);
+    return `<button type="button" data-history-chat="${esc(c.id)}" class="${c.id===currentChat?'active':''}" ${c.id===currentChat?'aria-current="true"':''}><span>${esc(c.title || 'New conversation')}</span><small>${busy?'Working · ':''}${esc(when(c.updated))}</small></button>`;
+  }).join('') || '<p class="history-empty">No earlier conversations with this bot.</p>'}</div>`;
+  panel.querySelector('[data-history-close]').onclick = () => setChatHistory(false);
+  panel.querySelector('[data-history-new]').onclick = safe(startChatWithPeer);
+  panel.querySelectorAll('[data-history-chat]').forEach(b => b.onclick = safe(async () => { setChatHistory(false); await openChat(b.dataset.historyChat); }));
+}
+function setChatHistory(open) {
+  const panel = $('#chat-history'); if (!panel) return;
+  if (open) { renderChatHistory(); panel.style.top = ($('#chat-view .chat-toolbar')?.offsetHeight || 64) + 'px'; }
+  panel.hidden = !open;
+  $('#chat-history-toggle')?.setAttribute('aria-expanded', String(open));
+  $('#chat-view')?.classList.toggle('history-open', open);
+  if (open) panel.querySelector('.active, [data-history-new]')?.focus();
+}
+async function startChatWithPeer() {
+  const bot = chatPeerBot(); if (!bot) return;
+  setChatHistory(false);
+  if (currentChat && !document.querySelector('#conversation > .message[data-side]') && !activeRun) { $('#prompt').focus(); return; }
+  const c = await api('chats', {bot_id:bot.id});
+  await refresh(); await openChat(c.id); $('#prompt').focus();
+}
+
+/* Edit a message in place, then resend it. */
+function editInPlace(button) {
+  if (activeRun) { toast('Stop the current reply before editing.'); return; }
+  const article = button.closest('.message'); const bubble = article?.querySelector('.bubble');
+  if (!article || !bubble || article.classList.contains('editing')) return;
+  const original = button.dataset.messageText ?? article.querySelector('.message-content')?.innerText ?? '';
+  const saved = bubble.innerHTML;
+  article.classList.add('editing');
+  bubble.innerHTML = `<label class="sr-only" for="edit-${esc(button.dataset.editMessage)}">Edit your message</label><textarea class="edit-box" id="edit-${esc(button.dataset.editMessage)}" rows="3">${esc(original)}</textarea><div class="edit-actions"><button type="button" data-edit-cancel>Cancel</button><button type="button" class="primary" data-edit-save>Save & resend</button></div>`;
+  const box = bubble.querySelector('textarea');
+  const fit = () => { box.style.height = 'auto'; box.style.height = Math.min(320, box.scrollHeight) + 'px'; };
+  fit(); box.addEventListener('input', fit); box.focus(); box.setSelectionRange(box.value.length, box.value.length);
+  const cancel = () => { bubble.innerHTML = saved; article.classList.remove('editing'); };
+  const save = safe(async () => {
+    const content = box.value.trim(); if (!content) return toast('Write something before resending.');
+    if (content === original.trim()) return cancel();
+    const run = await api('message-edit', {message_id:button.dataset.editMessage, content, mode:$('#mode').value});
+    await refresh(); await openChat(currentChat, false); followRun(run.id);
+  });
+  bubble.querySelector('[data-edit-cancel]').onclick = cancel;
+  bubble.querySelector('[data-edit-save]').onclick = save;
+  box.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); save(); }
+  });
 }
 
 function renderArtifactStrip(artifacts) {
@@ -281,7 +449,9 @@ function renderArtifactStrip(artifacts) {
 
 function bindMessageActions() {
   document.querySelectorAll('[data-copy-message]').forEach(b => b.onclick = safe(async () => {
-    const article = b.closest('.message'); const text = article?.querySelector('.message-content')?.innerText || '';
+    const article = b.closest('.message'); const source = article?.querySelector('.message-content');
+    const clone = source?.cloneNode(true); clone?.querySelectorAll('.code-head').forEach(n => n.remove());
+    const text = clone ? (clone.innerText ?? clone.textContent ?? '') : '';
     await navigator.clipboard.writeText(text); toast('Copied.');
   }));
   document.querySelectorAll('[data-fork-message]').forEach(b => b.onclick = safe(async () => {
@@ -289,15 +459,7 @@ function bindMessageActions() {
     const chat = await api('fork', {chat_id:currentChat, message_id:b.dataset.forkMessage});
     await refresh(); await openChat(chat.id); toast('Conversation forked.');
   }));
-  document.querySelectorAll('[data-edit-message]').forEach(b => b.onclick = safe(async () => {
-    if (activeRun) { toast('Stop the current run before editing.'); return; }
-    const article = b.closest('.message');
-    const text = b.dataset.messageText ?? article?.querySelector('.message-content')?.innerText ?? '';
-    const content = prompt('Edit your message', text);
-    if (content === null || !content.trim()) return;
-    const run = await api('message-edit', {message_id:b.dataset.editMessage, content, mode:$('#mode').value});
-    await refresh(); await openChat(currentChat, false); followRun(run.id);
-  }));
+  document.querySelectorAll('[data-edit-message]').forEach(b => b.onclick = () => editInPlace(b));
   document.querySelectorAll('[data-retry-run]').forEach(b => b.onclick = safe(async () => {
     if (activeRun) { toast('Stop the current run before retrying.'); return; }
     if (!b.dataset.retryRun) return;
@@ -305,6 +467,19 @@ function bindMessageActions() {
     await refresh(); await openChat(currentChat, false); followRun(run.id);
   }));
   document.querySelectorAll('[data-open-library]').forEach(b => b.onclick = () => view('library'));
+  document.querySelectorAll('[data-retry-failed]').forEach(b => b.onclick = safe(async () => {
+    if (b.disabled) return;
+    b.disabled = true;
+    const run = await api('retry', {id:b.dataset.retryFailed});
+    await refresh(); await openChat(currentChat, false); followRun(run.id);
+  }));
+  document.querySelectorAll('[data-open-bot-model]').forEach(b => b.onclick = () => {
+    if (typeof selectedStaff === 'undefined' || !b.dataset.openBotModel) return view('models');
+    selectedStaff = b.dataset.openBotModel; staffTab = 'model'; view('bot-detail');
+  });
+  document.querySelectorAll('[data-starter]').forEach(b => b.onclick = () => {
+    $('#prompt').value = b.dataset.starter; $('#prompt').dispatchEvent(new Event('input', {bubbles:true})); $('#prompt').focus();
+  });
 }
 
 async function renderQuestionCard(chatId) {
@@ -358,8 +533,12 @@ async function send() {
 function ensureLive(runId) {
   let article = document.getElementById('live-' + runId);
   if (!article) {
-    $('#conversation').insertAdjacentHTML('beforeend', `<article class="message live-message" id="live-${esc(runId)}"><div class="message-label">◈ FLOYDBOT <span class="subtle">Working…</span></div><div class="reasoning live-reasoning" hidden></div><div class="message-content"></div><div class="live-tools"></div></article>`);
+    $('#conversation .chat-intro')?.remove();
+    const bot = chatPeerBot();
+    $('#conversation').insertAdjacentHTML('beforeend', `<article class="message assistant live-message arrive" data-side="bot" data-created="${Date.now()/1000}" id="live-${esc(runId)}"><div class="bubble-avatar" aria-hidden="true">${botAvatar(bot,'avatar-small')}</div><div class="bubble-body"><div class="message-label"><span class="sender">${esc(botDisplayName(bot))}</span><span class="live-status">Working</span></div><div class="reasoning live-reasoning" hidden></div><div class="bubble"><div class="typing" role="img" aria-label="${esc(botDisplayName(bot))} is typing"><i></i><i></i><i></i></div><div class="message-content"></div></div><div class="live-tools"></div></div></article>`);
     article = document.getElementById('live-' + runId);
+    layoutThread(); renderChatPeer();
+    if (stickBottom) scrollBottom();
   }
   return article;
 }
@@ -368,9 +547,12 @@ function renderLive(runId) {
   if (currentChat && activeRuns.get(runId)?.chat_id !== currentChat) return;
   const article = ensureLive(runId); const buffer = runBuffers.get(runId) || {text:'', reasoning:'', tools:[]};
   article.querySelector('.message-content').innerHTML = messageContent(buffer.text, 'assistant');
+  article.classList.toggle('has-text', !!buffer.text.trim());
   const reasoning = article.querySelector('.live-reasoning');
   reasoning.hidden = !buffer.reasoning; reasoning.innerHTML = buffer.reasoning ? `<details class="reasoning" open><summary>Reasoning</summary><pre>${esc(buffer.reasoning)}</pre></details>` : '';
   article.querySelector('.live-tools').innerHTML = buffer.tools.slice(-6).map(t => `<div class="tool-line ${t.ok===false?'failed':''}">${t.ok===false?'✕':'↳'} ${esc(t.label)}${t.status?' · '+esc(t.status):''}</div>`).join('');
+  const status = article.querySelector('.live-status');
+  if (status) status.textContent = buffer.error ? 'Stopped by an error' : buffer.tools.some(t => t.status === 'working') ? 'Using tools' : buffer.text ? 'Writing' : 'Working';
   if (stickBottom) scrollBottom();
 }
 
@@ -527,7 +709,7 @@ function deleteArtifact(item){
 
 function syncComposerHeight() {
   const el = $('#prompt'); if (!el) return;
-  el.style.height = 'auto'; el.style.height = Math.min(240, Math.max(77, el.scrollHeight)) + 'px';
+  el.style.height = 'auto'; el.style.height = Math.min(200, Math.max(24, el.scrollHeight)) + 'px';
 }
 
 function scrollBottom() {
@@ -572,6 +754,38 @@ $('#bot-select').onchange = safe(async e => {
     const c = await api('chats', {bot_id:botId});
     await refresh(); await openChat(c.id); toast('Started a new conversation with this bot so the existing history keeps its model.');
   }
+});
+$('#bot-select').addEventListener('change', () => { if (!currentChat) renderChatPeer(); });
+$('#chat-back').onclick = () => { view(chatReturnView || 'dashboard'); };
+$('#chat-history-toggle').onclick = e => { e.stopPropagation(); setChatHistory($('#chat-history').hidden); };
+$('#chat-new').onclick = safe(startChatWithPeer);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#chat-history').hidden) { setChatHistory(false); $('#chat-history-toggle').focus(); } });
+// Copy a code block from any reply, including one still streaming.
+$('#conversation').addEventListener('click', e => {
+  const button = e.target.closest?.('[data-copy-code]'); if (!button) return;
+  const code = button.closest('.code-block')?.querySelector('pre code, pre')?.innerText || '';
+  navigator.clipboard?.writeText(code).then(() => { button.textContent = 'Copied'; setTimeout(() => { button.textContent = 'Copy'; }, 1600); }).catch(() => toast('Copy failed. Select the code and copy it instead.'));
+});
+function setChatMenu(open) {
+  $('#chat-more').setAttribute('aria-expanded', String(open));
+  $('#chat-actions').classList.toggle('open', open);
+}
+$('#chat-more').onclick = e => { e.stopPropagation(); setChatMenu($('#chat-more').getAttribute('aria-expanded') !== 'true'); };
+$('#chat-actions').addEventListener('click', () => setChatMenu(false));
+document.addEventListener('click', e => {
+  if (!e.target.closest?.('#chat-actions,#chat-more')) setChatMenu(false);
+  if (!$('#chat-history').hidden && !e.target.closest?.('#chat-history,#chat-history-toggle')) setChatHistory(false);
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#chat-more').getAttribute('aria-expanded') === 'true') { setChatMenu(false); $('#chat-more').focus(); } });
+// On touch screens a tap on a bubble shows its Copy, Edit, Retry and Fork actions, like a long press in Messages.
+$('#conversation').addEventListener('click', e => {
+  if (!matchMedia('(hover: none)').matches) return;
+  if (e.target.closest('a,button,details,summary,input,textarea,select')) return;
+  const bubble = e.target.closest('.message .bubble'); if (!bubble) return;
+  const article = bubble.closest('.message');
+  const show = !article.classList.contains('show-actions');
+  document.querySelectorAll('#conversation .message.show-actions').forEach(n => n.classList.remove('show-actions'));
+  article.classList.toggle('show-actions', show);
 });
 $('#conversation').addEventListener('scroll', () => {
   const el = $('#conversation');

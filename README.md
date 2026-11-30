@@ -88,6 +88,18 @@ Use **Help** for a short guide with links to every feature area. **My bots → P
 
 Appearance controls work in both views. Background images are displayed in Visual; text settings apply to both. The menu and team sidebar collapse. On a phone, the menu button opens navigation and bot settings wrap into visible rows.
 
+## Talk to a bot
+
+Tap a bot's card on Home or in **My bots** and its conversation opens as its own full screen: just you and that bot. Its replies sit on the left beside its portrait and yours on the right, like Messages. **Bots** goes back to where you came from.
+
+- **Header:** the bot's name and the model it uses. Tap the name for its profile. **Chats** lists your past conversations with this bot; **New** starts a fresh one.
+- **Replies:** stream in as they are written, with a typing bubble first. Send turns into **Stop** while a reply streams. Code blocks show their language and a **Copy** button. Tool steps appear as small steps inside the bot's turn.
+- **Messages:** hover on a computer, or tap on a phone, for Copy, Retry and Fork on replies, and Edit and Fork on yours. Edit opens in the bubble; **Save & resend** asks again from there.
+- **Errors:** a failed reply says so in the thread with **Try again** and a link to the bot's model settings.
+- **Composer:** Enter sends, Shift + Enter adds a line, and **＋** attaches files. A new conversation opens on the bot's introduction with a few ways to start. If you scroll up while a reply arrives, **New messages** takes you back down.
+
+On a phone or tablet, Export, Rename, Archive and Delete are under the options button.
+
 ## Make the workspace yours
 
 **Appearance** selects an office image or your own uploaded background. Application opacity, background opacity, text opacity, text size, text color and blur are separate controls. Both sidebars collapse independently and restore your choices after reload. The staff view uses compact cards with Profile and Chat controls inside each card width.
@@ -134,7 +146,7 @@ Standard username/password forms are supported. Optional field selectors handle 
 
 ## Testing
 
-This build is tested locally before release.
+`npm test` runs the Python suite. `npm run test:chat` drives the conversation thread end to end against a fixture model at phone, tablet and desktop widths without a browser. `npm run test:chat-visual` checks the same thread in Chrome on the Mac and saves screenshots to `evidence/chat-thread/`.
 
 ## Runtime status
 
