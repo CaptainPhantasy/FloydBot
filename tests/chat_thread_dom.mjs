@@ -52,7 +52,7 @@ const dom=await JSDOM.fromURL(base+'/',{runScripts:'dangerously',resources:'usab
   w.matchMedia=q=>({matches:(/max-width:\s*(\d+)/.exec(q)?width<=Number(/max-width:\s*(\d+)/.exec(q)[1]):false)||(q.includes('hover: none')&&width<1000),addEventListener(){},removeEventListener(){},addListener(){}});
   Object.defineProperty(w,'innerWidth',{value:width}); w.scrollTo=()=>{}; w.HTMLElement.prototype.scrollIntoView=()=>{};
   w.HTMLDialogElement&&(w.HTMLDialogElement.prototype.showModal=function(){this.open=true;},w.HTMLDialogElement.prototype.close=function(){this.open=false;});
-  Object.defineProperty(w.navigator,'clipboard',{value:{writeText:async()=>{}}});
+  Object.defineProperty(w.navigator,'clipboard',{value:{writeText:async t=>{w.__copied=t;}}});
   w.addEventListener('error',e=>errors.push('page: '+(e.error?.stack||e.message)));
 }});
 const w=dom.window, doc=w.document, $=s=>doc.querySelector(s), $$=s=>[...doc.querySelectorAll(s)];
@@ -123,6 +123,8 @@ try {
   const copy=$('#conversation .code-block [data-copy-code]');
   check('Code blocks render with their language and a Copy button',!!copy&&/python/.test($('#conversation .code-head').textContent));
   click(copy); await sleep(50); check('Copy on a code block confirms',copy.textContent==='Copied');
+  click(copy.closest('.message').querySelector('[data-copy-message]')); await sleep(50);
+  check('Copying the whole reply leaves out the code header',w.__copied.includes('print("hi")')&&!/python|Copy/.test(w.__copied));
 
   // Stop: while a reply streams, Send becomes Stop.
   await say('Give me a very long slow answer');
