@@ -239,7 +239,8 @@ async function openChat(id, follow=true, opts={}) {
     const first = $('#conversation').querySelector('.message');
     while (holder.firstChild) $('#conversation').insertBefore(holder.firstChild, first);
     layoutThread(); markArrivals(currentChat);
-    if (typeof decorateThread === 'function') decorateThread({...window.threadData, messages:[...(older.messages||[]), ...(window.threadData?.messages||[])]});
+    window.threadData = {...window.threadData, messages:[...(older.messages||[]), ...(window.threadData?.messages||[])]};
+    if (typeof decorateThread === 'function') decorateThread(window.threadData);
     bindMessageActions();
     if (!older.has_more) $('#load-older')?.remove(); else data.before = older.before;
   });
@@ -461,6 +462,7 @@ function bindMessageActions() {
   document.querySelectorAll('[data-copy-message]').forEach(b => b.onclick = safe(async () => {
     const article = b.closest('.message'); const source = article?.querySelector('.message-content');
     const clone = source?.cloneNode(true); clone?.querySelectorAll('.code-head').forEach(n => n.remove());
+    clone?.querySelectorAll('.code-block').forEach(block => { const pre = document.createElement('pre'); pre.textContent = codeBlockText(block); block.replaceWith(pre); });
     const text = clone ? (clone.innerText ?? clone.textContent ?? '') : '';
     await navigator.clipboard.writeText(text); toast('Copied.');
   }));
@@ -773,7 +775,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#chat-
 // Copy a code block from any reply, including one still streaming.
 $('#conversation').addEventListener('click', e => {
   const button = e.target.closest?.('[data-copy-code]'); if (!button) return;
-  const code = button.closest('.code-block')?.querySelector('pre code, pre')?.innerText || '';
+  const code = codeBlockText(button.closest('.code-block'));
   navigator.clipboard?.writeText(code).then(() => { button.textContent = 'Copied'; setTimeout(() => { button.textContent = 'Copy'; }, 1600); }).catch(() => toast('Copy failed. Select the code and copy it instead.'));
 });
 function setChatMenu(open) {

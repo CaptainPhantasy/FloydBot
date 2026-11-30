@@ -26,14 +26,23 @@ function renderDiff(code) {
   return {html:`<pre class="diff-view"><code class="language-diff">${rows}</code></pre>`, added, removed};
 }
 
-/* ---- Code blocks: language header, Copy, syntax colors ---- */
+/* ---- Code blocks: language header, Copy, syntax colors ----
+   The exact source rides along in an inert <template>, so Copy returns what the model wrote
+   (a diff keeps its "-" lines) rather than the display markup. */
+function codeSource(code) { return `<template class="code-source">${escapeCode(code)}</template>`; }
+function codeBlockText(block) {
+  const source = block?.querySelector(':scope > template.code-source');
+  if (source) return source.content ? source.content.textContent : source.textContent;
+  const pre = block?.querySelector('pre code, pre');
+  return pre ? (pre.innerText ?? pre.textContent ?? '') : '';
+}
 markdownParser.renderer.rules.fence = (tokens, idx) => {
   const token = tokens[idx];
   const lang = (token.info || '').trim().split(/\s+/)[0].toLowerCase();
   const code = token.content;
   if (lang === 'diff' || lang === 'patch' || (!lang && looksLikeDiff(code))) {
     const diff = renderDiff(code);
-    return `<div class="code-block diff-block"><div class="code-head"><span>Diff <b class="diff-stat"><i class="diff-plus">+${diff.added}</i> <i class="diff-minus">−${diff.removed}</i></b></span><button type="button" class="code-copy" data-copy-code>Copy</button></div>${diff.html}</div>`;
+    return `<div class="code-block diff-block"><div class="code-head"><span>Diff <b class="diff-stat"><i class="diff-plus">+${diff.added}</i> <i class="diff-minus">−${diff.removed}</i></b></span><button type="button" class="code-copy" data-copy-code>Copy</button></div>${diff.html}${codeSource(code)}</div>`;
   }
   let body = escapeCode(code), highlighted = false;
   const hl = typeof window.hljs !== 'undefined' ? window.hljs : null;
@@ -42,7 +51,7 @@ markdownParser.renderer.rules.fence = (tokens, idx) => {
   }
   const label = lang ? escapeCode(lang) : 'Code';
   const cls = lang ? ` class="language-${escapeCode(lang)}${highlighted ? ' hljs' : ''}"` : '';
-  return `<div class="code-block"><div class="code-head"><span>${label}</span><button type="button" class="code-copy" data-copy-code>Copy</button></div><pre><code${cls}>${body}</code></pre></div>`;
+  return `<div class="code-block"><div class="code-head"><span>${label}</span><button type="button" class="code-copy" data-copy-code>Copy</button></div><pre><code${cls}>${body}</code></pre>${codeSource(code)}</div>`;
 };
 
 /* ---- Math: $$display$$, \[display\], $inline$, \(inline\) ---- */
@@ -72,7 +81,7 @@ markdownParser.block.ruler.before('fence', 'math_block', (state, startLine, endL
   state.line = line + 1;
   return true;
 }, {alt:['paragraph', 'reference', 'blockquote', 'list']});
-markdownParser.inline.ruler.after('escape', 'math_inline', (state, silent) => {
+markdownParser.inline.ruler.before('escape', 'math_inline', (state, silent) => {
   const src = state.src, pos = state.pos;
   let open, close;
   if (src.startsWith('\\(', pos)) { open = '\\('; close = '\\)'; }

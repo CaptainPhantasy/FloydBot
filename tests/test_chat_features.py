@@ -144,4 +144,47 @@ class AutoTitleTest(unittest.TestCase):
                 store.db.close()
 
 
+class ReviewFollowUpsTest(unittest.TestCase):
+    def test_message_search_is_scoped_to_the_bot_before_the_limit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = Store(folder)
+            try:
+                store.put('chats', {'id': 'other', 'title': 'o', 'bot_id': 'other-bot', 'created': time.time(), 'updated': time.time()})
+                store.put('chats', {'id': 'mine', 'title': 'm', 'bot_id': 'floyd', 'created': time.time(), 'updated': time.time()})
+                for i in range(60): store.message('other', {'role': 'user', 'content': f'zephyr zephyr zephyr note {i}'})
+                store.message('mine', {'role': 'user', 'content': 'a single zephyr here'})
+                self.assertFalse(any(m['chat_id'] == 'mine' for m in store.search_messages('zephyr')),
+                                 'unscoped, the other bot crowds it out of the first 50')
+                scoped = store.search_messages('zephyr', bot_id='floyd')
+                self.assertEqual([m['chat_id'] for m in scoped], ['mine'])
+            finally:
+                store.db.close()
+
+    def test_deleting_a_bot_removes_saved_versions_and_feedback(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = Store(folder)
+            try:
+                store.put('bots', {'id': 'helper', 'name': 'Helper'})
+                store.put('chats', {'id': 'h1', 'title': 'x', 'bot_id': 'helper', 'created': time.time(), 'updated': time.time()})
+                store.put('chats', {'id': 'f1', 'title': 'y', 'bot_id': 'floyd', 'created': time.time(), 'updated': time.time()})
+                ask = store.message('h1', {'role': 'user', 'content': 'Secret plan'}); time.sleep(.01)
+                reply = store.message('h1', {'role': 'assistant', 'content': 'Noted'})
+                created = store.message_get(ask)['created']
+                branches.save(store, 'h1', created, store.messages_after('h1', created))
+                store.put('feedback', {'id': reply, 'chat_id': 'h1', 'value': 'up'})
+                keep = store.message('f1', {'role': 'assistant', 'content': 'Fine'})
+                store.put('feedback', {'id': keep, 'chat_id': 'f1', 'value': 'down'})
+                bots.delete(store, 'helper', confirm=True)
+                self.assertEqual(branches.for_chat(store, 'h1'), [])
+                self.assertEqual([f['chat_id'] for f in store.all('feedback')], ['f1'], "another bot's feedback stays")
+                body = store.db.execute("SELECT group_concat(body) FROM documents").fetchone()[0] or ''
+                self.assertNotIn('Secret plan', body)
+            finally:
+                store.db.close()
+
+    def test_policy_lets_returned_voice_audio_play(self):
+        from floydbot.server import CONTENT_SECURITY_POLICY
+        self.assertIn("media-src 'self' data: blob:", CONTENT_SECURITY_POLICY)
+
+
 if __name__ == '__main__': unittest.main()

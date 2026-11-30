@@ -27,7 +27,7 @@ JSON_LIMIT = 32 * 1024 * 1024
 UPLOAD_LIMIT = 100 * 1024 * 1024
 CONTENT_SECURITY_POLICY = ("default-src 'self'; script-src 'self'; style-src 'self'; "
                            "style-src-attr 'unsafe-inline'; connect-src 'self'; "
-                           "img-src 'self' data: blob:; frame-ancestors 'none'")
+                           "img-src 'self' data: blob:; media-src 'self' data: blob:; frame-ancestors 'none'")
 INTERNAL_RUN_FIELDS = ('system_prompt', 'working_context', 'live_context', 'task_prompt', 'prompt_files')
 
 
@@ -608,7 +608,8 @@ def make_server(port, directory):
                     needle = str(q).lower()
                     artifacts = [a for a in store.artifacts(limit=500)
                                  if needle and (needle in (a.get('title') or '').lower() or needle in (a.get('path') or '').lower())]
-                return self.send_json({'messages': store.search_messages(q, query.get('chat_id', [''])[0] or None),
+                return self.send_json({'messages': store.search_messages(q, query.get('chat_id', [''])[0] or None,
+                                                                         bot_id=query.get('bot_id', [''])[0] or None),
                                        'artifacts': [_artifact_dict(store, a) for a in artifacts]})
             if path == '/api/drafts':
                 chat_id = query.get('chat_id', [''])[0]

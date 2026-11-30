@@ -259,7 +259,7 @@ async function searchBotMessages(q) {
   const hits = $('#chat-history .history-hits'); if (!hits) return;
   if (q.trim().length < 2) { hits.innerHTML = ''; return; }
   const bot = chatPeerBot();
-  const data = await api('search?q=' + encodeURIComponent(q.trim())).catch(() => ({messages:[]}));
+  const data = await api('search?q=' + encodeURIComponent(q.trim()) + '&bot_id=' + encodeURIComponent(bot?.id || '')).catch(() => ({messages:[]}));
   if (historyQuery !== q) return;
   const mine = (data.messages || []).filter(m => state.chats.find(c => c.id === m.chat_id)?.bot_id === bot?.id).slice(0, 12);
   hits.innerHTML = mine.length ? '<div class="history-group">In messages</div>' + mine.map(m => `<button type="button" class="history-hit" data-hit-chat="${esc(m.chat_id)}" data-hit-message="${esc(m.id)}"><span>${esc(state.chats.find(c => c.id === m.chat_id)?.title || 'Conversation')}</span><small>${esc(m.snippet || '')}</small></button>`).join('') : '<p class="history-empty">No messages match.</p>';

@@ -243,6 +243,10 @@ try {
   check('Code is syntax colored',!!$('#conversation .hljs-keyword'));
   check('Diffs render as a diff view with counts',!!$('#conversation .diff-add')&&/\+1/.test($('#conversation .diff-stat').textContent));
   check('Math renders',!!$('#conversation .katex'));
+  click($('#conversation .diff-block [data-copy-code]')); await sleep(50);
+  check('Copying a diff gives the real patch with its - lines',w.__copied.includes('\n-old\n+new')&&!w.__copied.includes('−'));
+  click($('#conversation .diff-block').closest('.message').querySelector('[data-copy-message]')); await sleep(50);
+  check('Copying the whole reply keeps the patch text',w.__copied.includes('-old\n+new')&&w.__copied.includes('def go()'));
 
   // Pictures you attach show as thumbnails.
   const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');

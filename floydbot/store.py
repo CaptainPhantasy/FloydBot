@@ -452,10 +452,13 @@ class Store:
             rows = self.db.execute('SELECT id,ordinal,type,text,data,created FROM message_parts WHERE message_id=? ORDER BY ordinal', (message_id,)).fetchall()
         return [{**dict(r), 'data': _json(r['data'], {})} for r in rows]
 
-    def search_messages(self, query, chat_id=None, limit=50):
+    def search_messages(self, query, chat_id=None, limit=50, bot_id=None):
         if not str(query).strip(): return []
         clauses, values = ['messages_fts MATCH ?'], [fts_query(query)]
         if chat_id: clauses.append('owner=?'); values.append(chat_id)
+        if bot_id:
+            clauses.append("owner IN (SELECT id FROM documents WHERE kind='chats' AND json_extract(body,'$.bot_id')=?)")
+            values.append(bot_id)
         values.append(max(1, min(int(limit), 200)))
         sql = 'SELECT f.key AS id, f.owner AS chat_id, snippet(messages_fts,2,"","", "…",12) AS snippet FROM messages_fts f WHERE ' + ' AND '.join(clauses) + ' ORDER BY rank LIMIT ?'
         with self.lock:
@@ -671,6 +674,9 @@ class Store:
             delete_rows('tasks', 'id', task_ids)
             delete_rows('media', 'id', [row['id'] for row in media_rows])
             delete_docs('chats', chat_ids)
+            if chat_ids:
+                self.db.execute("DELETE FROM documents WHERE kind IN ('branches','feedback') AND "
+                                f"json_extract(body,'$.chat_id') IN ({chat_marks})", chat_ids)
             delete_docs('schedules', schedule_ids)
             self.db.execute("DELETE FROM documents WHERE kind='heartbeats' AND id=?", (bot_id,))
             delete_docs('reports', report_ids)

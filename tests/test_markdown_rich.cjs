@@ -20,6 +20,7 @@ assert.match(diff,/class="code-block diff-block"/,'diff fence renders as a diff 
 assert.match(diff,/diff-line diff-add/,'added lines are marked');
 assert.match(diff,/diff-line diff-del/,'removed lines are marked');
 assert.match(diff,/diff-plus">\+1<\/i> <i class="diff-minus">−1</,'header counts additions and removals');
+assert.match(diff,/<template class="code-source">[^<]*\n-const a = 1;\n\+const a = 2;/,'the original patch text rides along for Copy');
 const bare=render('```\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-x\n+y\n```');
 assert.match(bare,/diff-block/,'an unlabeled unified diff is detected');
 
@@ -27,6 +28,10 @@ const inline=render('Energy is $E = mc^2$ here.');
 assert.match(inline,/class="katex"/,'inline math renders with KaTeX');
 const block=render('$$\n\\int_0^1 x\\,dx = \\tfrac12\n$$');
 assert.match(block,/class="math-block"[\s\S]*katex-display/,'display math renders as a block');
+const paren=render('Energy is \\(E=mc^2\\) here.');
+assert.match(paren,/class="katex"/,'backslash-paren inline math renders');
+assert.ok(!paren.includes('(E=mc^2)'),'its delimiters are not left as plain text');
+assert.ok(render('A literal \\$5 stays.').includes('$5'),'an escaped dollar is still plain text');
 const money=render('It costs $5 and $10 today.');
 assert.ok(!money.includes('katex'),'prices are not mistaken for math');
 assert.ok(!render('<script>alert(1)</script> $x$').includes('<script>'),'raw HTML stays text');
