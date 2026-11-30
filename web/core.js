@@ -449,7 +449,9 @@ function renderArtifactStrip(artifacts) {
 
 function bindMessageActions() {
   document.querySelectorAll('[data-copy-message]').forEach(b => b.onclick = safe(async () => {
-    const article = b.closest('.message'); const text = article?.querySelector('.message-content')?.innerText || '';
+    const article = b.closest('.message'); const source = article?.querySelector('.message-content');
+    const clone = source?.cloneNode(true); clone?.querySelectorAll('.code-head').forEach(n => n.remove());
+    const text = clone ? (clone.innerText ?? clone.textContent ?? '') : '';
     await navigator.clipboard.writeText(text); toast('Copied.');
   }));
   document.querySelectorAll('[data-fork-message]').forEach(b => b.onclick = safe(async () => {
