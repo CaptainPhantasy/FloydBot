@@ -1,7 +1,7 @@
 /* FLOYDBOT app shell. API responses always come from the Mac. */
-const VERSION = 'floydbot-v3';
+const VERSION = 'floydbot-v4';
 const SHELL = [
-  '/', '/index.html', '/style.css', '/preview.css', '/interface.css', '/prompts.css', '/typography.css', '/runtime.css', '/chat.css?v=1',
+  '/', '/index.html', '/style.css', '/preview.css', '/interface.css', '/prompts.css', '/typography.css', '/runtime.css', '/chat.css?v=2',
   '/boot.js', '/interface-init.js', '/app.js', '/core.js', '/markdown.js', '/local-tools.js', '/mind.js',
   '/spending.js', '/readability.js', '/preview.js', '/apps.js', '/connections.js', '/skills.js', '/interface.js',
   '/vendor/markdown-it-14.1.0.min.js', '/favicon.svg', '/staff-presets.json',

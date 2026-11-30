@@ -5,6 +5,15 @@
 #chat-view{--bubble-bot:var(--reading-surface,var(--panel));--bubble-bot-line:var(--line);--bubble-you:#7a3a22;--bubble-you-ink:#fff1dc;--bubble-radius:20px;--bubble-tight:6px;--avatar-size:32px;--thread-max:980px;--ease-out:cubic-bezier(.2,.8,.2,1)}
 body.light #chat-view{--bubble-you:#8c4326;--bubble-you-ink:#fff6ea}
 
+/* The conversation is its own screen: the navigation rail, page header and team panel step aside. */
+body.chat-screen #sidebar,body.chat-screen #team-panel,body.chat-screen main>header,body.chat-screen #sidebar-scrim{display:none!important}
+body.chat-screen main{flex:1 1 auto;width:100%;max-width:none}
+body.chat-screen #chat-view{height:var(--app-height,100dvh);background:rgba(var(--surface-rgb,22,28,25),calc(var(--surface-alpha,.88) * .94))}
+body.chat-screen #chat-view .chat-toolbar{padding-top:max(10px,env(safe-area-inset-top))}
+#chat-view.screen-enter{animation:screen-in .28s var(--ease-out,cubic-bezier(.2,.8,.2,1)) both}
+@keyframes screen-in{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){#chat-view.screen-enter{animation:none}}
+
 /* Header: back to the staff, the bot you are talking to, and conversation actions. */
 #chat-view .chat-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:nowrap;padding:10px clamp(12px,2.4vw,24px);border-bottom:1px solid var(--line);background:var(--panel);position:relative;z-index:3;min-height:64px}
 #chat-view .chat-back{display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;color:var(--accent);padding:6px 8px 6px 2px;font-size:var(--type-body);min-height:40px;border-radius:10px;transition:background-color .2s var(--ease-out)}

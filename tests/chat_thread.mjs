@@ -55,7 +55,9 @@ try {
     await page.goto(base + '/');
     await page.locator('#dashboard-view [data-staff-chat]').first().waitFor({timeout:15000});
     if (width <= 800 && await page.locator('#dashboard-view [data-staff-chat]').first().isHidden()) await page.goto(base + '/#/bots');
+    await page.screenshot({path:path.join(evidence, name + '-staff-room.png')});
     await page.locator('[data-staff-chat]:visible').first().click();
+    check(`${name}: the chat opens as its own screen`, await page.locator('#team-panel').isHidden() && await page.locator('#sidebar').isHidden());
     await page.locator('#conversation .chat-intro').waitFor({timeout:10000});
     await page.screenshot({path:path.join(evidence, name + '-new-chat.png')});
     for (const ask of ['Hi there', 'Can you give me a long answer?', 'Thanks']) {

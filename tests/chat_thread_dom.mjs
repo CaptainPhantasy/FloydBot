@@ -68,6 +68,7 @@ try {
   const botName=$('#chat-peer strong').textContent;
   check('Tapping a bot card opens its chat with the bot named in the header',!!botName);
   check('A new chat opens on the bot intro, not a blank page',!!$('#conversation .chat-intro')&&$('#conversation .chat-intro h2').textContent.length>0);
+  check('The chat is its own screen: staff panel, navigation and page header step aside',doc.body.classList.contains('chat-screen')&&style($('#team-panel'),'display')==='none'&&style($('#sidebar'),'display')==='none'&&style($('main > header'),'display')==='none');
   check('Back button returns to where you came from',!!$('#chat-back'));
 
   await say('Hello there');
@@ -116,6 +117,7 @@ try {
   t=thread();
   check('History reloads in order with both sides intact',t[0].textContent.includes('Hello there')&&t.at(-1).textContent.includes('slowly.')&&t.filter(n=>n.dataset.side==='user').length===5);
   check('Back returns to the staff room',(click($('#chat-back')),await until(()=>!$('#dashboard-view').hidden,3000,'back')));
+  check('Leaving the chat brings the staff room chrome back',!doc.body.classList.contains('chat-screen')&&style($('#sidebar'),'display')!=='none');
 
   // A second bot keeps its own thread.
   const other=$$('#dashboard-view [data-staff-chat]').find(n=>n.dataset.staffChat!==botId);

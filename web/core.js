@@ -164,7 +164,11 @@ async function searchConversations(q) {
 
 view = function(name, opts={}) {
   if (name === 'prompts') { selectedStaff = selectedStaff || $('#bot-select').value || 'floyd'; staffTab = 'mind'; name = 'bot-detail'; }
+  const entering = name === 'chat' && !document.body.classList.contains('chat-screen');
   baseView(name);
+  // A conversation is its own full screen: just you and the bot, with Back to the staff.
+  document.body.classList.toggle('chat-screen', name === 'chat');
+  if (entering) { const v = $('#chat-view'); v.classList.remove('screen-enter'); void v.offsetWidth; v.classList.add('screen-enter'); }
   if (name === 'bots') $('#page-title').textContent = 'My bots';
   if (name === 'tasks') renderTasks();
   if (name === 'library') renderLibrary();
