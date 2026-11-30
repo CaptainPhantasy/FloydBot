@@ -8,7 +8,7 @@ import time
 import urllib.request
 from pathlib import Path
 from . import (providers, coding, safari, logins, orchestration, context, autonomy,
-               spending, zapier, mcp_connections, tools, context_builder, native, notifier)
+               spending, zapier, mcp_connections, tools, context_builder, native, notifier, branches)
 from .store import uid
 
 
@@ -281,11 +281,14 @@ class Engine:
             if self.store.active_for_chat(chat_id):
                 raise ValueError('This chat is already running. Stop it and try again.')
             snapshot = self.store.messages_after(chat_id, after_created)
+            # Keep the replaced tail as a version the owner can switch back to.
+            kept = branches.save(self.store, chat_id, after_created, snapshot)
             self.store.delete_messages_after(chat_id, after_created)
             try:
                 return self.start(chat_id, prompt, mode, attachments=attachments)
             except Exception:
                 self.store.restore_messages(snapshot)
+                branches.discard(self.store, kept)
                 raise
 
     def delete_schedule(self, schedule_id, timeout=30):
@@ -480,6 +483,8 @@ class Engine:
                     self._check_limits(run, cancel)
                 if run.get('status') != 'waiting':
                     run['status'] = 'cancelled' if cancel.is_set() else 'complete'
+                if run['status'] == 'complete' and provider and run.get('trigger', 'owner') == 'owner' and not run.get('parent_run_id'):
+                    self._auto_title(chat['id'], run, provider, cancel)
         except RunLimit as e:
             if partial: self.store.message(chat['id'], {'role': 'assistant', 'content': partial, 'run_id': run['id'], 'partial': True})
             run['status'] = 'cancelled' if cancel.is_set() else 'error'
@@ -526,6 +531,40 @@ class Engine:
                 finally:
                     with self.lock: self.active.pop(run['id'], None)
         return run
+
+    def _auto_title(self, chat_id, run, provider, cancel):
+        """Name a new conversation from its first exchange. The owner's own title always wins."""
+        try:
+            settings = self.store.get('settings', 'main') or {}
+            if settings.get('auto_titles') is False or cancel.is_set(): return
+            chat = self.store.get('chats', chat_id) or {}
+            if chat.get('title_source') in ('owner', 'auto'): return
+            messages = self.store.messages(chat_id)
+            prompt = next((m.get('content') for m in messages if m.get('role') == 'user'), '')
+            if chat.get('title') != str(prompt).strip()[:65]: return
+            reply = next((m.get('content') for m in reversed(messages)
+                          if m.get('role') == 'assistant' and m.get('content')), '')
+            history = [{'role': 'system', 'content': 'You name conversations. Reply with a title of 3 to 6 words in title case, no quotes and no final punctuation.'},
+                       {'role': 'user', 'content': 'Owner: ' + str(prompt)[:1500] + '\n\nAssistant: ' + str(reply)[:1500] + '\n\nWrite a 3 to 6 word title for this conversation.'}]
+            charge = spending.reserve(self.store, run, provider, history, [])
+            try:
+                msg, usage = providers.stream(provider, history, [], lambda *a, **k: None, cancel)
+            except Exception as e:
+                spending.settle(self.store, charge, provider, error=str(e)); return
+            priced = spending.settle(self.store, charge, provider, usage)
+            for key in ('input_tokens', 'output_tokens'):
+                if key in usage: run['usage'][key] = run['usage'].get(key, 0) + usage[key]
+            run['usage']['total_tokens'] = run['usage'].get('input_tokens', 0) + run['usage'].get('output_tokens', 0)
+            if priced['cost_usd'] is not None: run['usage']['cost_usd'] = run['usage'].get('cost_usd', 0) + priced['cost_usd']
+            title = ' '.join(str(msg.get('content') or '').replace('\n', ' ').split()).strip(' "\'`*#.:')[:60]
+            if not title: return
+            def apply(current):
+                if current.get('title_source') == 'owner': return current
+                current['title'], current['title_source'] = title, 'auto'
+                return current
+            self.store.update_document('chats', chat_id, apply)
+        except Exception:
+            return
 
     def _coding_workspace(self, run):
         settings = self.store.get('settings', 'main') or {}

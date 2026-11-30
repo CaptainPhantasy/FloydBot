@@ -118,9 +118,9 @@ function renderChatList() {
   const total = Number(state[viewKey]);
   const loadedCount = (state.chats || []).filter(c => !!c.archived === archived).length;
   const more = !q && Number.isFinite(total) && total > loadedCount;
-  const list = shown.sort((a,b)=>b.updated-a.updated).map(c => {
+  const list = shown.sort((a,b)=>(b.pinned?1:0)-(a.pinned?1:0)||b.updated-a.updated).map(c => {
     const running = [...activeRuns.values()].some(r => r.chat_id === c.id);
-    return `<button data-chat="${esc(c.id)}" class="${c.id===currentChat?'active':''}"><span>${esc(c.title)}</span>${running?'<i class="chat-busy" title="Working">●</i>':''}</button>`;
+    return `<button data-chat="${esc(c.id)}" class="${c.id===currentChat?'active':''}"><span>${c.pinned?'<i class="pin-mark" aria-label="Pinned">●</i> ':''}${esc(c.title)}</span>${running?'<i class="chat-busy" title="Working">●</i>':''}</button>`;
   }).join('') || `<div class="subtle chat-list-empty">${q?'No matching conversations':'No conversations yet'}</div>`;
   const count = Number.isFinite(total) ? `${loadedCount} of ${total}` : `${loadedCount} loaded`;
   $('#chat-list').innerHTML = list + `<div class="chat-list-more"><small>${count}</small>${more?'<button id="load-older-chats">Load older</button>':''}</div>`;
@@ -214,6 +214,8 @@ async function openChat(id, follow=true, opts={}) {
     + thread
     + renderArtifactStrip(artifacts);
   layoutThread(); markArrivals(id);
+  window.threadData = data;
+  if (typeof decorateThread === 'function') decorateThread(data);
   const run = (data.runs || [])[0];
   if (run?.error) $('#conversation').insertAdjacentHTML('beforeend', `<div class="run-error" role="alert"><strong>${esc(botDisplayName(bot))} couldn’t finish that reply.</strong><span>${esc(run.error)}</span>${run.status!=='running'&&run.status!=='waiting'?`<div class="run-error-actions"><button type="button" class="primary" data-retry-failed="${esc(run.id)}">Try again</button><button type="button" data-open-bot-model="${esc(bot?.id||'')}">Check its model</button></div>`:''}</div>`);
   if (run && run.status !== 'running' && run.status !== 'waiting') $('#conversation').insertAdjacentHTML('beforeend', `<div class="run-status">${esc(run.status)} · ${Math.max(0,(run.finished-run.started)).toFixed(1)}s${run.usage?.output_tokens?' · '+run.usage.output_tokens+' output tokens':''}</div>`);
@@ -237,6 +239,7 @@ async function openChat(id, follow=true, opts={}) {
     const first = $('#conversation').querySelector('.message');
     while (holder.firstChild) $('#conversation').insertBefore(holder.firstChild, first);
     layoutThread(); markArrivals(currentChat);
+    if (typeof decorateThread === 'function') decorateThread({...window.threadData, messages:[...(older.messages||[]), ...(window.threadData?.messages||[])]});
     bindMessageActions();
     if (!older.has_more) $('#load-older')?.remove(); else data.before = older.before;
   });
@@ -290,6 +293,11 @@ function dayLabel(ts) {
 function botDisplayName(b) { return typeof shortName === 'function' ? shortName(b) : (b?.name || 'Floyd'); }
 function botRole(b) { return typeof roleFor === 'function' ? roleFor(b) : (b?.is_orchestrator ? 'Orchestrator' : 'Assistant'); }
 
+function isImageAttachment(a) { return /^image\//.test(a?.mime || '') || /\.(png|jpe?g|gif|webp|heic|avif)$/i.test(a?.name || ''); }
+function attachmentURL(a) { return a?.path ? '/api/file-download?path=' + encodeURIComponent(a.path) : ''; }
+function thumbIcon(down) {
+  return `<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" ${down?'style="transform:scaleY(-1)"':''}><path d="M6.5 9 9.6 2.8c.9 0 1.9.8 1.7 2.1L10.8 8h4.4c1 0 1.8.9 1.6 1.9l-1.1 6c-.2.8-.9 1.3-1.7 1.3H6.5V9Zm0 0H3.6v8.2h2.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+}
 function renderMessage(m) {
   const created = Number(m.created) || 0;
   if (m.role === 'tool') {
@@ -304,17 +312,19 @@ function renderMessage(m) {
   const b = state.bots.find(x => x.id === (m.bot_id || state.chats.find(c => c.id === currentChat)?.bot_id));
   const actions = user
     ? `<div class="message-actions"><button data-edit-message="${esc(m.id||'')}" data-message-text="${esc(text)}">Edit</button><button data-fork-message="${esc(m.id||'')}">Fork</button></div>`
-    : `<div class="message-actions"><button data-copy-message>Copy</button>${m.tool_calls||!m.run_id?'':`<button data-retry-run="${esc(m.run_id)}">Retry</button>`}<button data-fork-message="${esc(m.id||'')}">Fork</button></div>`;
+    : `<div class="message-actions"><button data-copy-message>Copy</button>${m.tool_calls||!m.run_id?'':`<button data-retry-run="${esc(m.run_id)}" title="Ask again. The current reply is kept as an earlier version.">Retry</button>`}<button data-fork-message="${esc(m.id||'')}">Fork</button><button data-share-message="${esc(m.id||'')}">Share</button><button data-voice-speak hidden>Read aloud</button><button class="feedback" data-feedback="up" data-feedback-message="${esc(m.id||'')}" aria-pressed="false" aria-label="Good reply" title="Good reply">${thumbIcon(false)}</button><button class="feedback" data-feedback="down" data-feedback-message="${esc(m.id||'')}" aria-pressed="false" aria-label="Bad reply" title="Bad reply">${thumbIcon(true)}</button></div>`;
   const reasoning = m.reasoning ? `<details class="reasoning"><summary>Reasoning</summary><pre>${esc(m.reasoning)}</pre></details>` : '';
   const when = created ? `<time datetime="${new Date(created*1000).toISOString()}">${esc(clockTime(created))}</time>` : '';
   const label = user
     ? `<div class="message-label"><span class="sr-only">You</span>${when}${m.partial?'<span>Partial</span>':''}</div>`
     : `<div class="message-label"><span class="sender">${esc(botDisplayName(b))}</span>${when}${m.partial?'<span>Partial response</span>':''}</div>`;
   const avatar = user ? '' : `<div class="bubble-avatar" aria-hidden="true">${botAvatar(b,'avatar-small')}</div>`;
-  const bubble = text.trim() || files.length
-    ? `<div class="bubble">${text.trim()?`<div class="message-content">${messageContent(text,m.role)}</div>`:''}${files.map(a=>`<small class="attachment-line">▤ ${esc(a.name)}</small>`).join('')}</div>`
+  const images = files.filter(isImageAttachment), others = files.filter(a => !isImageAttachment(a));
+  const gallery = images.length ? `<div class="attachment-gallery">${images.map(a=>`<a class="attachment-thumb" href="${esc(attachmentURL(a))}" target="_blank" rel="noopener" title="${esc(a.name)}"><img src="${esc(attachmentURL(a))}" alt="${esc(a.name)}" loading="lazy"></a>`).join('')}</div>` : '';
+  const bubble = text.trim() || others.length
+    ? `<div class="bubble">${text.trim()?`<div class="message-content">${messageContent(text,m.role)}</div>`:''}${others.map(a=>`<small class="attachment-line">▤ ${esc(a.name)}</small>`).join('')}</div>`
     : '';
-  return `<article class="message ${esc(m.role)}" data-side="${user?'user':'bot'}" data-created="${created}" data-message-id="${esc(m.id||'')}">${avatar}<div class="bubble-body">${label}${reasoning}${bubble}${actions}</div></article>`;
+  return `<article class="message ${esc(m.role)}" data-side="${user?'user':'bot'}" data-created="${created}" data-message-id="${esc(m.id||'')}" data-run-id="${esc(m.run_id||'')}">${avatar}<div class="bubble-body">${label}${reasoning}${gallery}${bubble}${actions}</div></article>`;
 }
 
 /* Group consecutive messages, add day dividers and decide which bubble carries the tail and avatar. */
@@ -405,7 +415,7 @@ function setChatHistory(open) {
   panel.hidden = !open;
   $('#chat-history-toggle')?.setAttribute('aria-expanded', String(open));
   $('#chat-view')?.classList.toggle('history-open', open);
-  if (open) panel.querySelector('.active, [data-history-new]')?.focus();
+  if (open) (panel.querySelector('#history-search') || panel.querySelector('[data-history-new]'))?.focus();
 }
 async function startChatWithPeer() {
   const bot = chatPeerBot(); if (!bot) return;
@@ -514,7 +524,7 @@ async function send() {
   const files = attachments, mode = $('#mode').value, botId = $('#bot-select').value;
   try {
     let chatId = currentChat, createdFromWelcome = false;
-    if (!chatId) { const c = await api('chats', {bot_id:botId}); chatId = c.id; currentChat = chatId; createdFromWelcome = true; }
+    if (!chatId) { const c = await api('chats', {bot_id:botId, ...(window.pendingModel || {})}); window.pendingModel = null; chatId = c.id; currentChat = chatId; createdFromWelcome = true; }
     const run = await api('run', {chat_id:chatId, prompt:promptText, mode, attachments:files});
     if (pendingDraft && (pendingDraft.chatId === chatId || (createdFromWelcome && pendingDraft.chatId == null))) {
       clearTimeout(draftTimer); draftTimer = null; pendingDraft = null;

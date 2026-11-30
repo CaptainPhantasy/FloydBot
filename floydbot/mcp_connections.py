@@ -260,6 +260,15 @@ def save(store, data, authorization=None):
         raise ValueError('The server address changed. Enter its access key again so it is saved for the new address.')
     connection = Connection(config, authorization)
     try: discovered = connection.request('discover')
+    except Exception as first:
+        # Older HTTPS servers speak only SSE. Try it before reporting the address as unusable.
+        if config['transport'] != 'http' or data.get('transport') == 'http' and data.get('strict_transport'): raise
+        fallback = {**config, 'transport': 'sse'}
+        retry = Connection(fallback, authorization)
+        try: discovered = retry.request('discover')
+        except Exception: raise first
+        finally: retry.close()
+        config = fallback
     finally: connection.close()
     old_oauth = (old_config.get('oauth') or {}).get('identity')
     new_oauth = (config.get('oauth') or {}).get('identity')
@@ -398,3 +407,60 @@ def shutdown():
     with _pool_lock:
         entries = list(_pool.values()); _pool.clear()
     for entry in entries: entry['client'].close()
+
+
+VOICE_SPEAK = re.compile(r'(?i)(speak|speech|tts|text_?to_?speech|synthes|say|read_?aloud|voice)')
+VOICE_LISTEN = re.compile(r'(?i)(transcri|speech_?to_?text|stt|recogni|listen|whisper|dictat)')
+
+
+def _argument(schema, preferred):
+    """Pick the input field a voice tool expects for the text or the audio file."""
+    properties = (schema or {}).get('properties') or {}
+    for name in preferred:
+        if name in properties: return name
+    required = [n for n in (schema or {}).get('required') or [] if (properties.get(n) or {}).get('type', 'string') == 'string']
+    if required: return required[0]
+    strings = [n for n, p in properties.items() if (p or {}).get('type', 'string') == 'string']
+    return strings[0] if strings else preferred[0]
+
+
+def voice_tools(store, bot):
+    """The voice tools on this bot's assigned connections, matched by name."""
+    found = {'speak': None, 'listen': None}
+    for record in sorted(store.all('mcp_connections'), key=lambda r: r['id']):
+        if not selected(bot, record): continue
+        for tool in record.get('tools', []):
+            text = tool['name'] + ' ' + (tool.get('title') or '')
+            if not found['listen'] and VOICE_LISTEN.search(text): found['listen'] = (record, tool)
+            elif not found['speak'] and VOICE_SPEAK.search(text): found['speak'] = (record, tool)
+    return found
+
+
+def voice(store, bot_id, action, data):
+    """Call the owner's voice MCP tool directly for read-aloud or dictation. FloydBot adds no voice of its own."""
+    bot = store.get('bots', bot_id)
+    if not bot: raise ValueError('Bot not found.')
+    found = voice_tools(store, bot)
+    if action == 'status':
+        return {key: ({'connection': value[0]['name'], 'tool': value[1]['name']} if value else None) for key, value in found.items()}
+    if action not in ('speak', 'listen') or not found[action]:
+        raise ValueError('Connect a voice MCP server to this bot to use ' + ('read aloud.' if action == 'speak' else 'dictation.'))
+    record, tool = found[action]
+    if action == 'speak':
+        text = str(data.get('text') or '').strip()[:20000]
+        if not text: raise ValueError('There is no text to read.')
+        arguments = {_argument(tool.get('inputSchema'), ['text', 'input', 'content', 'message', 'prompt']): text}
+    else:
+        path = str(data.get('path') or '')
+        if not path or not os.path.isfile(path): raise ValueError('The recording was not saved. Try again.')
+        arguments = {_argument(tool.get('inputSchema'), ['path', 'file_path', 'audio_path', 'file', 'audio', 'input']): path}
+    connection = Connection(credentials(record))
+    try: result = connection.request('tool', {'name': tool['name'], 'arguments': arguments})
+    finally: connection.close()
+    texts, audio = [], None
+    for part in (result or {}).get('content') or []:
+        if part.get('type') == 'text' and part.get('text'): texts.append(part['text'])
+        if part.get('type') == 'audio' and part.get('data') and not audio:
+            audio = {'mime': part.get('mimeType') or 'audio/mpeg', 'data': part['data']}
+    if result and result.get('isError'): raise ValueError(redact(' '.join(texts) or 'The voice tool reported an error.', connection.config))
+    return {'tool': tool['name'], 'connection': record['name'], 'text': redact('\n'.join(texts), connection.config), 'audio': audio}

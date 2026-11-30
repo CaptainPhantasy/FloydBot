@@ -17,7 +17,9 @@ from pathlib import Path
 from .store import Store, uid
 from .agent import Engine, execute
 from . import (providers, coding, safari, logins, bots, context, autonomy, spending, cache, zapier,
-               local_models, mcp_connections, skills, mcp_oauth, plugins, tools, media, backup, notifier)
+               local_models, mcp_connections, skills, mcp_oauth, plugins, tools, media, backup, notifier, branches)
+
+mimetypes.add_type('font/woff2', '.woff2')
 
 WEB = Path(__file__).resolve().parent.parent / 'web'
 VERSION = '1.1.0'
@@ -641,8 +643,11 @@ def make_server(port, directory):
                 limit = int(query.get('limit', ['500'])[0]); before = query.get('before', [None])[0]
                 page = store.messages_page(identity, limit=limit, before=float(before) if before else None)
                 runs = store.runs_page(chat_id=identity, limit=50)
+                feedback = {f['id']: f['value'] for f in store.all('feedback') if f.get('chat_id') == identity}
                 return self.send_json({'chat': chat, 'messages': page['messages'], 'has_more': page['has_more'],
                                        'before': page['before'], 'runs': [_clean_run(r) for r in runs],
+                                       'branches': [branches.public(b) for b in branches.for_chat(store, identity)],
+                                       'feedback': feedback,
                                        'draft': store.draft_get(identity),
                                        'artifacts': [_artifact_dict(store, a) for a in store.artifacts(chat_id=identity, limit=100)]})
             if path.startswith('/api/events/'):
@@ -838,8 +843,9 @@ def make_server(port, directory):
                     if 'provider_id' in d and d['provider_id'] != settings.get('provider_id'): settings['model'] = ''
                     for k in ('provider_id', 'workspace', 'theme', 'coding', 'appearance', 'budget', 'run_limits',
                               'coding_worktree', 'notify_macos', 'notify_imessage', 'notify_imessage_enabled',
-                              'notify_email', 'notify_email_enabled'):
+                              'notify_email', 'notify_email_enabled', 'auto_titles'):
                         if k in d: settings[k] = d[k]
+                    if 'auto_titles' in d: settings['auto_titles'] = d['auto_titles'] is not False
                     return settings
                 return self.send_json(store.update_document('settings', 'main', change))
             if path == '/api/spending-reset':
@@ -939,6 +945,10 @@ def make_server(port, directory):
                         raise ValueError('Start a new conversation to change the bot; existing history keeps its original model.')
                     for k in ('title', 'archived', 'provider_id', 'model', 'workspace', 'bot_id'):
                         if k in d: chat[k] = d[k]
+                    if 'title' in d: chat['title_source'] = 'owner'
+                    if 'pinned' in d: chat['pinned'] = bool(d['pinned'])
+                    if 'provider_id' in d and d['provider_id'] and not store.get('providers', d['provider_id']):
+                        raise ValueError('That provider is no longer saved.')
                     chat['updated'] = time.time()
                     return chat
                 updated = store.update_document('chats', d['id'], change)
@@ -980,6 +990,19 @@ def make_server(port, directory):
                 if not chat: raise ValueError('Chat not found.')
                 return self.send_json(engine.replace_history(chat['id'], message['created'], d['content'],
                                                             d.get('mode', 'chat'), attachments=message.get('attachments')))
+            if path == '/api/branch-switch':
+                return self.send_json(branches.switch(engine, d['chat_id'], d['branch_id']))
+            if path == '/api/message-feedback':
+                message = store.message_get(d['message_id'])
+                if not message: raise ValueError('Message not found.')
+                value = d.get('value') or ''
+                if value not in ('', 'up', 'down'): raise ValueError('Feedback is up, down or cleared.')
+                if value: store.put('feedback', {'id': message['id'], 'chat_id': message['chat_id'], 'value': value,
+                                                 'note': str(d.get('note') or '')[:2000], 'created': time.time()})
+                else: store.delete_document('feedback', message['id'])
+                return self.send_json({'message_id': message['id'], 'value': value})
+            if path == '/api/voice':
+                return self.send_json(mcp_connections.voice(store, d.get('bot_id') or 'floyd', d.get('action', ''), d))
             if path == '/api/fork':
                 return self.send_json(fork_chat(store, d['chat_id'], d['message_id']))
             if path == '/api/chat-delete':
@@ -992,6 +1015,7 @@ def make_server(port, directory):
                     store.discard_artifact_file(path)
                 for artifact_id in result.get('artifact_ids', []):
                     (store.directory / 'thumbs' / (artifact_id + '.png')).unlink(missing_ok=True)
+                branches.delete_for_chat(store, chat_id)
                 transcript = (context.directory(store, result.get('bot_id') or 'floyd') /
                               'conversations' / (chat_id + '.json'))
                 transcript.unlink(missing_ok=True)
