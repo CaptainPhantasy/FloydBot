@@ -88,6 +88,12 @@ Use **Help** for a short guide with links to every feature area. **My bots → P
 
 Appearance controls work in both views. Background images are displayed in Visual; text settings apply to both. The menu and team sidebar collapse. On a phone, the menu button opens navigation and bot settings wrap into visible rows.
 
+## Talk to a bot
+
+Tap a bot's card on Home or in **My bots** to open its conversation. Each conversation reads like Messages: the bot's replies sit on the left beside its portrait, your messages sit on the right in your color, and consecutive messages group into one turn. Tool steps appear as small steps inside the bot's turn; tap one to see its result. While the bot works, a typing bubble shows in the thread and the header says it is working.
+
+The header shows who you are talking to and which model it uses; tap the name for its profile, or **Bots** to go back to where you came from. On a phone or tablet, Export, Rename, Archive and Delete are under the options button. Hover over a bubble on a computer, or tap it on a phone, for Copy, Retry, Edit and Fork. A new conversation opens on the bot's introduction until you send the first message.
+
 ## Make the workspace yours
 
 **Appearance** selects an office image or your own uploaded background. Application opacity, background opacity, text opacity, text size, text color and blur are separate controls. Both sidebars collapse independently and restore your choices after reload. The staff view uses compact cards with Profile and Chat controls inside each card width.
@@ -134,7 +140,7 @@ Standard username/password forms are supported. Optional field selectors handle 
 
 ## Testing
 
-This build is tested locally before release.
+`npm test` runs the Python suite. `npm run test:chat` drives the conversation thread end to end against a fixture model at phone, tablet and desktop widths without a browser. `npm run test:chat-visual` checks the same thread in Chrome on the Mac and saves screenshots to `evidence/chat-thread/`.
 
 ## Runtime status
 

@@ -191,6 +191,7 @@ async function openChat(id, follow=true, opts={}) {
   }
   currentChat = id;
   const typedAt = composerEpoch;
+  if (['dashboard','bots','bot-detail'].includes(currentView)) chatReturnView = currentView;
   view('chat', {route:false});
   const data = await api('chats/' + encodeURIComponent(id));
   if (request !== chatRequest || currentChat !== id) return;
@@ -202,9 +203,13 @@ async function openChat(id, follow=true, opts={}) {
   const report = (data.runs || []).find(r => r.report_id);
   const artifacts = data.artifacts || [];
   const olderButton = data.has_more ? `<button class="load-older" id="load-older">Load earlier messages</button>` : '';
+  const thread = (data.messages || []).map(renderMessage).join('');
+  const running = (data.runs || []).some(r => r.status === 'running' || r.status === 'waiting' || r.status === 'queued');
   $('#conversation').innerHTML = olderButton + (parent ? `<div class="team-chat-note">${botAvatar(bot,'avatar-small')} ${esc(bot.name)} · ${bot.report_only_to_orchestrator?'Reports only to':'Assigned to'} ${esc(parent.name)}. You can work with this bot directly.${report?' Latest report delivered.':''}</div>` : '')
-    + (data.messages || []).map(renderMessage).join('')
+    + (!thread && !data.has_more && !running ? renderChatIntro(bot) : '')
+    + thread
     + renderArtifactStrip(artifacts);
+  layoutThread(); markArrivals(id);
   const run = (data.runs || [])[0];
   if (run?.error) $('#conversation').insertAdjacentHTML('beforeend', `<div class="run-error">${esc(run.error)}</div>`);
   if (run && run.status !== 'running' && run.status !== 'waiting') $('#conversation').insertAdjacentHTML('beforeend', `<div class="run-status">${esc(run.status)} · ${Math.max(0,(run.finished-run.started)).toFixed(1)}s${run.usage?.output_tokens?' · '+run.usage.output_tokens+' output tokens':''}</div>`);
@@ -220,12 +225,14 @@ async function openChat(id, follow=true, opts={}) {
   activeRun = (data.runs || []).find(r => r.status === 'running' || r.status === 'waiting') || null;
   document.querySelectorAll('[data-edit-message],[data-retry-run]').forEach(b=>b.disabled=!!activeRun);
   $('#send').disabled = !!activeRun; $('#stop').hidden = !activeRun;
+  renderChatPeer();
   bindMessageActions(); bindQuestionCard();
   if (data.has_more) $('#load-older').onclick = safe(async () => {
     const older = await api('chats/' + encodeURIComponent(id) + '?limit=500&before=' + encodeURIComponent(data.before));
     const holder = document.createElement('div'); holder.innerHTML = older.messages.map(renderMessage).join('');
     const first = $('#conversation').querySelector('.message');
     while (holder.firstChild) $('#conversation').insertBefore(holder.firstChild, first);
+    layoutThread(); markArrivals(currentChat);
     bindMessageActions();
     if (!older.has_more) $('#load-older')?.remove(); else data.before = older.before;
   });
@@ -257,21 +264,114 @@ welcome = function() {
   const draft = readDraft(null); if (draft) { $('#prompt').value = draft.body || ''; attachments = draft.attachments || []; }
   renderAttachments();
   syncComposerHeight();
-  renderChatList(); updateConnectionLabel();
+  renderChatList(); updateConnectionLabel(); renderChatPeer();
 };
 
+/* Conversation thread: iMessage-style bubbles. The bot speaks on the left, you on the right. */
+let threadSeen = {chat:null, ids:new Set()};
+let chatReturnView = 'dashboard';
+const chatPeerBot = () => state?.bots?.find(b => b.id === (state.chats.find(c => c.id === currentChat)?.bot_id || $('#bot-select').value));
+function clockTime(ts) {
+  if (!ts) return '';
+  return new Date(ts * 1000).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+}
+function dayKey(ts) { const d = new Date(ts * 1000); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); }
+function dayLabel(ts) {
+  const d = new Date(ts * 1000), today = new Date(), yesterday = new Date(Date.now() - 86400000);
+  if (dayKey(ts) === dayKey(today / 1000)) return 'Today';
+  if (dayKey(ts) === dayKey(yesterday / 1000)) return 'Yesterday';
+  const sameYear = d.getFullYear() === today.getFullYear();
+  return d.toLocaleDateString([], sameYear ? {weekday:'long', month:'long', day:'numeric'} : {month:'long', day:'numeric', year:'numeric'});
+}
+function botDisplayName(b) { return typeof shortName === 'function' ? shortName(b) : (b?.name || 'Floyd'); }
+function botRole(b) { return typeof roleFor === 'function' ? roleFor(b) : (b?.is_orchestrator ? 'Orchestrator' : 'Assistant'); }
+
 function renderMessage(m) {
+  const created = Number(m.created) || 0;
   if (m.role === 'tool') {
     const failed = toolFailed(m.content) || m.status === 'error';
     const result = m.tool_result || {};
-    return `<article class="message tool-message" data-message-id="${esc(m.id||'')}"><details class="tool-card"><summary>${failed?'Could not finish:':'✓'} ${esc(toolLabel(m.name))}${m.status==='unknown'?' · outcome unknown':''}</summary><pre>${esc(m.content)}</pre>${result.artifact_path?`<p class="artifact-link">Saved result: <a href="/api/file-download?path=${encodeURIComponent(result.artifact_path)}" download>open artifact</a></p>`:''}</details></article>`;
+    return `<article class="message tool-message ${failed?'failed':''}" data-side="bot" data-created="${created}" data-message-id="${esc(m.id||'')}"><details class="tool-card"><summary><span class="tool-mark" aria-hidden="true">${failed?'✕':'✓'}</span>${failed?'Could not finish: ':''}${esc(toolLabel(m.name))}${m.status==='unknown'?' · outcome unknown':''}</summary><pre>${esc(m.content)}</pre>${result.artifact_path?`<p class="artifact-link">Saved result: <a href="/api/file-download?path=${encodeURIComponent(result.artifact_path)}" download>open artifact</a></p>`:''}</details></article>`;
   }
+  const user = m.role === 'user';
+  const text = String(m.content || '');
+  const files = m.attachments || [];
+  if (!user && !text.trim() && !m.reasoning && !files.length) return '';
   const b = state.bots.find(x => x.id === (m.bot_id || state.chats.find(c => c.id === currentChat)?.bot_id));
-  const actions = m.role === 'user'
-    ? `<div class="message-actions"><button data-edit-message="${esc(m.id||'')}" data-message-text="${esc(m.content||'')}">Edit</button><button data-fork-message="${esc(m.id||'')}">Fork</button></div>`
+  const actions = user
+    ? `<div class="message-actions"><button data-edit-message="${esc(m.id||'')}" data-message-text="${esc(text)}">Edit</button><button data-fork-message="${esc(m.id||'')}">Fork</button></div>`
     : `<div class="message-actions"><button data-copy-message>Copy</button>${m.tool_calls||!m.run_id?'':`<button data-retry-run="${esc(m.run_id)}">Retry</button>`}<button data-fork-message="${esc(m.id||'')}">Fork</button></div>`;
   const reasoning = m.reasoning ? `<details class="reasoning"><summary>Reasoning</summary><pre>${esc(m.reasoning)}</pre></details>` : '';
-  return `<article class="message ${esc(m.role)}" data-message-id="${esc(m.id||'')}"><div class="message-label">${m.role==='user'?'YOU':botAvatar(b,'avatar-small')+' '+esc(b?.name||'FLOYDBOT')}${m.partial?' · partial response':''}</div>${reasoning}<div class="message-content">${messageContent(m.content,m.role)}</div>${(m.attachments||[]).map(a=>`<small class="subtle attachment-line">▤ ${esc(a.name)}</small>`).join('')}${actions}</article>`;
+  const when = created ? `<time datetime="${new Date(created*1000).toISOString()}">${esc(clockTime(created))}</time>` : '';
+  const label = user
+    ? `<div class="message-label"><span class="sr-only">You</span>${when}${m.partial?'<span>Partial</span>':''}</div>`
+    : `<div class="message-label"><span class="sender">${esc(botDisplayName(b))}</span>${when}${m.partial?'<span>Partial response</span>':''}</div>`;
+  const avatar = user ? '' : `<div class="bubble-avatar" aria-hidden="true">${botAvatar(b,'avatar-small')}</div>`;
+  const bubble = text.trim() || files.length
+    ? `<div class="bubble">${text.trim()?`<div class="message-content">${messageContent(text,m.role)}</div>`:''}${files.map(a=>`<small class="attachment-line">▤ ${esc(a.name)}</small>`).join('')}</div>`
+    : '';
+  return `<article class="message ${esc(m.role)}" data-side="${user?'user':'bot'}" data-created="${created}" data-message-id="${esc(m.id||'')}">${avatar}<div class="bubble-body">${label}${reasoning}${bubble}${actions}</div></article>`;
+}
+
+/* Group consecutive messages, add day dividers and decide which bubble carries the tail and avatar. */
+function layoutThread() {
+  const root = $('#conversation'); if (!root) return;
+  root.querySelectorAll(':scope > .day-divider').forEach(n => n.remove());
+  const items = [...root.querySelectorAll(':scope > .message[data-side]')];
+  let prev = null, prevDay = '';
+  items.forEach((el, i) => {
+    const created = Number(el.dataset.created) || 0;
+    const day = created ? dayKey(created) : prevDay;
+    if (created && day !== prevDay) {
+      const divider = document.createElement('div');
+      divider.className = 'day-divider'; divider.setAttribute('role', 'separator');
+      divider.innerHTML = `<span>${esc(dayLabel(created))}</span>`;
+      el.before(divider); prev?.classList.add('tail'); prev = null;
+    }
+    prevDay = day || prevDay;
+    const prevCreated = Number(prev?.dataset.created) || 0;
+    const continued = !!prev && prev.dataset.side === el.dataset.side && (!created || !prevCreated || created - prevCreated < 300);
+    el.classList.toggle('continued', continued);
+    if (prev) prev.classList.toggle('tail', !continued);
+    prev = el;
+    if (i === items.length - 1) el.classList.add('tail');
+  });
+  // Tool steps sit inside the bot's turn; the avatar belongs to the last bot bubble of each turn.
+  items.forEach(el => el.classList.remove('has-avatar'));
+  let turn = [];
+  const flush = () => { const speaker = [...turn].reverse().find(n => !n.classList.contains('tool-message')); speaker?.classList.add('has-avatar'); turn = []; };
+  items.forEach(el => { if (el.dataset.side !== 'bot' || (turn.length && !el.classList.contains('continued'))) flush(); if (el.dataset.side === 'bot') turn.push(el); });
+  flush();
+}
+
+function markArrivals(chatId) {
+  const ids = [...document.querySelectorAll('#conversation > .message[data-message-id]')].map(n => n.dataset.messageId).filter(Boolean);
+  if (threadSeen.chat === chatId) {
+    document.querySelectorAll('#conversation > .message.user[data-message-id]').forEach(n => {
+      if (n.dataset.messageId && !threadSeen.ids.has(n.dataset.messageId)) n.classList.add('arrive');
+    });
+  }
+  threadSeen = {chat:chatId, ids:new Set(ids)};
+}
+
+function renderChatPeer() {
+  const peer = $('#chat-peer'); if (!peer || !state) return;
+  $('#chat-view')?.classList.toggle('is-new', !currentChat);
+  const bot = chatPeerBot();
+  const chat = state.chats.find(c => c.id === currentChat);
+  const choice = chosenModel(bot?.id, chat);
+  const working = !!activeRun || [...activeRuns.values()].some(r => r.chat_id === currentChat && currentChat);
+  const status = working ? 'Working on it' : (choice.provider && choice.model ? choice.model : 'Choose a model in Models & costs');
+  peer.innerHTML = bot ? `<button type="button" class="peer-card" data-peer-profile="${esc(bot.id)}" title="Open ${esc(bot.name)}’s profile">${botAvatar(bot,'peer-avatar')}<span class="peer-text"><strong>${esc(botDisplayName(bot))}</strong><small class="${working?'is-working':''}">${working?'<i class="peer-pulse" aria-hidden="true"></i>':''}${esc(status)}</small></span></button>` : '';
+  peer.querySelector('[data-peer-profile]')?.addEventListener('click', () => {
+    if (typeof selectedStaff === 'undefined') return view('bots');
+    selectedStaff = bot.id; staffTab = 'overview'; view('bot-detail');
+  });
+}
+
+function renderChatIntro(bot) {
+  const mission = bot?.card_mission || '';
+  return `<div class="chat-intro">${botAvatar(bot,'intro-avatar')}<h2>${esc(bot?.name || 'Floyd')}</h2><p class="intro-role">${esc(botRole(bot))}</p>${mission?`<p class="intro-mission">${esc(mission)}</p>`:''}<p class="intro-hint">Send a message to start the conversation.</p></div>`;
 }
 
 function renderArtifactStrip(artifacts) {
@@ -358,8 +458,12 @@ async function send() {
 function ensureLive(runId) {
   let article = document.getElementById('live-' + runId);
   if (!article) {
-    $('#conversation').insertAdjacentHTML('beforeend', `<article class="message live-message" id="live-${esc(runId)}"><div class="message-label">◈ FLOYDBOT <span class="subtle">Working…</span></div><div class="reasoning live-reasoning" hidden></div><div class="message-content"></div><div class="live-tools"></div></article>`);
+    $('#conversation .chat-intro')?.remove();
+    const bot = chatPeerBot();
+    $('#conversation').insertAdjacentHTML('beforeend', `<article class="message assistant live-message arrive" data-side="bot" data-created="${Date.now()/1000}" id="live-${esc(runId)}"><div class="bubble-avatar" aria-hidden="true">${botAvatar(bot,'avatar-small')}</div><div class="bubble-body"><div class="message-label"><span class="sender">${esc(botDisplayName(bot))}</span><span class="live-status">Working</span></div><div class="reasoning live-reasoning" hidden></div><div class="bubble"><div class="typing" role="img" aria-label="${esc(botDisplayName(bot))} is typing"><i></i><i></i><i></i></div><div class="message-content"></div></div><div class="live-tools"></div></div></article>`);
     article = document.getElementById('live-' + runId);
+    layoutThread(); renderChatPeer();
+    if (stickBottom) scrollBottom();
   }
   return article;
 }
@@ -368,9 +472,12 @@ function renderLive(runId) {
   if (currentChat && activeRuns.get(runId)?.chat_id !== currentChat) return;
   const article = ensureLive(runId); const buffer = runBuffers.get(runId) || {text:'', reasoning:'', tools:[]};
   article.querySelector('.message-content').innerHTML = messageContent(buffer.text, 'assistant');
+  article.classList.toggle('has-text', !!buffer.text.trim());
   const reasoning = article.querySelector('.live-reasoning');
   reasoning.hidden = !buffer.reasoning; reasoning.innerHTML = buffer.reasoning ? `<details class="reasoning" open><summary>Reasoning</summary><pre>${esc(buffer.reasoning)}</pre></details>` : '';
   article.querySelector('.live-tools').innerHTML = buffer.tools.slice(-6).map(t => `<div class="tool-line ${t.ok===false?'failed':''}">${t.ok===false?'✕':'↳'} ${esc(t.label)}${t.status?' · '+esc(t.status):''}</div>`).join('');
+  const status = article.querySelector('.live-status');
+  if (status) status.textContent = buffer.error ? 'Stopped by an error' : buffer.tools.some(t => t.status === 'working') ? 'Using tools' : buffer.text ? 'Writing' : 'Working';
   if (stickBottom) scrollBottom();
 }
 
@@ -527,7 +634,7 @@ function deleteArtifact(item){
 
 function syncComposerHeight() {
   const el = $('#prompt'); if (!el) return;
-  el.style.height = 'auto'; el.style.height = Math.min(240, Math.max(77, el.scrollHeight)) + 'px';
+  el.style.height = 'auto'; el.style.height = Math.min(200, Math.max(24, el.scrollHeight)) + 'px';
 }
 
 function scrollBottom() {
@@ -572,6 +679,26 @@ $('#bot-select').onchange = safe(async e => {
     const c = await api('chats', {bot_id:botId});
     await refresh(); await openChat(c.id); toast('Started a new conversation with this bot so the existing history keeps its model.');
   }
+});
+$('#bot-select').addEventListener('change', () => { if (!currentChat) renderChatPeer(); });
+$('#chat-back').onclick = () => { view(chatReturnView || 'dashboard'); };
+function setChatMenu(open) {
+  $('#chat-more').setAttribute('aria-expanded', String(open));
+  $('#chat-actions').classList.toggle('open', open);
+}
+$('#chat-more').onclick = e => { e.stopPropagation(); setChatMenu($('#chat-more').getAttribute('aria-expanded') !== 'true'); };
+$('#chat-actions').addEventListener('click', () => setChatMenu(false));
+document.addEventListener('click', e => { if (!e.target.closest?.('#chat-actions,#chat-more')) setChatMenu(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#chat-more').getAttribute('aria-expanded') === 'true') { setChatMenu(false); $('#chat-more').focus(); } });
+// On touch screens a tap on a bubble shows its Copy, Edit, Retry and Fork actions, like a long press in Messages.
+$('#conversation').addEventListener('click', e => {
+  if (!matchMedia('(hover: none)').matches) return;
+  if (e.target.closest('a,button,details,summary,input,textarea,select')) return;
+  const bubble = e.target.closest('.message .bubble'); if (!bubble) return;
+  const article = bubble.closest('.message');
+  const show = !article.classList.contains('show-actions');
+  document.querySelectorAll('#conversation .message.show-actions').forEach(n => n.classList.remove('show-actions'));
+  article.classList.toggle('show-actions', show);
 });
 $('#conversation').addEventListener('scroll', () => {
   const el = $('#conversation');
