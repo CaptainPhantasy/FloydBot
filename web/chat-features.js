@@ -27,7 +27,7 @@ renderChatPeer = function() {
   const working = !!activeRun || [...activeRuns.values()].some(r => r.chat_id === currentChat && currentChat);
   const modelLabel = choice.provider && choice.model ? choice.model : 'Choose a model';
   const own = !!(chat?.provider_id || pending);
-  peer.innerHTML = bot ? `<button type="button" class="peer-card" data-peer-profile="${esc(bot.id)}" title="Open ${esc(bot.name)}’s profile">${botAvatar(bot,'peer-avatar')}<span class="peer-text"><strong>${esc(botDisplayName(bot))}</strong><small class="${working?'is-working':''}">${working?'<i class="peer-pulse" aria-hidden="true"></i>Working on it':esc(botRole(bot))}</small></span></button><button type="button" class="model-switch ${own?'is-custom':''}" id="model-switch" aria-haspopup="listbox" aria-expanded="false" title="${esc(choice.provider ? choice.provider.name + ' · ' + choice.model : 'Choose a model')}"><span>${esc(modelLabel)}</span><i aria-hidden="true">▾</i></button>` : '';
+  peer.innerHTML = bot ? `<button type="button" class="peer-card" data-peer-profile="${esc(bot.id)}" title="Open ${esc(bot.name)}’s profile">${botAvatar(bot,'peer-avatar')}<span class="peer-text"><strong>${esc(botDisplayName(bot))}</strong><small class="${working?'is-working':''}">${working?'<i class="peer-pulse" aria-hidden="true"></i>Working on it':esc(botRole(bot))}</small></span></button><button type="button" class="model-switch ${own?'is-custom':''}" id="model-switch" aria-haspopup="true" aria-expanded="false" title="${esc(choice.provider ? choice.provider.name + ' · ' + choice.model : 'Choose a model')}"><span>${esc(modelLabel)}</span><i aria-hidden="true">▾</i></button>` : '';
   peer.querySelector('[data-peer-profile]')?.addEventListener('click', () => {
     if (typeof selectedStaff === 'undefined') return view('bots');
     selectedStaff = bot.id; staffTab = 'overview'; view('bot-detail');
@@ -39,19 +39,19 @@ function toggleModelMenu(force) {
   let menu = $('#model-menu');
   const open = force ?? !(menu && !menu.hidden);
   if (!open) { if (menu) menu.hidden = true; $('#model-switch')?.setAttribute('aria-expanded', 'false'); return; }
-  if (!menu) { menu = document.createElement('div'); menu.id = 'model-menu'; menu.className = 'model-menu'; menu.setAttribute('role', 'listbox'); menu.setAttribute('aria-label', 'Model for this conversation'); $('#chat-view').append(menu); }
+  if (!menu) { menu = document.createElement('div'); menu.id = 'model-menu'; menu.className = 'model-menu'; menu.setAttribute('role', 'group'); menu.setAttribute('aria-label', 'Model for this conversation'); $('#chat-view').append(menu); }
   const bot = chatPeerBot(), chat = state.chats.find(c => c.id === currentChat);
   const base = chosenModel(bot?.id, null);
   const pending = !chat ? pendingFor(bot?.id) : null;
   const current = chat?.provider_id ? chat.provider_id + '\n' + chat.model : pending ? pending.provider_id + '\n' + pending.model : '';
   const choices = modelChoices();
-  menu.innerHTML = `<div class="model-menu-head">Model for this conversation</div><button type="button" role="option" data-pick-model="" aria-selected="${!current}"><strong>${esc(botDisplayName(bot))}’s model</strong><small>${esc(base.provider ? base.provider.name + ' · ' + base.model : 'Not chosen yet')}</small></button>${choices.map(c => `<button type="button" role="option" data-pick-model="${esc(c.provider_id + '\n' + c.model)}" aria-selected="${current === c.provider_id + '\n' + c.model}"><strong>${esc(c.model)}</strong><small>${esc(c.label.split(' · ')[0])}</small></button>`).join('') || ''}<button type="button" class="model-menu-manage" data-manage-models>Add or manage models</button>`;
+  menu.innerHTML = `<div class="model-menu-head">Model for this conversation</div><button type="button" data-pick-model="" aria-pressed="${!current}"><strong>${esc(botDisplayName(bot))}’s model</strong><small>${esc(base.provider ? base.provider.name + ' · ' + base.model : 'Not chosen yet')}</small></button>${choices.map(c => `<button type="button" data-pick-model="${esc(c.provider_id + '\n' + c.model)}" aria-pressed="${current === c.provider_id + '\n' + c.model}"><strong>${esc(c.model)}</strong><small>${esc(c.label.split(' · ')[0])}</small></button>`).join('') || ''}<button type="button" class="model-menu-manage" data-manage-models>Add or manage models</button>`;
   const rect = $('#model-switch')?.getBoundingClientRect(), host = $('#chat-view').getBoundingClientRect();
   if (rect) { menu.style.top = (rect.bottom - host.top + 6) + 'px'; menu.style.left = Math.max(8, Math.min(rect.left - host.left, host.width - 300)) + 'px'; }
   menu.hidden = false; $('#model-switch')?.setAttribute('aria-expanded', 'true');
   menu.querySelectorAll('[data-pick-model]').forEach(b => b.onclick = safe(async () => { toggleModelMenu(false); await pickModel(b.dataset.pickModel); }));
   menu.querySelector('[data-manage-models]').onclick = () => { toggleModelMenu(false); view('models'); };
-  (menu.querySelector('[aria-selected="true"]') || menu.querySelector('button'))?.focus();
+  (menu.querySelector('[aria-pressed="true"]') || menu.querySelector('button'))?.focus();
 }
 async function pickModel(value) {
   const [provider_id, model] = value ? value.split('\n') : ['', ''];
