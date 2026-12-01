@@ -35,4 +35,39 @@ assert.ok(render('A literal \\$5 stays.').includes('$5'),'an escaped dollar is s
 const money=render('It costs $5 and $10 today.');
 assert.ok(!money.includes('katex'),'prices are not mistaken for math');
 assert.ok(!render('<script>alert(1)</script> $x$').includes('<script>'),'raw HTML stays text');
-console.log('PASS: syntax colors, diff view with counts, inline and display math, prices left alone, HTML still escaped.');
+// Display math never swallows the text after it.
+const runaway=render('$$E=mc^2$$ where E is energy.\n\nSome text.\n\n```js\nlet a=1;\n```\n\n$$\nb\n$$');
+assert.ok(runaway.includes('Some text.'),'a paragraph after inline $$…$$ stays a paragraph');
+assert.match(runaway,/<code class="language-js/,'a later code block still renders as code');
+assert.ok(!runaway.includes('katex-error'),'no KaTeX error from swallowed text');
+assert.equal((runaway.match(/class="math-block"/g)||[]).length,1,'the closing display block renders once');
+const refs=render('\\[1\\] Smith, J. 2020.\n\nNext paragraph.');
+assert.ok(!refs.includes('katex'),'a reference marker like \\[1\\] is not math');
+assert.ok(refs.includes('Next paragraph.'),'text after a reference marker is kept');
+const unclosed=render('$$\nx^2\n\nAfter a blank line.');
+assert.ok(unclosed.includes('After a blank line.')&&!unclosed.includes('math-block'),'an unclosed $$ stops at a blank line');
+// Inline $ does not cross code spans or touch words.
+const jq=render('Call $(\'#id\') then `$.ajax(url)` to load.');
+assert.ok(!jq.includes('katex')&&jq.includes('<code>$.ajax(url)</code>'),'jQuery and code spans are left alone');
+const cost=render('Price is $5 (see `cost$`) ok');
+assert.ok(!cost.includes('katex')&&cost.includes('<code>cost$</code>'),'a dollar inside a code span never closes math');
+assert.ok(!render('Use df$age and df$income in R.').includes('katex'),'R column access is not math');
+assert.ok(!render('Set $HOME/$PROJECT first.').includes('katex'),'shell variables are not math');
+const dd=render('The formula $$x^2$$ is short.');
+assert.match(dd,/katex-display/,'inline $$…$$ renders as display math');
+assert.ok(!dd.includes('$'),'no stray dollar signs around it');
+assert.match(render('So $x$ and $y$.'),/class="katex"[\s\S]*class="katex"/,'ordinary inline math still works');
+// Size caps: model output cannot draw a huge box over the page.
+const big=render('$\\rule{500em}{500em}$');
+assert.ok(!/500em/.test(big.replace(/<annotation[\s\S]*?<\/annotation>/,''))&&/10em/.test(big),'rule size is capped at 10em');
+// Diffs: a removed SQL comment counts as a removal, real file headers stay headers.
+const sql=render('```diff\n--- a/q.sql\n+++ b/q.sql\n@@ -1,2 +1,1 @@\n--- note\n select 1;\n```');
+assert.match(sql,/diff-minus">−1</,'a removed "-- note" line is counted');
+assert.equal((sql.match(/diff-line diff-meta/g)||[]).length,2,'only the real file headers are meta');
+// Highlighting is skipped while streaming and for huge blocks, and applied on the final render.
+ctx.markdownStreaming=true; vm.runInContext('markdownStreaming=true',ctx);
+assert.ok(!render('```python\ndef go():\n    pass\n```').includes('hljs-keyword'),'no syntax colors while streaming');
+vm.runInContext('markdownStreaming=false',ctx);
+assert.ok(render('```python\ndef go():\n    pass\n```').includes('hljs-keyword'),'colors return on the final render');
+assert.ok(!render('```python\n'+'x = 1\n'.repeat(20000)+'```').includes('hljs'),'very large blocks stay plain');
+console.log('PASS: syntax colors, diff view with counts, inline and display math, prices left alone, HTML still escaped, math edge cases, size caps, streaming without colors.');

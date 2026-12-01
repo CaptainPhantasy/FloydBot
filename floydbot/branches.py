@@ -42,7 +42,7 @@ def discard(store, branch_id):
 
 
 def for_chat(store, chat_id):
-    return sorted((b for b in store.all(KIND) if b.get('chat_id') == chat_id), key=lambda b: b['first_created'])
+    return sorted(store.documents_for_chat(KIND, chat_id), key=lambda b: b['first_created'])
 
 
 def public(branch):
@@ -56,6 +56,9 @@ def switch(engine, chat_id, branch_id):
         branch = store.get(KIND, branch_id)
         if not branch or branch.get('chat_id') != chat_id: raise ValueError('That version is no longer available.')
         if store.active_for_chat(chat_id): raise ValueError('Stop the current reply before switching versions.')
+        for run in store.runs_page(chat_id=chat_id, limit=500):
+            if store.active_parent_for(run['id']):
+                raise ValueError('This conversation is part of an active delegated task. Let the orchestrator finish before switching versions.')
         messages = store.messages(chat_id)
         if branch['anchor_id']:
             anchor = next((m for m in messages if m['id'] == branch['anchor_id']), None)
@@ -78,6 +81,4 @@ def switch(engine, chat_id, branch_id):
 
 
 def delete_for_chat(store, chat_id):
-    for branch in for_chat(store, chat_id): store.delete_document(KIND, branch['id'])
-    for item in store.all('feedback'):
-        if item.get('chat_id') == chat_id: store.delete_document('feedback', item['id'])
+    store.delete_chat_documents(chat_id)

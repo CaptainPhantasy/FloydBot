@@ -6,6 +6,10 @@ const modKey = isMac ? '⌘' : 'Ctrl';
 const voiceCache = new Map();
 const cssq = value => (window.CSS?.escape ? window.CSS.escape(value) : String(value).replace(/["\\\]\[]/g, '\\$&'));
 let mediaRecorder = null, recordedChunks = [];
+function pendingFor(botId) {
+  const p = window.pendingModel;
+  return p && botId && p.bot_id === botId ? {provider_id:p.provider_id, model:p.model} : null;
+}
 
 /* ---------- Header: the bot, and its model as a switch ---------- */
 function modelChoices() {
@@ -18,7 +22,7 @@ renderChatPeer = function() {
   $('#chat-view')?.classList.toggle('is-new', !currentChat);
   const bot = chatPeerBot();
   const chat = state.chats.find(c => c.id === currentChat);
-  const pending = !chat && window.pendingModel ? {provider_id:window.pendingModel.provider_id, model:window.pendingModel.model} : null;
+  const pending = !chat ? pendingFor(bot?.id) : null;
   const choice = chosenModel(bot?.id, chat || pending);
   const working = !!activeRun || [...activeRuns.values()].some(r => r.chat_id === currentChat && currentChat);
   const modelLabel = choice.provider && choice.model ? choice.model : 'Choose a model';
@@ -28,7 +32,7 @@ renderChatPeer = function() {
     if (typeof selectedStaff === 'undefined') return view('bots');
     selectedStaff = bot.id; staffTab = 'overview'; view('bot-detail');
   });
-  peer.querySelector('#model-switch')?.addEventListener('click', e => { e.stopPropagation(); toggleModelMenu(); });
+  peer.querySelector('#model-switch')?.addEventListener('click', e => { e.stopPropagation(); setChatMenu(false); toggleModelMenu(); });
   refreshVoice(bot);
 };
 function toggleModelMenu(force) {
@@ -38,7 +42,8 @@ function toggleModelMenu(force) {
   if (!menu) { menu = document.createElement('div'); menu.id = 'model-menu'; menu.className = 'model-menu'; menu.setAttribute('role', 'listbox'); menu.setAttribute('aria-label', 'Model for this conversation'); $('#chat-view').append(menu); }
   const bot = chatPeerBot(), chat = state.chats.find(c => c.id === currentChat);
   const base = chosenModel(bot?.id, null);
-  const current = chat?.provider_id ? chat.provider_id + '\n' + chat.model : window.pendingModel ? window.pendingModel.provider_id + '\n' + window.pendingModel.model : '';
+  const pending = !chat ? pendingFor(bot?.id) : null;
+  const current = chat?.provider_id ? chat.provider_id + '\n' + chat.model : pending ? pending.provider_id + '\n' + pending.model : '';
   const choices = modelChoices();
   menu.innerHTML = `<div class="model-menu-head">Model for this conversation</div><button type="button" role="option" data-pick-model="" aria-selected="${!current}"><strong>${esc(botDisplayName(bot))}’s model</strong><small>${esc(base.provider ? base.provider.name + ' · ' + base.model : 'Not chosen yet')}</small></button>${choices.map(c => `<button type="button" role="option" data-pick-model="${esc(c.provider_id + '\n' + c.model)}" aria-selected="${current === c.provider_id + '\n' + c.model}"><strong>${esc(c.model)}</strong><small>${esc(c.label.split(' · ')[0])}</small></button>`).join('') || ''}<button type="button" class="model-menu-manage" data-manage-models>Add or manage models</button>`;
   const rect = $('#model-switch')?.getBoundingClientRect(), host = $('#chat-view').getBoundingClientRect();
@@ -53,7 +58,7 @@ async function pickModel(value) {
   if (currentChat) {
     await api('chat-update', {id:currentChat, provider_id, model});
     await refresh();
-  } else window.pendingModel = value ? {provider_id, model} : null;
+  } else window.pendingModel = value ? {bot_id:chatPeerBot()?.id, provider_id, model} : null;
   renderChatPeer(); updateConnectionLabel();
   toast(value ? 'This conversation now uses ' + model + '.' : 'This conversation uses the bot’s own model.');
 }
@@ -77,10 +82,11 @@ function decorateThread(data) {
   root.querySelectorAll('.reply-meta').forEach(n => n.remove());
   for (const run of data.runs || []) {
     const replies = [...root.querySelectorAll(`.message.assistant[data-run-id="${cssq(run.id)}"]`)];
-    const last = replies.at(-1); if (!last || run.status === 'running') continue;
+    const last = replies.at(-1); if (!last || run.status === 'running' || run.status === 'waiting') continue;
     const line = usageLine(run); if (!line) continue;
     last.querySelector('.bubble-body')?.insertAdjacentHTML('beforeend', `<div class="reply-meta" title="Tokens, estimated cost and time for this reply">${esc(line)}</div>`);
   }
+  if (root.querySelector('.reply-meta')) root.querySelectorAll(':scope > .run-status').forEach(n => { if (/^complete\b/.test(n.textContent)) n.remove(); });
   // Feedback you gave earlier.
   const feedback = data.feedback || {};
   root.querySelectorAll('[data-feedback]').forEach(b => b.setAttribute('aria-pressed', String(feedback[b.dataset.feedbackMessage] === b.dataset.feedback)));
@@ -179,7 +185,14 @@ async function readAloud(article) {
   const bot = chatPeerBot(); const text = messageMarkdown(article);
   toast('Reading aloud…');
   const result = await api('voice', {bot_id:bot.id, action:'speak', text});
-  if (result.audio) { const audio = new Audio('data:' + result.audio.mime + ';base64,' + result.audio.data); await audio.play(); }
+  if (result.audio && /^audio\/[\w.+-]+$/.test(result.audio.mime || '')) {
+    const blobURL = typeof URL.createObjectURL === 'function';
+    const url = blobURL ? URL.createObjectURL(new Blob([Uint8Array.from(atob(result.audio.data), c => c.charCodeAt(0))], {type:result.audio.mime}))
+      : 'data:' + result.audio.mime + ';base64,' + result.audio.data;
+    const audio = new Audio(url);
+    if (blobURL) audio.onended = audio.onerror = () => URL.revokeObjectURL(url);
+    await audio.play();
+  }
   else if (result.text) toast(result.text.slice(0, 160));
 }
 async function toggleDictation() {
@@ -187,34 +200,40 @@ async function toggleDictation() {
   if (mediaRecorder && mediaRecorder.state === 'recording') { mediaRecorder.stop(); return; }
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return toast('This browser cannot record audio.');
   const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+  const release = () => stream.getTracks().forEach(t => t.stop());
+  const chatId = currentChat, botId = chatPeerBot()?.id;
   recordedChunks = [];
-  mediaRecorder = new MediaRecorder(stream);
-  mediaRecorder.ondataavailable = e => { if (e.data.size) recordedChunks.push(e.data); };
-  mediaRecorder.onstop = safe(async () => {
-    stream.getTracks().forEach(t => t.stop());
-    mic.classList.remove('recording'); mic.setAttribute('aria-pressed', 'false'); mic.setAttribute('aria-label', 'Dictate');
-    const type = mediaRecorder.mimeType || 'audio/webm';
-    const blob = new Blob(recordedChunks, {type});
-    const saved = await new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest(); xhr.open('POST', '/api/upload');
-      xhr.setRequestHeader('X-Filename', encodeURIComponent('dictation.' + (type.includes('mp4') ? 'm4a' : 'webm')));
-      if (currentChat) xhr.setRequestHeader('X-Chat-Id', currentChat);
-      xhr.setRequestHeader('Content-Type', type);
-      xhr.onload = () => { try { const d = JSON.parse(xhr.responseText); xhr.status >= 400 ? reject(new Error(d.error || 'Upload failed')) : resolve(d); } catch (e) { reject(e); } };
-      xhr.onerror = () => reject(new Error('Upload failed')); xhr.send(blob);
+  try {
+    mediaRecorder = new MediaRecorder(stream);
+    mediaRecorder.ondataavailable = e => { if (e.data.size) recordedChunks.push(e.data); };
+    mediaRecorder.onstop = safe(async () => {
+      release();
+      mic.classList.remove('recording'); mic.setAttribute('aria-pressed', 'false'); mic.setAttribute('aria-label', 'Dictate');
+      const type = mediaRecorder.mimeType || 'audio/webm';
+      const blob = new Blob(recordedChunks, {type});
+      const saved = await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest(); xhr.open('POST', '/api/upload');
+        xhr.setRequestHeader('X-Filename', encodeURIComponent('dictation.' + (type.includes('mp4') ? 'm4a' : 'webm')));
+        if (chatId) xhr.setRequestHeader('X-Chat-Id', chatId);
+        xhr.setRequestHeader('X-Purpose', 'dictation');
+        xhr.setRequestHeader('Content-Type', type);
+        xhr.onload = () => { try { const d = JSON.parse(xhr.responseText); xhr.status >= 400 ? reject(new Error(d.error || 'Upload failed')) : resolve(d); } catch (e) { reject(e); } };
+        xhr.onerror = () => reject(new Error('Upload failed')); xhr.send(blob);
+      });
+      toast('Transcribing…');
+      const result = await api('voice', {bot_id:botId, action:'listen', path:saved.path, discard:true});
+      if (currentChat !== chatId) return toast('Dictation finished, but you moved to another conversation, so the text was not added.');
+      const box = $('#prompt'); box.value = (box.value ? box.value.trimEnd() + ' ' : '') + (result.text || '').trim();
+      box.dispatchEvent(new Event('input', {bubbles:true})); box.focus();
     });
-    toast('Transcribing…');
-    const result = await api('voice', {bot_id:chatPeerBot().id, action:'listen', path:saved.path});
-    const box = $('#prompt'); box.value = (box.value ? box.value.trimEnd() + ' ' : '') + (result.text || '').trim();
-    box.dispatchEvent(new Event('input', {bubbles:true})); box.focus();
-  });
-  mediaRecorder.start();
+    mediaRecorder.start();
+  } catch (error) { release(); mediaRecorder = null; throw error; }
   mic.classList.add('recording'); mic.setAttribute('aria-pressed', 'true'); mic.setAttribute('aria-label', 'Stop dictation');
 }
 $('#voice-mic')?.addEventListener('click', () => safe(toggleDictation)());
 
 /* ---------- Chats drawer: search, pin and rename this bot's conversations ---------- */
-let historyQuery = '', historySearchTimer = null;
+let historyQuery = '', historySearchTimer = null, historyHitsBot = null;
 renderChatHistory = function() {
   const panel = $('#chat-history'); if (!panel || !state) return;
   const bot = chatPeerBot();
@@ -236,6 +255,7 @@ renderChatHistory = function() {
     input.addEventListener('input', () => { historyQuery = input.value; renderChatHistory(); clearTimeout(historySearchTimer); historySearchTimer = setTimeout(() => searchBotMessages(input.value), 250); });
   }
   panel.querySelector('.history-head strong').textContent = 'Chats with ' + botDisplayName(bot);
+  if (historyHitsBot !== (bot?.id || null)) { historyHitsBot = bot?.id || null; panel.querySelector('.history-hits').innerHTML = ''; if (historyQuery.trim().length >= 2) searchBotMessages(historyQuery); }
   const pinned = chats.filter(c => c.pinned), rest = chats.filter(c => !c.pinned);
   panel.querySelector('.history-list').innerHTML = (pinned.length ? '<div class="history-group">Pinned</div>' + pinned.map(row).join('') + (rest.length ? '<div class="history-group">Recent</div>' : '') : '') + rest.map(row).join('')
     || `<p class="history-empty">${q ? 'No chat titles match. Message matches appear below.' : 'No earlier conversations with this bot.'}</p>`;
@@ -260,7 +280,7 @@ async function searchBotMessages(q) {
   if (q.trim().length < 2) { hits.innerHTML = ''; return; }
   const bot = chatPeerBot();
   const data = await api('search?q=' + encodeURIComponent(q.trim()) + '&bot_id=' + encodeURIComponent(bot?.id || '')).catch(() => ({messages:[]}));
-  if (historyQuery !== q) return;
+  if (historyQuery !== q || chatPeerBot()?.id !== bot?.id) return;
   const mine = (data.messages || []).filter(m => state.chats.find(c => c.id === m.chat_id)?.bot_id === bot?.id).slice(0, 12);
   hits.innerHTML = mine.length ? '<div class="history-group">In messages</div>' + mine.map(m => `<button type="button" class="history-hit" data-hit-chat="${esc(m.chat_id)}" data-hit-message="${esc(m.id)}"><span>${esc(state.chats.find(c => c.id === m.chat_id)?.title || 'Conversation')}</span><small>${esc(m.snippet || '')}</small></button>`).join('') : '<p class="history-empty">No messages match.</p>';
   hits.querySelectorAll('[data-hit-chat]').forEach(b => b.onclick = safe(async () => {
@@ -279,7 +299,7 @@ function openChatSearch() {
   const actions = $('#chat-actions'); if (!actions || $('#share-chat')) return;
   actions.insertAdjacentHTML('afterbegin', `<button type="button" id="pin-chat">Pin</button><button type="button" id="share-chat">Share</button>`);
   $('#pin-chat').onclick = safe(async () => { const c = state.chats.find(x => x.id === currentChat); if (!c) return; await api('chat-update', {id:c.id, pinned:!c.pinned}); await refresh(); toast(c.pinned ? 'Unpinned.' : 'Pinned to the top of your chats.'); syncPinButton(); });
-  $('#share-chat').onclick = e => { e.stopPropagation(); openShareMenu($('#chat-more').offsetParent ? $('#chat-more') : $('#share-chat'), null); };
+  $('#share-chat').onclick = e => { e.stopPropagation(); setChatMenu(false); openShareMenu($('#chat-more').offsetParent ? $('#chat-more') : $('#share-chat'), null); };
 })();
 function syncPinButton() { const c = state?.chats?.find(x => x.id === currentChat); if ($('#pin-chat')) $('#pin-chat').textContent = c?.pinned ? 'Unpin' : 'Pin'; }
 
@@ -344,13 +364,14 @@ function openPalette(initial = '') {
       const head = item.group !== lastGroup ? `<div class="palette-group" role="presentation">${esc(item.group)}</div>` : ''; lastGroup = item.group;
       return head + `<div class="palette-item ${i === paletteState.index ? 'active' : ''}" role="option" id="palette-opt-${i}" aria-selected="${i === paletteState.index}" data-index="${i}"><span>${esc(item.label)}</span>${item.hint ? `<small>${esc(item.hint)}</small>` : ''}${item.keys ? `<kbd>${esc(item.keys)}</kbd>` : ''}</div>`;
     }).join('') || '<p class="palette-empty">Nothing matches. Try a bot, a chat title or an action.</p>';
-    input.setAttribute('aria-activedescendant', paletteState.results.length ? 'palette-opt-' + paletteState.index : '');
+    if (paletteState.results.length) input.setAttribute('aria-activedescendant', 'palette-opt-' + paletteState.index); else input.removeAttribute('aria-activedescendant');
     overlay.querySelector('.palette-item.active')?.scrollIntoView?.({block:'nearest'});
     overlay.querySelectorAll('.palette-item').forEach(el => { el.onmousemove = () => { if (paletteState.index !== +el.dataset.index) { paletteState.index = +el.dataset.index; draw(); } }; el.onclick = () => choose(+el.dataset.index); });
   };
   const choose = i => { const item = paletteState?.results[i]; if (!item) return; closePalette(false); safe(async () => item.run())(); };
   input.addEventListener('input', () => { paletteState.index = 0; draw(); });
   input.addEventListener('keydown', e => {
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === 'ArrowDown') { e.preventDefault(); paletteState.index = Math.min(paletteState.results.length - 1, paletteState.index + 1); draw(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); paletteState.index = Math.max(0, paletteState.index - 1); draw(); }
     else if (e.key === 'Enter') { e.preventDefault(); choose(paletteState.index); }
@@ -368,9 +389,9 @@ function closePalette(restore = true) {
 function openShortcuts() {
   closePalette(false);
   const rows = [[modKey + ' K','Command palette'],[modKey + ' ⇧ O','New conversation with this bot'],[modKey + ' ⇧ F','Search conversations'],['Enter','Send'],['⇧ Enter','New line'],['Esc','Stop the reply, or close a menu'],['↑','Edit your last message (empty message box)'],[modKey + ' ⇧ C','Copy the last reply'],[modKey + ' /','These shortcuts']];
-  const d = $('#editor-content');
   dialog(`<h2>Keyboard shortcuts</h2><dl class="shortcut-list">${rows.map(([k, v]) => `<div><dt><kbd>${esc(k)}</kbd></dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`, async () => {});
   $('#editor-form [type=submit]').textContent = 'Done';
+  $('#editor-form').onsubmit = e => { e.preventDefault(); $('#editor').close(); };
 }
 function editLastMessage() {
   const last = [...document.querySelectorAll('#conversation > .message.user [data-edit-message]')].at(-1);
@@ -386,20 +407,27 @@ function overlayOpen() {
   return !!($('#palette') || $('#share-menu') || ($('#model-menu') && !$('#model-menu').hidden) || !$('#chat-history')?.hidden
     || $('#chat-actions')?.classList.contains('open') || document.querySelector('#conversation .message.editing') || document.querySelector('dialog[open]'));
 }
+function typingIn(target) {
+  return !!target && target.id !== 'prompt' && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName || ''));
+}
 window.addEventListener('keydown', e => {
-  const mod = e.metaKey || e.ctrlKey, key = e.key.toLowerCase();
+  if (e.isComposing || e.keyCode === 229) return;
+  if (document.querySelector('dialog[open]')) return;
+  const mod = isMac ? e.metaKey : e.ctrlKey, key = (e.key || '').toLowerCase();
   if (mod && !e.shiftKey && key === 'k') { e.preventDefault(); $('#palette') ? closePalette() : openPalette(); return; }
   if (mod && e.shiftKey && key === 'o') { e.preventDefault(); currentView === 'chat' && chatPeerBot() ? safe(startChatWithPeer)() : $('#new-chat').click(); return; }
   if (mod && e.shiftKey && key === 'f') { e.preventDefault(); openChatSearch(); return; }
   if (mod && e.shiftKey && key === 'c' && currentView === 'chat') { e.preventDefault(); copyLastReply(); return; }
   if (mod && (key === '/' || key === '?')) { e.preventDefault(); openShortcuts(); return; }
-  if (e.key === 'Escape' && !mod && currentView === 'chat' && activeRun && !overlayOpen()) { e.preventDefault(); $('#stop').click(); return; }
+  if (e.key === 'Escape' && !mod && currentView === 'chat' && activeRun && !overlayOpen() && !typingIn(e.target)) { e.preventDefault(); $('#stop').click(); return; }
   if (e.key === 'ArrowUp' && !mod && !e.shiftKey && e.target?.id === 'prompt' && !e.target.value && currentView === 'chat' && !activeRun) { e.preventDefault(); editLastMessage(); }
 }, true);
 
 /* Pin state and voice follow the conversation. */
 const baseOpenChatForFeatures = openChat;
-openChat = async function(...args) { const result = await baseOpenChatForFeatures(...args); syncPinButton(); return result; };
+openChat = async function(...args) { window.pendingModel = null; const result = await baseOpenChatForFeatures(...args); syncPinButton(); return result; };
+/* The new-chat key shows the platform's own modifier. */
+document.querySelectorAll('#new-chat kbd').forEach(k => { k.textContent = modKey + ' ⇧ O'; });
 
 /* Attachments in the message box: pictures show as thumbnails. */
 renderAttachments = function() {

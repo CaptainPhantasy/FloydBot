@@ -221,6 +221,14 @@ try {
   check('The next reply comes from the chosen model',thread().filter(n=>n.classList.contains('assistant')).at(-1).querySelector('.reply-meta').textContent.includes('fixture-b'));
   click($('#model-switch')); click(await until(()=>$('#model-menu [data-pick-model=""]'),3000,'default option'));
   await until(()=>!$('#model-switch').classList.contains('is-custom'),5000,'back to bot model');
+  // A model picked on the new-chat screen does not follow you into other chats.
+  w.eval('welcome()'); await sleep(100);
+  click($('#model-switch')); click(await until(()=>$$('#model-menu [data-pick-model]').find(b=>b.textContent.includes('fixture-b')),3000,'new-chat menu')); await sleep(200);
+  check('On the new-chat screen the picked model shows',$('#model-switch').classList.contains('is-custom'));
+  w.eval(`openChat(${JSON.stringify(chatIdBefore)})`); await until(()=>w.eval('currentChat')===chatIdBefore,8000,'reopen'); await settle();
+  w.eval('welcome()'); await sleep(100);
+  check('Opening another chat clears that pick',!$('#model-switch').classList.contains('is-custom')&&!w.eval('window.pendingModel'));
+  w.eval(`openChat(${JSON.stringify(chatIdBefore)})`); await until(()=>w.eval('currentChat')===chatIdBefore&&thread().length>5,8000,'back to chat'); await settle();
 
   // Versions: Retry keeps the old reply.
   const lastSwitch=()=>$$('#conversation .version-switch').at(-1);
@@ -247,6 +255,7 @@ try {
   check('Copying a diff gives the real patch with its - lines',w.__copied.includes('\n-old\n+new')&&!w.__copied.includes('−'));
   click($('#conversation .diff-block').closest('.message').querySelector('[data-copy-message]')); await sleep(50);
   check('Copying the whole reply keeps the patch text',w.__copied.includes('-old\n+new')&&w.__copied.includes('def go()'));
+  check('Copying the whole reply gives math as TeX once',w.__copied.includes('$a^2+b^2=c^2$')&&!/c2a\^2|c\^2a2/.test(w.__copied));
 
   // Pictures you attach show as thumbnails.
   const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
@@ -288,12 +297,18 @@ try {
   key('Escape',{target:pi}); check('Esc closes the palette',!$('#palette'));
   key('/',{ctrlKey:true,target:doc.body});
   check('Ctrl or Cmd / shows the shortcuts',/Keyboard shortcuts/.test($('#editor-content').textContent));
-  $('#editor').close?.();
+  $('#editor-form').dispatchEvent(new w.Event('submit',{cancelable:true}));
+  check('Done closes the shortcuts',!$('#editor').open);
+  click($('#rename-chat')); key('/',{ctrlKey:true,target:$('#editor [name=title]')});
+  check('Shortcuts never replace an open form',!!$('#editor [name=title]')&&!/Keyboard shortcuts/.test($('#editor-content').textContent));
+  $('#editor').close();
   $('#prompt').focus(); key('ArrowUp',{target:$('#prompt')});
   check('Up arrow in an empty box edits your last message',!!$('#conversation .message.editing .edit-box'));
   click($('#conversation .message.editing [data-edit-cancel]'));
   await say('Give me a very long slow answer');
   await until(()=>$('#conversation .live-message.has-text'),8000,'streaming for esc');
+  key('Escape',{target:$('#prompt'),isComposing:true}); await sleep(200);
+  check('Esc while composing text (IME) does not stop the reply',!!w.eval('activeRun'));
   key('Escape',{target:$('#prompt')});
   await until(()=>!$('#conversation .live-message')&&!w.eval('activeRun'),20000,'esc stopped');
   check('Esc stops a streaming reply',$('#stop').hidden);
@@ -304,7 +319,11 @@ try {
   w.eval('voiceCache.clear(); renderChatPeer();'); await sleep(300);
   check('With a voice server the mic and Read aloud appear',!$('#voice-mic').hidden&&$$('#conversation [data-voice-speak]').some(b=>!b.hidden));
   click($$('#conversation .message.assistant [data-voice-speak]').at(-1)); await sleep(300);
-  check('Read aloud plays the audio your voice tool returns',String(w.__played||'').startsWith('data:audio/wav;base64,'));
+  check('Read aloud plays the audio your voice tool returns',/^(data:audio\/wav;base64,|blob:)/.test(String(w.__played||'')));
+  w.__played=null; w.__voiceStub=body=>body.action==='status'?{speak:{connection:'My voice',tool:'text_to_speech'},listen:null}:{audio:{mime:'text/html',data:'PGgxPg=='},text:''};
+  w.eval('voiceCache.clear(); renderChatPeer();'); await sleep(300);
+  click($$('#conversation .message.assistant [data-voice-speak]').at(-1)); await sleep(300);
+  check('Audio that is not an audio type is never played',!w.__played);
   w.__voiceStub=null; w.eval('voiceCache.clear(); renderChatPeer();'); await sleep(300);
 
   check('No page errors',errors.length===0);

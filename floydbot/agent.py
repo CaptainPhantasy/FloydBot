@@ -88,7 +88,8 @@ class Engine:
             workspace = str(Path(chat.get('workspace') or settings['workspace']).expanduser().resolve())
             if not Path(workspace).is_dir(): raise ValueError('Workspace folder does not exist: ' + workspace)
             def touch(current):
-                if current.get('title') == 'New chat': current['title'] = str(prompt).strip()[:65]
+                if current.get('title') == 'New chat':
+                    current['title'], current['title_source'] = str(prompt).strip()[:65], 'prompt'
                 current['updated'] = time.time()
                 return current
             chat = self.store.update_document('chats', chat_id, touch) or chat
@@ -156,6 +157,9 @@ class Engine:
                 raise ValueError('This run cannot be resumed safely. Start a new message instead.')
             if self.store.active_for_chat(run['chat_id']):
                 raise ValueError('This chat is already running.')
+            asked = run.get('user_message_id')
+            if asked and (self.store.message_get(asked) or {}).get('chat_id') != run['chat_id']:
+                raise ValueError('This reply belongs to a version that is not showing. Switch back to it, or send a new message.')
             chat = self.store.get('chats', run['chat_id'])
             bot = self.store.get('bots', run.get('bot_id') or chat.get('bot_id') or 'floyd')
             settings = self.store.get('settings', 'main')
@@ -483,8 +487,6 @@ class Engine:
                     self._check_limits(run, cancel)
                 if run.get('status') != 'waiting':
                     run['status'] = 'cancelled' if cancel.is_set() else 'complete'
-                if run['status'] == 'complete' and provider and run.get('trigger', 'owner') == 'owner' and not run.get('parent_run_id'):
-                    self._auto_title(chat['id'], run, provider, cancel)
         except RunLimit as e:
             if partial: self.store.message(chat['id'], {'role': 'assistant', 'content': partial, 'run_id': run['id'], 'partial': True})
             run['status'] = 'cancelled' if cancel.is_set() else 'error'
@@ -530,20 +532,49 @@ class Engine:
                     self._settle_waiters(run)
                 finally:
                     with self.lock: self.active.pop(run['id'], None)
+        if (run.get('status') == 'complete' and provider and run.get('trigger', 'owner') == 'owner'
+                and not run.get('parent_run_id') and not cancel.is_set()):
+            threading.Thread(target=self._title_after, args=(chat['id'], run['id'], provider),
+                             daemon=True, name='floydbot-title').start()
         return run
+
+    def _title_after(self, chat_id, run_id, provider):
+        """Name the conversation once its first reply is done, and add the cost to that reply."""
+        stored = self.store.get('runs', run_id)
+        if not stored: return
+        extra = {'id': run_id, 'chat_id': chat_id, 'bot_id': stored.get('bot_id'), 'usage': {}}
+        self._auto_title(chat_id, extra, provider, threading.Event())
+        if not extra['usage']: return
+        def add(current):
+            usage = dict(current.get('usage') or {})
+            for key in ('input_tokens', 'output_tokens'):
+                usage[key] = usage.get(key, 0) + extra['usage'].get(key, 0)
+            usage['total_tokens'] = usage.get('input_tokens', 0) + usage.get('output_tokens', 0)
+            if 'cost_usd' in extra['usage']: usage['cost_usd'] = usage.get('cost_usd', 0) + extra['usage']['cost_usd']
+            current['usage'] = usage
+            return current
+        with self.lock:
+            current = self.store.get('runs', run_id)
+            if current: self.store.put('runs', add(current))
 
     def _auto_title(self, chat_id, run, provider, cancel):
         """Name a new conversation from its first exchange. The owner's own title always wins."""
         try:
             settings = self.store.get('settings', 'main') or {}
             if settings.get('auto_titles') is False or cancel.is_set(): return
-            chat = self.store.get('chats', chat_id) or {}
-            if chat.get('title_source') in ('owner', 'auto'): return
+            claimed = []
+            def claim(current):
+                # Only a title made from the first prompt is replaced, and only one attempt is made.
+                if current.get('title_source') != 'prompt': return current
+                current['title_source'] = 'attempted'; claimed.append(True)
+                return current
+            self.store.update_document('chats', chat_id, claim)
+            if not claimed: return
             messages = self.store.messages(chat_id)
             prompt = next((m.get('content') for m in messages if m.get('role') == 'user'), '')
-            if chat.get('title') != str(prompt).strip()[:65]: return
-            reply = next((m.get('content') for m in reversed(messages)
+            reply = next((m.get('content') for m in messages
                           if m.get('role') == 'assistant' and m.get('content')), '')
+            if not reply: return
             history = [{'role': 'system', 'content': 'You name conversations. Reply with a title of 3 to 6 words in title case, no quotes and no final punctuation.'},
                        {'role': 'user', 'content': 'Owner: ' + str(prompt)[:1500] + '\n\nAssistant: ' + str(reply)[:1500] + '\n\nWrite a 3 to 6 word title for this conversation.'}]
             charge = spending.reserve(self.store, run, provider, history, [])
@@ -559,7 +590,7 @@ class Engine:
             title = ' '.join(str(msg.get('content') or '').replace('\n', ' ').split()).strip(' "\'`*#.:')[:60]
             if not title: return
             def apply(current):
-                if current.get('title_source') == 'owner': return current
+                if current.get('title_source') != 'attempted': return current
                 current['title'], current['title_source'] = title, 'auto'
                 return current
             self.store.update_document('chats', chat_id, apply)

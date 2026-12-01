@@ -106,7 +106,7 @@ Press **⌘ K** (Ctrl K) for the command palette: fuzzy search across conversati
 
 ### Voice
 
-FloydBot has no voice engine of its own. Connect a voice MCP server (stdio or HTTPS) in **Connected apps** and assign it to a bot. When that bot has a tool whose name looks like speech output (speak, tts, text to speech) a **Read aloud** button appears on replies, and when it has one that looks like speech input (transcribe, speech to text, dictate) a microphone appears in the message box. Read aloud plays the audio the tool returns; dictation records in the browser, saves the clip on the Mac and puts the tool's text in the message box.
+FloydBot has no voice engine of its own. Connect a voice MCP server (stdio or HTTPS) in **Connected apps** and assign it to a bot. When that bot has a tool whose name looks like speech output (speak, tts, text to speech) a **Read aloud** button appears on replies, and when it has one that looks like speech input (transcribe, speech to text, dictate) a microphone appears in the message box. Tools are matched by whole words in their names, and tools that list, get, create, delete or send are never picked. Read aloud plays the audio the tool returns. Dictation records in the browser, saves the clip in FloydBot's own folder on the Mac, passes it to the tool (as a file path for a program on this Mac, or as base64 text for a remote server whose tool takes it), puts the text in the message box and then deletes the clip.
 
 On a phone or tablet, Pin, Share, Export, Rename, Archive and Delete are under the options button.
 

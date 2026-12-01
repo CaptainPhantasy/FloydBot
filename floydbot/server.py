@@ -644,7 +644,7 @@ def make_server(port, directory):
                 limit = int(query.get('limit', ['500'])[0]); before = query.get('before', [None])[0]
                 page = store.messages_page(identity, limit=limit, before=float(before) if before else None)
                 runs = store.runs_page(chat_id=identity, limit=50)
-                feedback = {f['id']: f['value'] for f in store.all('feedback') if f.get('chat_id') == identity}
+                feedback = {f['id']: f['value'] for f in store.documents_for_chat('feedback', identity)}
                 return self.send_json({'chat': chat, 'messages': page['messages'], 'has_more': page['has_more'],
                                        'before': page['before'], 'runs': [_clean_run(r) for r in runs],
                                        'branches': [branches.public(b) for b in branches.for_chat(store, identity)],
@@ -733,6 +733,9 @@ def make_server(port, directory):
             os.replace(temporary, target)
             chat = store.get('chats', chat_id) or {}
             mime = self.headers.get('Content-Type', '') or mimetypes.guess_type(name)[0] or 'application/octet-stream'
+            if self.headers.get('X-Purpose') == 'dictation':
+                # A dictation clip is working material for the voice tool, not a file of the conversation.
+                return self.send_json({'name': name, 'path': str(target), 'bytes': target.stat().st_size, 'mime': mime, 'kind': 'audio'})
             artifact = store.artifact(run_id='', chat_id=chat_id if chat else '', bot_id=chat.get('bot_id', ''),
                                       path=str(target), kind=media.kind_for(target, mime), title=name, mime=mime)
             store.audit('file.upload', str(target), detail={'bytes': target.stat().st_size})
@@ -950,7 +953,7 @@ def make_server(port, directory):
                     if 'pinned' in d: chat['pinned'] = bool(d['pinned'])
                     if 'provider_id' in d and d['provider_id'] and not store.get('providers', d['provider_id']):
                         raise ValueError('That provider is no longer saved.')
-                    chat['updated'] = time.time()
+                    if any(k in d for k in ('archived', 'provider_id', 'model', 'workspace', 'bot_id')): chat['updated'] = time.time()
                     return chat
                 updated = store.update_document('chats', d['id'], change)
                 if not updated: raise ValueError('Chat not found.')
@@ -1000,10 +1003,10 @@ def make_server(port, directory):
                 if value not in ('', 'up', 'down'): raise ValueError('Feedback is up, down or cleared.')
                 if value: store.put('feedback', {'id': message['id'], 'chat_id': message['chat_id'], 'value': value,
                                                  'note': str(d.get('note') or '')[:2000], 'created': time.time()})
-                else: store.delete_document('feedback', message['id'])
+                elif store.get('feedback', message['id']): store.delete_document('feedback', message['id'])
                 return self.send_json({'message_id': message['id'], 'value': value})
             if path == '/api/voice':
-                return self.send_json(mcp_connections.voice(store, d.get('bot_id') or 'floyd', d.get('action', ''), d))
+                return self.send_json(mcp_connections.voice(store, d.get('bot_id') or '', d.get('action', ''), d))
             if path == '/api/fork':
                 return self.send_json(fork_chat(store, d['chat_id'], d['message_id']))
             if path == '/api/chat-delete':

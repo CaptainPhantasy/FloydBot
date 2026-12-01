@@ -4,6 +4,7 @@ One shared client per connection while runs overlap. Each client's entire async
 lifetime stays in one task; leaving it closes its HTTP session or local process.
 """
 import asyncio
+import base64
 import concurrent.futures
 import hashlib
 import json
@@ -17,6 +18,7 @@ import tempfile
 import os
 import signal
 from contextlib import AsyncExitStack
+from pathlib import Path
 from . import providers, redact as secret_redact
 from .store import uid
 
@@ -248,6 +250,16 @@ def normalize(data, old=None):
     return config
 
 
+def _speaks_sse(config):
+    """True when the address answers a GET with an SSE stream, the older MCP transport."""
+    request = urllib.request.Request(config['url'], headers={**(config.get('headers') or {}), 'Accept': 'text/event-stream'})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return response.status == 200 and response.headers.get_content_type() == 'text/event-stream'
+    except Exception:
+        return False
+
+
 def save(store, data, authorization=None):
     identity = data.get('id') or uid()
     old = store.get('mcp_connections', identity) or {}
@@ -258,18 +270,22 @@ def save(store, data, authorization=None):
             and old_config.get('url') and config.get('url')
             and _address(old_config['url']) != _address(config['url'])):
         raise ValueError('The server address changed. Enter its access key again so it is saved for the new address.')
-    connection = Connection(config, authorization)
+    connection, first = Connection(config, authorization), None
     try: discovered = connection.request('discover')
-    except Exception as first:
-        # Older HTTPS servers speak only SSE. Try it before reporting the address as unusable.
-        if config['transport'] != 'http' or data.get('transport') == 'http' and data.get('strict_transport'): raise
+    except Exception as error: first = error
+    finally: connection.close()
+    if first:
+        # Older remote servers speak only SSE. Switch only when the address answers as an SSE stream,
+        # never for a plugin's own process or a sign-in, so a real error is reported once and quickly.
+        if (config['transport'] != 'http' or config.get('managed_process') or config.get('oauth')
+                or authorization or not _speaks_sse(config)):
+            raise first
         fallback = {**config, 'transport': 'sse'}
         retry = Connection(fallback, authorization)
         try: discovered = retry.request('discover')
         except Exception: raise first
         finally: retry.close()
         config = fallback
-    finally: connection.close()
     old_oauth = (old_config.get('oauth') or {}).get('identity')
     new_oauth = (config.get('oauth') or {}).get('identity')
     pending = [item for item in (old_config.get('oauth_cleanup') or []) if item and item != new_oauth]
@@ -409,8 +425,38 @@ def shutdown():
     for entry in entries: entry['client'].close()
 
 
-VOICE_SPEAK = re.compile(r'(?i)(speak|speech|tts|text_?to_?speech|synthes|say|read_?aloud|voice)')
-VOICE_LISTEN = re.compile(r'(?i)(transcri|speech_?to_?text|stt|recogni|listen|whisper|dictat)')
+VOICE_SPEAK_WORDS = {'speak', 'say', 'tts', 'synthesize', 'synthesise', 'aloud', 'speech'}
+VOICE_LISTEN_WORDS = {'transcribe', 'transcription', 'stt', 'dictate', 'dictation', 'whisper'}
+VOICE_SKIP_WORDS = {'list', 'get', 'search', 'find', 'delete', 'remove', 'clone', 'create', 'update', 'edit',
+                    'send', 'upload', 'design', 'save', 'share', 'history', 'voices', 'settings', 'status', 'usage'}
+AUDIO_LIMIT = 25 * 1024 * 1024
+AUDIO_MIME = re.compile(r'^audio/[\w.+-]+$')
+
+
+def _words(name):
+    spaced = re.sub(r'([a-z0-9])([A-Z])', r'\1 \2', str(name or ''))
+    return [w for w in re.split(r'[^a-zA-Z0-9]+', spaced.lower()) if w]
+
+
+def _voice_kind(tool):
+    """'speak', 'listen' or None, from the tool's name as whole words."""
+    words = _words(tool.get('name'))
+    if not words or VOICE_SKIP_WORDS & set(words): return None
+    joined = ' '.join(words)
+    if 'speech to text' in joined or VOICE_LISTEN_WORDS & set(words): return 'listen'
+    if 'text to speech' in joined or VOICE_SPEAK_WORDS & set(words) or 'read aloud' in joined: return 'speak'
+    return None
+
+
+def _audio_field(schema):
+    """For a remote voice server: the field that takes the recording as base64 text, if it has one."""
+    properties = (schema or {}).get('properties') or {}
+    for name, spec in properties.items():
+        words = set(_words(name))
+        if (spec or {}).get('type', 'string') == 'string' and ('base64' in words or (spec or {}).get('contentEncoding') == 'base64'
+                                                              or name in ('audio_data', 'audioData', 'data')):
+            return name
+    return None
 
 
 def _argument(schema, preferred):
@@ -425,20 +471,55 @@ def _argument(schema, preferred):
 
 
 def voice_tools(store, bot):
-    """The voice tools on this bot's assigned connections, matched by name."""
+    """The voice tools on this bot's assigned connections, matched by name as whole words.
+
+    Dictation sends a file path, so it is offered for a program on this Mac. A remote server is
+    offered dictation only when its tool takes the recording as base64 text."""
     found = {'speak': None, 'listen': None}
     for record in sorted(store.all('mcp_connections'), key=lambda r: r['id']):
         if not selected(bot, record): continue
         for tool in record.get('tools', []):
-            text = tool['name'] + ' ' + (tool.get('title') or '')
-            if not found['listen'] and VOICE_LISTEN.search(text): found['listen'] = (record, tool)
-            elif not found['speak'] and VOICE_SPEAK.search(text): found['speak'] = (record, tool)
+            kind = _voice_kind(tool)
+            if kind == 'listen' and record.get('transport') != 'stdio' and not _audio_field(tool.get('inputSchema')): continue
+            if kind and not found[kind]: found[kind] = (record, tool)
     return found
+
+
+def _borrow(store, record):
+    """Use the shared connection a run would use, so a plugin's server is never started twice."""
+    key = (str(store.directory), record['id'])
+    with _pool_lock:
+        entry = _pool.get(key)
+        if not entry:
+            entry = {'client': Connection(credentials(record)), 'users': 0}
+            _pool[key] = entry
+        entry['users'] += 1
+    return key, entry
+
+
+def _give_back(key, entry):
+    close = False
+    with _pool_lock:
+        entry['users'] -= 1
+        if entry['users'] == 0:
+            if _pool.get(key) is entry: _pool.pop(key)
+            close = True
+    if close: entry['client'].close()
+
+
+def _audio_part(part):
+    """Audio returned as an audio block or as an embedded resource."""
+    if part.get('type') == 'audio': mime, data = part.get('mimeType') or 'audio/mpeg', part.get('data')
+    elif part.get('type') == 'resource': resource = part.get('resource') or {}; mime, data = resource.get('mimeType') or '', resource.get('blob')
+    else: return None
+    if not data or not AUDIO_MIME.match(str(mime)): return None
+    if len(data) * 3 // 4 > AUDIO_LIMIT: raise ValueError('The voice tool returned more than 25 MB of audio.')
+    return {'mime': mime, 'data': data}
 
 
 def voice(store, bot_id, action, data):
     """Call the owner's voice MCP tool directly for read-aloud or dictation. FloydBot adds no voice of its own."""
-    bot = store.get('bots', bot_id)
+    bot = store.get('bots', bot_id) if bot_id else None
     if not bot: raise ValueError('Bot not found.')
     found = voice_tools(store, bot)
     if action == 'status':
@@ -451,16 +532,27 @@ def voice(store, bot_id, action, data):
         if not text: raise ValueError('There is no text to read.')
         arguments = {_argument(tool.get('inputSchema'), ['text', 'input', 'content', 'message', 'prompt']): text}
     else:
-        path = str(data.get('path') or '')
-        if not path or not os.path.isfile(path): raise ValueError('The recording was not saved. Try again.')
-        arguments = {_argument(tool.get('inputSchema'), ['path', 'file_path', 'audio_path', 'file', 'audio', 'input']): path}
-    connection = Connection(credentials(record))
-    try: result = connection.request('tool', {'name': tool['name'], 'arguments': arguments})
-    finally: connection.close()
+        # Only a recording FloydBot saved itself, in its own attachments folder, is sent.
+        root = (store.directory / 'attachments').resolve()
+        try: recording = Path(str(data.get('path') or '')).resolve(strict=True)
+        except (OSError, RuntimeError): recording = None
+        if not recording or not recording.is_relative_to(root) or not recording.is_file():
+            raise ValueError('The recording was not saved. Try again.')
+        if recording.stat().st_size > AUDIO_LIMIT: raise ValueError('That recording is longer than dictation supports.')
+        if record.get('transport') == 'stdio':
+            arguments = {_argument(tool.get('inputSchema'), ['path', 'file_path', 'audio_path', 'file', 'audio', 'input']): str(recording)}
+        else:
+            arguments = {_audio_field(tool.get('inputSchema')): base64.b64encode(recording.read_bytes()).decode()}
+    key, entry = _borrow(store, record)
+    try: result = entry['client'].request('tool', {'name': tool['name'], 'arguments': arguments})
+    finally:
+        _give_back(key, entry)
+        if action == 'listen' and data.get('discard') and recording.name.endswith(('dictation.webm', 'dictation.m4a')):
+            recording.unlink(missing_ok=True)
+    config = entry['client'].config
     texts, audio = [], None
     for part in (result or {}).get('content') or []:
         if part.get('type') == 'text' and part.get('text'): texts.append(part['text'])
-        if part.get('type') == 'audio' and part.get('data') and not audio:
-            audio = {'mime': part.get('mimeType') or 'audio/mpeg', 'data': part['data']}
-    if result and result.get('isError'): raise ValueError(redact(' '.join(texts) or 'The voice tool reported an error.', connection.config))
-    return {'tool': tool['name'], 'connection': record['name'], 'text': redact('\n'.join(texts), connection.config), 'audio': audio}
+        if not audio: audio = _audio_part(part)
+    if result and result.get('isError'): raise ValueError(redact(' '.join(texts) or 'The voice tool reported an error.', config))
+    return {'tool': tool['name'], 'connection': record['name'], 'text': redact('\n'.join(texts), config), 'audio': audio}

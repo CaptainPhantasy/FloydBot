@@ -231,15 +231,16 @@ async function openChat(id, follow=true, opts={}) {
   activeRun = (data.runs || []).find(r => r.status === 'running' || r.status === 'waiting') || null;
   document.querySelectorAll('[data-edit-message],[data-retry-run]').forEach(b=>b.disabled=!!activeRun);
   $('#send').disabled = !!activeRun; $('#stop').hidden = !activeRun;
-  renderChatPeer(); if (!$('#chat-history').hidden) renderChatHistory();
+  renderChatPeer(); if (!$('#chat-history').hidden && !$('#chat-history .history-rename')) renderChatHistory();
   bindMessageActions(); bindQuestionCard();
   if (data.has_more) $('#load-older').onclick = safe(async () => {
     const older = await api('chats/' + encodeURIComponent(id) + '?limit=500&before=' + encodeURIComponent(data.before));
+    if (request !== chatRequest || currentChat !== id) return;
     const holder = document.createElement('div'); holder.innerHTML = older.messages.map(renderMessage).join('');
     const first = $('#conversation').querySelector('.message');
     while (holder.firstChild) $('#conversation').insertBefore(holder.firstChild, first);
     layoutThread(); markArrivals(currentChat);
-    window.threadData = {...window.threadData, messages:[...(older.messages||[]), ...(window.threadData?.messages||[])]};
+    window.threadData = {...window.threadData, messages:[...(older.messages||[]), ...(window.threadData?.messages||[])], has_more:older.has_more, before:older.before};
     if (typeof decorateThread === 'function') decorateThread(window.threadData);
     bindMessageActions();
     if (!older.has_more) $('#load-older')?.remove(); else data.before = older.before;
@@ -422,15 +423,18 @@ async function startChatWithPeer() {
   const bot = chatPeerBot(); if (!bot) return;
   setChatHistory(false);
   if (currentChat && !document.querySelector('#conversation > .message[data-side]') && !activeRun) { $('#prompt').focus(); return; }
-  const c = await api('chats', {bot_id:bot.id});
+  const c = await api('chats', {bot_id:bot.id, ...(!currentChat && typeof pendingFor === 'function' && pendingFor(bot.id) || {})});
+  window.pendingModel = null;
   await refresh(); await openChat(c.id); $('#prompt').focus();
 }
 
 /* Edit a message in place, then resend it. */
 function editInPlace(button) {
   if (activeRun) { toast('Stop the current reply before editing.'); return; }
-  const article = button.closest('.message'); const bubble = article?.querySelector('.bubble');
-  if (!article || !bubble || article.classList.contains('editing')) return;
+  const article = button.closest('.message'); let bubble = article?.querySelector('.bubble');
+  if (!article || article.classList.contains('editing')) return;
+  let added = false;
+  if (!bubble) { bubble = document.createElement('div'); bubble.className = 'bubble'; (article.querySelector('.message-actions') || article.querySelector('.bubble-body').lastChild).before(bubble); added = true; }
   const original = button.dataset.messageText ?? article.querySelector('.message-content')?.innerText ?? '';
   const saved = bubble.innerHTML;
   article.classList.add('editing');
@@ -438,7 +442,7 @@ function editInPlace(button) {
   const box = bubble.querySelector('textarea');
   const fit = () => { box.style.height = 'auto'; box.style.height = Math.min(320, box.scrollHeight) + 'px'; };
   fit(); box.addEventListener('input', fit); box.focus(); box.setSelectionRange(box.value.length, box.value.length);
-  const cancel = () => { bubble.innerHTML = saved; article.classList.remove('editing'); };
+  const cancel = () => { if (added) bubble.remove(); else bubble.innerHTML = saved; article.classList.remove('editing'); };
   const save = safe(async () => {
     const content = box.value.trim(); if (!content) return toast('Write something before resending.');
     if (content === original.trim()) return cancel();
@@ -461,9 +465,7 @@ function renderArtifactStrip(artifacts) {
 function bindMessageActions() {
   document.querySelectorAll('[data-copy-message]').forEach(b => b.onclick = safe(async () => {
     const article = b.closest('.message'); const source = article?.querySelector('.message-content');
-    const clone = source?.cloneNode(true); clone?.querySelectorAll('.code-head').forEach(n => n.remove());
-    clone?.querySelectorAll('.code-block').forEach(block => { const pre = document.createElement('pre'); pre.textContent = codeBlockText(block); block.replaceWith(pre); });
-    const text = clone ? (clone.innerText ?? clone.textContent ?? '') : '';
+    const text = source ? renderedText(source) : '';
     await navigator.clipboard.writeText(text); toast('Copied.');
   }));
   document.querySelectorAll('[data-fork-message]').forEach(b => b.onclick = safe(async () => {
@@ -526,7 +528,7 @@ async function send() {
   const files = attachments, mode = $('#mode').value, botId = $('#bot-select').value;
   try {
     let chatId = currentChat, createdFromWelcome = false;
-    if (!chatId) { const c = await api('chats', {bot_id:botId, ...(window.pendingModel || {})}); window.pendingModel = null; chatId = c.id; currentChat = chatId; createdFromWelcome = true; }
+    if (!chatId) { const c = await api('chats', {bot_id:botId, ...((typeof pendingFor === 'function' && pendingFor(botId)) || {})}); window.pendingModel = null; chatId = c.id; currentChat = chatId; createdFromWelcome = true; }
     const run = await api('run', {chat_id:chatId, prompt:promptText, mode, attachments:files});
     if (pendingDraft && (pendingDraft.chatId === chatId || (createdFromWelcome && pendingDraft.chatId == null))) {
       clearTimeout(draftTimer); draftTimer = null; pendingDraft = null;
@@ -555,10 +557,18 @@ function ensureLive(runId) {
   return article;
 }
 
+const liveFrames = new Map();
 function renderLive(runId) {
+  if (liveFrames.has(runId)) return;
+  const frame = typeof requestAnimationFrame === 'function' && !document.hidden ? requestAnimationFrame : (fn => setTimeout(fn, 16));
+  liveFrames.set(runId, frame(() => { liveFrames.delete(runId); renderLiveNow(runId); }));
+}
+function renderLiveNow(runId) {
   if (currentChat && activeRuns.get(runId)?.chat_id !== currentChat) return;
   const article = ensureLive(runId); const buffer = runBuffers.get(runId) || {text:'', reasoning:'', tools:[]};
-  article.querySelector('.message-content').innerHTML = messageContent(buffer.text, 'assistant');
+  markdownStreaming = true;
+  try { article.querySelector('.message-content').innerHTML = messageContent(buffer.text, 'assistant'); }
+  finally { markdownStreaming = false; }
   article.classList.toggle('has-text', !!buffer.text.trim());
   const reasoning = article.querySelector('.live-reasoning');
   reasoning.hidden = !buffer.reasoning; reasoning.innerHTML = buffer.reasoning ? `<details class="reasoning" open><summary>Reasoning</summary><pre>${esc(buffer.reasoning)}</pre></details>` : '';

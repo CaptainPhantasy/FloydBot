@@ -266,6 +266,19 @@ class Store:
             rows = self.db.execute('SELECT body FROM documents WHERE kind=? ORDER BY rowid DESC', (kind,)).fetchall()
         return [_json(r[0]) for r in rows]
 
+    def documents_for_chat(self, kind, chat_id):
+        with self.lock:
+            rows = self.db.execute("SELECT body FROM documents WHERE kind=? AND json_extract(body,'$.chat_id')=?",
+                                   (kind, chat_id)).fetchall()
+        return [_json(r[0]) for r in rows]
+
+    def delete_chat_documents(self, chat_id):
+        """Saved versions and reply feedback belong to their conversation."""
+        with self.lock:
+            self.db.execute("DELETE FROM documents WHERE kind IN ('branches','feedback') AND json_extract(body,'$.chat_id')=?",
+                            (chat_id,))
+            self.db.commit()
+
     def chats_page(self, limit=50, before=None, archived=None):
         clauses, values = [], []
         if archived is not None: clauses.append("json_extract(body,'$.archived')=?"); values.append(1 if archived else 0)
@@ -560,6 +573,8 @@ class Store:
             delete_in('tasks', 'id', task_ids)
             delete_docs('reports', report_ids)
             delete_docs('questions', question_ids)
+            self.db.execute("DELETE FROM documents WHERE kind IN ('branches','feedback') AND json_extract(body,'$.chat_id')=?",
+                            (chat_id,))
             delete_docs('chats', [chat_id])
             counts = {'messages': len(message_ids), 'runs': len(run_ids), 'artifacts': len(artifact_ids),
                       'tasks': len(task_ids), 'notifications': len(notification_ids),
@@ -706,6 +721,7 @@ class Store:
             self.db.execute('DELETE FROM message_parts WHERE message_id=?', (identity,))
             self.db.execute('DELETE FROM messages_fts WHERE key=?', (identity,))
             self.db.execute('DELETE FROM messages WHERE id=?', (identity,))
+            self.db.execute("DELETE FROM documents WHERE kind='feedback' AND id=?", (identity,))
             self.db.commit()
 
     def delete_messages_after(self, chat_id, created):
