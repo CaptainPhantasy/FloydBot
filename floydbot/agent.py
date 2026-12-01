@@ -521,6 +521,7 @@ class Engine:
                 except Exception as e:
                     run['context_error'] = str(e)
                     emit('error', {'message': 'Could not finish saving context: ' + str(e)})
+                if self._title_due(run, chat, provider, cancel): run['naming'] = True
                 try:
                     orchestration.finish(self.store, run, chat)
                     self.store.put('runs', run)
@@ -532,30 +533,42 @@ class Engine:
                     self._settle_waiters(run)
                 finally:
                     with self.lock: self.active.pop(run['id'], None)
-        if (run.get('status') == 'complete' and provider and run.get('trigger', 'owner') == 'owner'
-                and not run.get('parent_run_id') and not cancel.is_set()):
+        if run.get('naming'):
             threading.Thread(target=self._title_after, args=(chat['id'], run['id'], provider),
                              daemon=True, name='floydbot-title').start()
         return run
+
+    def _title_due(self, run, chat, provider, cancel):
+        """A finished owner reply in a chat still titled from its first prompt gets a name."""
+        try:
+            if (run.get('status') != 'complete' or not provider or run.get('trigger', 'owner') != 'owner'
+                    or run.get('parent_run_id') or cancel.is_set()): return False
+            if (self.store.get('settings', 'main') or {}).get('auto_titles') is False: return False
+            return (self.store.get('chats', chat['id']) or {}).get('title_source') == 'prompt'
+        except Exception:
+            return False
 
     def _title_after(self, chat_id, run_id, provider):
         """Name the conversation once its first reply is done, and add the cost to that reply."""
         stored = self.store.get('runs', run_id)
         if not stored: return
         extra = {'id': run_id, 'chat_id': chat_id, 'bot_id': stored.get('bot_id'), 'usage': {}}
-        self._auto_title(chat_id, extra, provider, threading.Event())
-        if not extra['usage']: return
-        def add(current):
-            usage = dict(current.get('usage') or {})
-            for key in ('input_tokens', 'output_tokens'):
-                usage[key] = usage.get(key, 0) + extra['usage'].get(key, 0)
-            usage['total_tokens'] = usage.get('input_tokens', 0) + usage.get('output_tokens', 0)
-            if 'cost_usd' in extra['usage']: usage['cost_usd'] = usage.get('cost_usd', 0) + extra['usage']['cost_usd']
-            current['usage'] = usage
-            return current
-        with self.lock:
-            current = self.store.get('runs', run_id)
-            if current: self.store.put('runs', add(current))
+        try:
+            self._auto_title(chat_id, extra, provider, threading.Event())
+        finally:
+            # Merge the title's cost into the reply and clear the flag the page watches.
+            def add(current):
+                usage = dict(current.get('usage') or {})
+                for key in ('input_tokens', 'output_tokens', 'unknown_cost_requests'):
+                    if key in extra['usage']: usage[key] = usage.get(key, 0) + extra['usage'][key]
+                usage['total_tokens'] = usage.get('input_tokens', 0) + usage.get('output_tokens', 0)
+                if 'cost_usd' in extra['usage']: usage['cost_usd'] = usage.get('cost_usd', 0) + extra['usage']['cost_usd']
+                current['usage'] = usage
+                current.pop('naming', None)
+                return current
+            with self.lock:
+                current = self.store.get('runs', run_id)
+                if current: self.store.put('runs', add(current))
 
     def _auto_title(self, chat_id, run, provider, cancel):
         """Name a new conversation from its first exchange. The owner's own title always wins."""
@@ -581,12 +594,16 @@ class Engine:
             try:
                 msg, usage = providers.stream(provider, history, [], lambda *a, **k: None, cancel)
             except Exception as e:
-                spending.settle(self.store, charge, provider, error=str(e)); return
+                # The request may still have been charged, so the reply's cost is marked as not fully known.
+                spending.settle(self.store, charge, provider, error=str(e))
+                run['usage']['unknown_cost_requests'] = run['usage'].get('unknown_cost_requests', 0) + 1
+                return
             priced = spending.settle(self.store, charge, provider, usage)
             for key in ('input_tokens', 'output_tokens'):
                 if key in usage: run['usage'][key] = run['usage'].get(key, 0) + usage[key]
             run['usage']['total_tokens'] = run['usage'].get('input_tokens', 0) + run['usage'].get('output_tokens', 0)
             if priced['cost_usd'] is not None: run['usage']['cost_usd'] = run['usage'].get('cost_usd', 0) + priced['cost_usd']
+            else: run['usage']['unknown_cost_requests'] = run['usage'].get('unknown_cost_requests', 0) + 1
             title = ' '.join(str(msg.get('content') or '').replace('\n', ' ').split()).strip(' "\'`*#.:')[:60]
             if not title: return
             def apply(current):

@@ -250,11 +250,17 @@ def normalize(data, old=None):
     return config
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """The probe carries the saved access key, so it never follows a redirect to another address."""
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
 def _speaks_sse(config):
-    """True when the address answers a GET with an SSE stream, the older MCP transport."""
+    """True when the address itself answers a GET with an SSE stream, the older MCP transport."""
     request = urllib.request.Request(config['url'], headers={**(config.get('headers') or {}), 'Accept': 'text/event-stream'})
     try:
-        with urllib.request.urlopen(request, timeout=10) as response:
+        with urllib.request.build_opener(_NoRedirect).open(request, timeout=10) as response:
             return response.status == 200 and response.headers.get_content_type() == 'text/event-stream'
     except Exception:
         return False

@@ -604,6 +604,7 @@ function handleRunEvent(runId, type, data) {
   if (type === 'done') {
     activeRuns.delete(runId);
     closeRunSource(runId);
+    if (data?.naming && typeof watchNaming === 'function') safe(watchNaming)(runId, data.chat_id);
     if (data.chat_id === currentChat && currentView === 'chat') safe(async () => { await refresh(); await openChat(currentChat, false); })();
     else { toast('A background reply finished.'); safe(async () => { await refresh(); if (currentView === 'chat' && currentChat) await openChat(currentChat, false); })(); }
   }

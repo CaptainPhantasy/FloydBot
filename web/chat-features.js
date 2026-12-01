@@ -128,11 +128,24 @@ function messageMarkdown(article) {
   const m = (window.threadData?.messages || []).find(x => x.id === id);
   return m ? String(m.content || '') : (article?.querySelector('.message-content')?.innerText || '');
 }
-function conversationMarkdown() {
+async function allMessages() {
+  const d = window.threadData; if (!d?.chat) return [];
+  let messages = [...(d.messages || [])], more = d.has_more, before = d.before;
+  while (more && before != null) {
+    const page = await api('chats/' + encodeURIComponent(d.chat.id) + '?limit=500&before=' + encodeURIComponent(before));
+    messages = [...(page.messages || []), ...messages]; more = page.has_more; before = page.before;
+  }
+  return messages.filter(m => m.role !== 'tool' && String(m.content || '').trim());
+}
+async function conversationMarkdown() {
   const d = window.threadData; if (!d) return '';
   const bot = state.bots.find(b => b.id === d.chat.bot_id);
-  return '# ' + (d.chat.title || 'Conversation') + '\n\n' + (d.messages || []).filter(m => m.role !== 'tool' && String(m.content || '').trim())
+  return '# ' + (d.chat.title || 'Conversation') + '\n\n' + (await allMessages())
     .map(m => '**' + (m.role === 'user' ? 'You' : (bot?.name || 'Bot')) + '**\n\n' + m.content).join('\n\n---\n\n') + '\n';
+}
+async function exportConversation() {
+  exportHTML(window.threadData?.chat?.title || 'Conversation', await allMessages());
+  toast('Saved a web page to your downloads.');
 }
 function exportHTML(title, items) {
   const bot = state.bots.find(b => b.id === window.threadData?.chat?.bot_id);
@@ -144,7 +157,7 @@ function exportHTML(title, items) {
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 async function copyText(text, done) {
-  try { await navigator.clipboard.writeText(text); toast(done); } catch { toast('Copy failed. Use Download instead.'); }
+  try { await navigator.clipboard.writeText(await text); toast(done); } catch { toast('Copy failed. Use Download instead.'); }
 }
 function openShareMenu(anchor, article) {
   closeShareMenu();
@@ -156,7 +169,7 @@ function openShareMenu(anchor, article) {
   menu.style.left = Math.max(8, Math.min(r.left - h.left, h.width - 220)) + 'px';
   const m = (window.threadData?.messages || []).find(x => x.id === article?.dataset.messageId);
   menu.querySelector('[data-share="md"]').onclick = () => { closeShareMenu(); copyText(article ? messageMarkdown(article) : conversationMarkdown(), 'Copied as Markdown.'); };
-  menu.querySelector('[data-share="html"]').onclick = () => { closeShareMenu(); article && m ? exportHTML((window.threadData?.chat?.title || 'Reply') + ' (reply)', [m]) : exportHTML(window.threadData?.chat?.title || 'Conversation', (window.threadData?.messages || []).filter(x => x.role !== 'tool' && String(x.content || '').trim())); toast('Saved a web page to your downloads.'); };
+  menu.querySelector('[data-share="html"]').onclick = safe(async () => { closeShareMenu(); if (article && m) { exportHTML((window.threadData?.chat?.title || 'Reply') + ' (reply)', [m]); toast('Saved a web page to your downloads.'); } else await exportConversation(); });
   menu.querySelector('button').focus();
 }
 function closeShareMenu() { $('#share-menu')?.remove(); }
@@ -222,7 +235,7 @@ async function toggleDictation() {
       });
       toast('Transcribing…');
       const result = await api('voice', {bot_id:botId, action:'listen', path:saved.path, discard:true});
-      if (currentChat !== chatId) return toast('Dictation finished, but you moved to another conversation, so the text was not added.');
+      if (currentChat !== chatId || chatPeerBot()?.id !== botId) return toast('Dictation finished, but you moved to another conversation, so the text was not added.');
       const box = $('#prompt'); box.value = (box.value ? box.value.trimEnd() + ' ' : '') + (result.text || '').trim();
       box.dispatchEvent(new Event('input', {bubbles:true})); box.focus();
     });
@@ -281,12 +294,16 @@ async function searchBotMessages(q) {
   const bot = chatPeerBot();
   const data = await api('search?q=' + encodeURIComponent(q.trim()) + '&bot_id=' + encodeURIComponent(bot?.id || '')).catch(() => ({messages:[]}));
   if (historyQuery !== q || chatPeerBot()?.id !== bot?.id) return;
-  const mine = (data.messages || []).filter(m => state.chats.find(c => c.id === m.chat_id)?.bot_id === bot?.id).slice(0, 12);
-  hits.innerHTML = mine.length ? '<div class="history-group">In messages</div>' + mine.map(m => `<button type="button" class="history-hit" data-hit-chat="${esc(m.chat_id)}" data-hit-message="${esc(m.id)}"><span>${esc(state.chats.find(c => c.id === m.chat_id)?.title || 'Conversation')}</span><small>${esc(m.snippet || '')}</small></button>`).join('') : '<p class="history-empty">No messages match.</p>';
+  const mine = (data.messages || []).filter(m => (m.bot_id ?? state.chats.find(c => c.id === m.chat_id)?.bot_id) === bot?.id).slice(0, 12);
+  const titleOf = m => m.chat_title || state.chats.find(c => c.id === m.chat_id)?.title || 'Conversation';
+  hits.innerHTML = mine.length ? '<div class="history-group">In messages</div>' + mine.map(m => `<button type="button" class="history-hit" data-hit-chat="${esc(m.chat_id)}" data-hit-message="${esc(m.id)}"><span>${esc(titleOf(m))}</span><small>${esc(m.snippet || '')}</small></button>`).join('') : '<p class="history-empty">No messages match.</p>';
   hits.querySelectorAll('[data-hit-chat]').forEach(b => b.onclick = safe(async () => {
-    setChatHistory(false); await openChat(b.dataset.hitChat);
-    const target = document.querySelector(`#conversation .message[data-message-id="${cssq(b.dataset.hitMessage)}"]`);
-    if (target) { stickBottom = false; target.scrollIntoView({block:'center'}); target.classList.add('flash'); setTimeout(() => target.classList.remove('flash'), 2200); }
+    const chatId = b.dataset.hitChat, find = () => document.querySelector(`#conversation .message[data-message-id="${cssq(b.dataset.hitMessage)}"]`);
+    setChatHistory(false); await openChat(chatId);
+    // An older match: load earlier pages of this conversation until it is on screen.
+    let target = find();
+    while (!target && currentChat === chatId && $('#load-older')?.onclick) { await $('#load-older').onclick(); target = find(); if (!target && !window.threadData?.has_more) break; }
+    if (target && currentChat === chatId) { stickBottom = false; target.scrollIntoView({block:'center'}); target.classList.add('flash'); setTimeout(() => target.classList.remove('flash'), 2200); }
   }));
 }
 function openChatSearch() {
@@ -316,7 +333,7 @@ function paletteItems() {
     add('Actions', 'Rename this conversation', () => $('#rename-chat').click());
     add('Actions', c?.pinned ? 'Unpin this conversation' : 'Pin this conversation', () => $('#pin-chat').click());
     add('Actions', 'Copy conversation as Markdown', () => copyText(conversationMarkdown(), 'Copied as Markdown.'));
-    add('Actions', 'Download conversation as a web page', () => exportHTML(c?.title || 'Conversation', (window.threadData?.messages || []).filter(x => x.role !== 'tool' && String(x.content || '').trim())));
+    add('Actions', 'Download conversation as a web page', exportConversation);
     add('Actions', 'Edit your last message', editLastMessage, '', '↑');
     add('Actions', 'Copy the last reply', copyLastReply, '', modKey + ' ⇧ C');
   }
@@ -422,6 +439,19 @@ window.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !mod && currentView === 'chat' && activeRun && !overlayOpen() && !typingIn(e.target)) { e.preventDefault(); $('#stop').click(); return; }
   if (e.key === 'ArrowUp' && !mod && !e.shiftKey && e.target?.id === 'prompt' && !e.target.value && currentView === 'chat' && !activeRun) { e.preventDefault(); editLastMessage(); }
 }, true);
+
+async function watchNaming(runId, chatId) {
+  for (let i = 0; i < 40; i++) {
+    await new Promise(r => setTimeout(r, 1500));
+    const data = await api('chats/' + encodeURIComponent(chatId) + '?limit=1').catch(() => null);
+    if (!data) return;
+    if (!(data.runs || []).find(r => r.id === runId)?.naming) {
+      await refresh();
+      if (currentView === 'chat' && currentChat === chatId) await openChat(chatId, false);
+      return;
+    }
+  }
+}
 
 /* Pin state and voice follow the conversation. */
 const baseOpenChatForFeatures = openChat;

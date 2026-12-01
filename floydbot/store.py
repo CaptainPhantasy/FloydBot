@@ -473,7 +473,10 @@ class Store:
             clauses.append("owner IN (SELECT id FROM documents WHERE kind='chats' AND json_extract(body,'$.bot_id')=?)")
             values.append(bot_id)
         values.append(max(1, min(int(limit), 200)))
-        sql = 'SELECT f.key AS id, f.owner AS chat_id, snippet(messages_fts,2,"","", "…",12) AS snippet FROM messages_fts f WHERE ' + ' AND '.join(clauses) + ' ORDER BY rank LIMIT ?'
+        sql = ('SELECT f.key AS id, f.owner AS chat_id, snippet(messages_fts,2,"","", "…",12) AS snippet, '
+               "(SELECT json_extract(d.body,'$.title') FROM documents d WHERE d.kind='chats' AND d.id=f.owner) AS chat_title, "
+               "(SELECT json_extract(d.body,'$.bot_id') FROM documents d WHERE d.kind='chats' AND d.id=f.owner) AS bot_id "
+               'FROM messages_fts f WHERE ' + ' AND '.join(clauses) + ' ORDER BY rank LIMIT ?')
         with self.lock:
             try: rows = self.db.execute(sql, values).fetchall()
             except sqlite3.OperationalError: return []

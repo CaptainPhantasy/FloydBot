@@ -122,6 +122,31 @@ class VoiceMatchingTest(unittest.TestCase):
             mcp._audio_part({'type': 'audio', 'mimeType': 'audio/wav', 'data': 'A' * (40 * 1024 * 1024)})
 
 
+class ProbeRedirectTest(unittest.TestCase):
+    def test_sse_probe_never_follows_a_redirect_with_the_access_key(self):
+        import http.server
+        seen = []
+        class Target(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append(self.headers.get('Authorization'))
+                self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.end_headers()
+            def log_message(self, *a): pass
+        target = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Target)
+        class Bounce(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(302); self.send_header('Location', f'http://127.0.0.1:{target.server_port}/sse'); self.end_headers()
+            def log_message(self, *a): pass
+        bounce = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Bounce)
+        for server in (target, bounce): threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            config = {'url': f'http://127.0.0.1:{bounce.server_port}/mcp', 'headers': {'Authorization': 'Bearer secret'}}
+            self.assertFalse(mcp._speaks_sse(config))
+            self.assertEqual(seen, [], 'the key never reaches the redirect target')
+            self.assertTrue(mcp._speaks_sse({'url': f'http://127.0.0.1:{target.server_port}/sse', 'headers': {}}))
+        finally:
+            target.shutdown(); bounce.shutdown(); target.server_close(); bounce.server_close()
+
+
 class TransportFallbackTest(unittest.TestCase):
     def test_https_address_that_only_speaks_sse_is_saved_as_sse(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -209,6 +234,13 @@ class AutoTitleTest(unittest.TestCase):
                     engine._auto_title('new', {'id': 'r', 'usage': {}}, provider, threading.Event())
                     engine._auto_title('new', {'id': 'r', 'usage': {}}, provider, threading.Event())
                 self.assertEqual(len(calls), 1, 'one attempt only')
+                failed = {'id': 'r', 'usage': {}}
+                store.update_document('chats', 'new', lambda c: {**c, 'title_source': 'prompt'})
+                with patch.object(agent.spending, 'reserve', return_value={'id': 'charge'}), \
+                     patch.object(agent.spending, 'settle', return_value={'cost_usd': None}), \
+                     patch.object(agent.providers, 'stream', side_effect=failing):
+                    engine._auto_title('new', failed, provider, threading.Event())
+                self.assertEqual(failed['usage'].get('unknown_cost_requests'), 1, 'a failed title request may still be charged')
                 self.assertIn('First answer', calls[0], 'the first exchange names the conversation')
                 self.assertNotIn('Second answer', calls[0])
             finally:
@@ -222,7 +254,7 @@ class AutoTitleTest(unittest.TestCase):
                 store.put('chats', {'id': 'c9', 'title': 'trip', 'title_source': 'prompt', 'bot_id': 'floyd', 'created': 1, 'updated': 1})
                 store.message('c9', {'role': 'user', 'content': 'trip'})
                 store.message('c9', {'role': 'assistant', 'content': 'Lisbon in May'})
-                store.put('runs', {'id': 'r9', 'chat_id': 'c9', 'status': 'complete', 'usage': {'input_tokens': 100, 'output_tokens': 20, 'cost_usd': 0.01}})
+                store.put('runs', {'id': 'r9', 'chat_id': 'c9', 'status': 'complete', 'naming': True, 'usage': {'input_tokens': 100, 'output_tokens': 20, 'cost_usd': 0.01}})
                 provider = {'id': 'p', 'name': 'Fixture', 'kind': 'openai', 'model': 'm'}
                 with patch.object(agent.spending, 'reserve', return_value={'id': 'charge'}), \
                      patch.object(agent.spending, 'settle', return_value={'cost_usd': 0.001}), \
@@ -233,6 +265,17 @@ class AutoTitleTest(unittest.TestCase):
                 self.assertEqual((usage['input_tokens'], usage['output_tokens']), (130, 23))
                 self.assertAlmostEqual(usage['cost_usd'], 0.011)
                 self.assertEqual(store.get('runs', 'r9')['status'], 'complete')
+                self.assertNotIn('naming', store.get('runs', 'r9'), 'the page stops waiting once the name is in')
+                # A model with no price marks the reply's cost as not fully known.
+                store.put('chats', {'id': 'c10', 'title': 'x', 'title_source': 'prompt', 'bot_id': 'floyd', 'created': 1, 'updated': 1})
+                store.message('c10', {'role': 'user', 'content': 'x'}); store.message('c10', {'role': 'assistant', 'content': 'y'})
+                store.put('runs', {'id': 'r10', 'chat_id': 'c10', 'status': 'complete', 'naming': True, 'usage': {}})
+                with patch.object(agent.spending, 'reserve', return_value={'id': 'charge'}), \
+                     patch.object(agent.spending, 'settle', return_value={'cost_usd': None}), \
+                     patch.object(agent.providers, 'stream', return_value=({'content': 'Why'}, {'input_tokens': 3, 'output_tokens': 1})):
+                    engine._title_after('c10', 'r10', provider)
+                self.assertEqual(store.get('runs', 'r10')['usage'].get('unknown_cost_requests'), 1)
+                self.assertNotIn('naming', store.get('runs', 'r10'))
             finally:
                 store.db.close()
 
@@ -250,6 +293,8 @@ class ReviewFollowUpsTest(unittest.TestCase):
                                  'unscoped, the other bot crowds it out of the first 50')
                 scoped = store.search_messages('zephyr', bot_id='floyd')
                 self.assertEqual([m['chat_id'] for m in scoped], ['mine'])
+                self.assertEqual((scoped[0]['chat_title'], scoped[0]['bot_id']), ('m', 'floyd'),
+                                 'hits carry their conversation, even one not in the loaded sidebar')
             finally:
                 store.db.close()
 
