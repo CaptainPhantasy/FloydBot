@@ -55,8 +55,11 @@ try {
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       await page.goto(base + '/');
+      // The app is ready once its "Opening FloydBot" notice is gone; taps before then are undone by the first render.
+      await page.locator('.startup-status').waitFor({state:'detached'});
       await page.locator(`header button[data-interface="${mode}"]`).click();
-      if (label === 'phone') await page.locator('#menu').click();
+      // Wait for the slide-out menu to finish opening, as a person would, before tapping inside it.
+      if (label === 'phone') { await page.locator('#menu').click(); await page.waitForFunction(() => document.querySelector('#sidebar').getBoundingClientRect().left >= 0); }
       await page.locator('#sidebar nav [data-view="bots"]').click();
       if (label === 'phone') await page.waitForFunction(() => document.querySelector('#sidebar').getBoundingClientRect().right <= 0);
       const card = page.locator(`#bots-view [data-bot-card="${id}"]`);
@@ -108,7 +111,8 @@ try {
           await page.locator('#editor-form [type=submit]').evaluate(b => b.textContent === 'Save' && !b.classList.contains('danger-fill')));
         await page.locator('#close-editor').click();
       }
-      if (label === 'phone') await page.locator('#menu').click();
+      // Wait for the slide-out menu to finish opening, as a person would, before tapping inside it.
+      if (label === 'phone') { await page.locator('#menu').click(); await page.waitForFunction(() => document.querySelector('#sidebar').getBoundingClientRect().left >= 0); }
       await page.locator('#sidebar nav [data-view="dashboard"]').click();
       if (label === 'phone') await page.waitForFunction(() => document.querySelector('#sidebar').getBoundingClientRect().right <= 0);
       await page.locator('#dashboard-view:not([hidden])').waitFor();
