@@ -186,6 +186,8 @@ view = function(name, opts={}) {
 
 async function openChat(id, follow=true, opts={}) {
   const request = ++chatRequest;
+  // Reopening the chat already on screen keeps the box as typed; a saved draft only comes back when you switch into a chat (2026-12-02).
+  const switching = currentChat !== id;
   if (currentChat && currentChat !== id) {
     flushDraftSoon();
     $('#prompt').value = '';
@@ -246,7 +248,7 @@ async function openChat(id, follow=true, opts={}) {
     if (!older.has_more) $('#load-older')?.remove(); else data.before = older.before;
   });
   const draft = readDraft(id) || data.draft;
-  if (draft && composerEpoch === typedAt) {
+  if (draft && switching && composerEpoch === typedAt) {
     $('#prompt').value = draft.body || '';
     attachments = Array.isArray(draft.attachments) ? draft.attachments : [];
     renderAttachments();

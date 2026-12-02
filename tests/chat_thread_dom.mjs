@@ -131,6 +131,11 @@ try {
   check('A reply finished in the open chat is not announced as a background reply',!/background reply/i.test($('#toast')?.textContent||''));
   check('Streamed reply settles into a normal bot bubble',!$('#conversation .live-message')&&thread().at(-1).dataset.side==='bot');
 
+  // Typing the next message while the chat refreshes never loses it, even before the draft is saved.
+  { const pr=$('#prompt'); pr.value='Typed during a refresh'; pr.dispatchEvent(new w.Event('input',{bubbles:true}));
+    await w.eval('openChat')(w.eval('currentChat'),false); await settle();
+    check('Text typed while the chat refreshes stays in the box',pr.value==='Typed during a refresh');
+    pr.value=''; pr.dispatchEvent(new w.Event('input',{bubbles:true})); await sleep(400); }
   const chatIdBefore=w.eval('currentChat');
   // Code blocks carry a Copy button.
   await say('Please show code');
