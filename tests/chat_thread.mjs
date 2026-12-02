@@ -75,17 +75,18 @@ try {
     const geo = await page.evaluate(() => {
       const box = el => el.getBoundingClientRect();
       const conv = box(document.querySelector('#conversation'));
-      const pad = parseFloat(getComputedStyle(document.querySelector('#conversation')).paddingRight);
+      const cs = getComputedStyle(document.querySelector('#conversation'));
+      const pad = parseFloat(cs.paddingRight), padLeft = parseFloat(cs.paddingLeft);
       const you = [...document.querySelectorAll('#conversation > .message.user .bubble')].map(box);
       const bot = [...document.querySelectorAll('#conversation > .message.assistant .bubble')].map(box);
-      return {conv:{left:conv.left, right:conv.right, width:conv.width}, pad, you, bot,
+      return {conv:{left:conv.left, right:conv.right, width:conv.width}, pad, padLeft, you, bot,
         overflow:document.documentElement.scrollWidth > innerWidth + 1,
         send:box(document.querySelector('#send')),
         more:getComputedStyle(document.querySelector('#chat-more')).display,
         actions:getComputedStyle(document.querySelector('#chat-actions')).visibility};
     });
     check(`${name}: your bubbles sit against the right edge`, geo.you.every(b => geo.conv.right - geo.pad - b.right < 4));
-    check(`${name}: bot bubbles sit on the left, past the portrait`, geo.bot.every(b => b.left - geo.conv.left < 90));
+    check(`${name}: bot bubbles sit on the left, past the portrait`, geo.bot.every(b => b.left - (geo.conv.left + geo.padLeft) < 90));
     check(`${name}: bubbles never span the full thread`, [...geo.you, ...geo.bot].every(b => b.width < geo.conv.width * 0.9));
     check(`${name}: turns alternate down the screen`, geo.you[0].top < geo.bot[0].top && geo.bot[0].top < geo.you[1].top);
     check(`${name}: no sideways scrolling`, !geo.overflow);
