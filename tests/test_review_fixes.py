@@ -17,7 +17,7 @@ class ToolListTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         self.store = Store(self.root / 'data')
-        self.store.put('settings', {**self.store.get('settings', 'main'), 'workspace': str(self.root)})
+        self.store.put('settings', {**self.store.get('settings', 'main'), 'workspace': str(self.root), 'auto_titles': False})  # these tests count every model request
         self.store.put('providers', {'id': 'chosen', 'name': 'Chosen', 'kind': 'ollama', 'base_url': 'http://fixture.invalid', 'model': 'owner-model'})
         self.bot = bots.save(self.store, {'name': 'Worker', 'provider_id': 'chosen', 'model': 'owner-model'})
         self.engine = Engine(self.store)
@@ -75,7 +75,7 @@ class BootstrapResetTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
         self.store = Store(self.root / 'data')
-        self.store.put('settings', {**self.store.get('settings', 'main'), 'workspace': str(self.root)})
+        self.store.put('settings', {**self.store.get('settings', 'main'), 'workspace': str(self.root), 'auto_titles': False})  # these tests count every model request
         self.store.put('providers', {'id': 'chosen', 'name': 'Chosen', 'kind': 'ollama', 'base_url': 'http://fixture.invalid', 'model': 'owner-model'})
         self.bot = bots.save(self.store, {'name': 'Worker', 'provider_id': 'chosen', 'model': 'owner-model'})
         self.engine = Engine(self.store)

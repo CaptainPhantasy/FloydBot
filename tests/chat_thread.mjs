@@ -90,6 +90,14 @@ try {
     check(`${name}: Chats lists this bot's conversations`, await page.locator('#chat-history [data-history-chat]').count() >= 1);
     await page.screenshot({path:path.join(evidence, name + '-chats.png')});
     await page.keyboard.press('Escape');
+    await page.locator('#model-switch').click();
+    check(`${name}: the model menu opens from the header`, await page.locator('#model-menu').isVisible());
+    await page.screenshot({path:path.join(evidence, name + '-models.png')});
+    await page.keyboard.press('Escape');
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+    check(`${name}: the command palette opens`, await page.locator('#palette').isVisible());
+    await page.screenshot({path:path.join(evidence, name + '-palette.png')});
+    await page.keyboard.press('Escape');
     if (touch) {
       await page.locator('#conversation > .message.assistant .bubble').last().tap();
       check(`${name}: tapping a bot bubble shows Copy and Fork`, await page.locator('#conversation > .message.assistant.show-actions [data-copy-message]').isVisible());

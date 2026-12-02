@@ -266,6 +266,19 @@ class Store:
             rows = self.db.execute('SELECT body FROM documents WHERE kind=? ORDER BY rowid DESC', (kind,)).fetchall()
         return [_json(r[0]) for r in rows]
 
+    def documents_for_chat(self, kind, chat_id):
+        with self.lock:
+            rows = self.db.execute("SELECT body FROM documents WHERE kind=? AND json_extract(body,'$.chat_id')=?",
+                                   (kind, chat_id)).fetchall()
+        return [_json(r[0]) for r in rows]
+
+    def delete_chat_documents(self, chat_id):
+        """Saved versions and reply feedback belong to their conversation."""
+        with self.lock:
+            self.db.execute("DELETE FROM documents WHERE kind IN ('branches','feedback') AND json_extract(body,'$.chat_id')=?",
+                            (chat_id,))
+            self.db.commit()
+
     def chats_page(self, limit=50, before=None, archived=None):
         clauses, values = [], []
         if archived is not None: clauses.append("json_extract(body,'$.archived')=?"); values.append(1 if archived else 0)
@@ -452,12 +465,18 @@ class Store:
             rows = self.db.execute('SELECT id,ordinal,type,text,data,created FROM message_parts WHERE message_id=? ORDER BY ordinal', (message_id,)).fetchall()
         return [{**dict(r), 'data': _json(r['data'], {})} for r in rows]
 
-    def search_messages(self, query, chat_id=None, limit=50):
+    def search_messages(self, query, chat_id=None, limit=50, bot_id=None):
         if not str(query).strip(): return []
         clauses, values = ['messages_fts MATCH ?'], [fts_query(query)]
         if chat_id: clauses.append('owner=?'); values.append(chat_id)
+        if bot_id:
+            clauses.append("owner IN (SELECT id FROM documents WHERE kind='chats' AND json_extract(body,'$.bot_id')=?)")
+            values.append(bot_id)
         values.append(max(1, min(int(limit), 200)))
-        sql = 'SELECT f.key AS id, f.owner AS chat_id, snippet(messages_fts,2,"","", "…",12) AS snippet FROM messages_fts f WHERE ' + ' AND '.join(clauses) + ' ORDER BY rank LIMIT ?'
+        sql = ('SELECT f.key AS id, f.owner AS chat_id, snippet(messages_fts,2,"","", "…",12) AS snippet, '
+               "(SELECT json_extract(d.body,'$.title') FROM documents d WHERE d.kind='chats' AND d.id=f.owner) AS chat_title, "
+               "(SELECT json_extract(d.body,'$.bot_id') FROM documents d WHERE d.kind='chats' AND d.id=f.owner) AS bot_id "
+               'FROM messages_fts f WHERE ' + ' AND '.join(clauses) + ' ORDER BY rank LIMIT ?')
         with self.lock:
             try: rows = self.db.execute(sql, values).fetchall()
             except sqlite3.OperationalError: return []
@@ -557,6 +576,8 @@ class Store:
             delete_in('tasks', 'id', task_ids)
             delete_docs('reports', report_ids)
             delete_docs('questions', question_ids)
+            self.db.execute("DELETE FROM documents WHERE kind IN ('branches','feedback') AND json_extract(body,'$.chat_id')=?",
+                            (chat_id,))
             delete_docs('chats', [chat_id])
             counts = {'messages': len(message_ids), 'runs': len(run_ids), 'artifacts': len(artifact_ids),
                       'tasks': len(task_ids), 'notifications': len(notification_ids),
@@ -671,6 +692,9 @@ class Store:
             delete_rows('tasks', 'id', task_ids)
             delete_rows('media', 'id', [row['id'] for row in media_rows])
             delete_docs('chats', chat_ids)
+            if chat_ids:
+                self.db.execute("DELETE FROM documents WHERE kind IN ('branches','feedback') AND "
+                                f"json_extract(body,'$.chat_id') IN ({chat_marks})", chat_ids)
             delete_docs('schedules', schedule_ids)
             self.db.execute("DELETE FROM documents WHERE kind='heartbeats' AND id=?", (bot_id,))
             delete_docs('reports', report_ids)
@@ -700,6 +724,7 @@ class Store:
             self.db.execute('DELETE FROM message_parts WHERE message_id=?', (identity,))
             self.db.execute('DELETE FROM messages_fts WHERE key=?', (identity,))
             self.db.execute('DELETE FROM messages WHERE id=?', (identity,))
+            self.db.execute("DELETE FROM documents WHERE kind='feedback' AND id=?", (identity,))
             self.db.commit()
 
     def delete_messages_after(self, chat_id, created):

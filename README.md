@@ -52,7 +52,7 @@ File and command tools execute directly. There is no additional FLOYDBOT approva
 
 Open **Connected apps → Browse plugins** to search the [official MCP Registry](https://registry.modelcontextprotocol.io/). Connect a publisher’s remote service or set up its npm, PyPI, OCI, NuGet, Cargo, or MCP bundle package. Setup shows the publisher’s required settings. Packages use their installed runtime: Node/npx, uv/uvx, Docker, .NET/dnx, or Cargo. **Import plugin bundle** also opens a `.mcpb` file on your Mac. A missing runtime produces an actionable setup error and keeps existing connections intact.
 
-**Add connection** accepts a remote address, a local program, or standard `mcpServers` JSON. Remote services can use an access key or **Sign in with the service**. Service sign-in uses the official SDK’s discovery, PKCE, issuer/state checks, and refresh; credentials remain in this Mac’s Keychain. **Choose bots** explicitly assigns each general connection. Bots receive its tools, readable resources, and reusable prompts. Refresh updates discovery; Pause prevents new calls. One connection is shared during overlapping work and closes afterward, including any local server it started.
+**Add connection** accepts a remote address, a local program, or standard `mcpServers` JSON. A remote address is tried as Streamable HTTP first and, if the server only speaks the older SSE transport, saved as SSE. Remote services can use an access key or **Sign in with the service**. Service sign-in uses the official SDK’s discovery, PKCE, issuer/state checks, and refresh; credentials remain in this Mac’s Keychain. **Choose bots** explicitly assigns each general connection. Bots receive its tools, readable resources, and reusable prompts. Refresh updates discovery; Pause prevents new calls. One connection is shared during overlapping work and closes afterward, including any local server it started.
 
 The MCP client negotiates the current core protocol (2026-07-28) and older servers using the official Python SDK. Stdio, Streamable HTTP, and older SSE are supported. Optional protocol extensions are not advertised as implemented. Registry entries are supplied by their publishers; availability, app accounts, package prerequisites, and any external service charges remain with them.
 
@@ -92,13 +92,23 @@ Appearance controls work in both views. Background images are displayed in Visua
 
 Tap a bot's card on Home or in **My bots** and its conversation opens as its own full screen: just you and that bot. Its replies sit on the left beside its portrait and yours on the right, like Messages. **Bots** goes back to where you came from.
 
-- **Header:** the bot's name and the model it uses. Tap the name for its profile. **Chats** lists your past conversations with this bot; **New** starts a fresh one.
-- **Replies:** stream in as they are written, with a typing bubble first. Send turns into **Stop** while a reply streams. Code blocks show their language and a **Copy** button. Tool steps appear as small steps inside the bot's turn.
-- **Messages:** hover on a computer, or tap on a phone, for Copy, Retry and Fork on replies, and Edit and Fork on yours. Edit opens in the bubble; **Save & resend** asks again from there.
+- **Header:** the bot's name and the model this conversation uses. Tap the model to switch to any saved model for just this conversation, or back to the bot's own. Tap the name for the bot's profile. **Chats** lists your conversations with this bot: search their titles and messages, pin, and rename in place. **New** starts a fresh one.
+- **Replies:** stream in behind a typing bubble, and Send becomes **Stop** while they do. Code is syntax colored with a **Copy** button, unified diffs show as a diff with added and removed counts, and `$…$` or `$$…$$` math renders. Under each reply: its tokens, estimated cost, time and model.
+- **Versions:** Retry and Edit never overwrite. The earlier turn is kept, and arrows on your message flip between versions, like branches. **Fork** copies the conversation up to a message into a new one.
+- **Reply actions:** Copy, Retry, Fork, Share (copy as Markdown, or save as a self-contained web page; nothing is published), and thumbs up or down, saved with the reply.
+- **Your messages:** Edit opens in the bubble with **Save & resend**. Pictures you attach show as thumbnails in the message box and in the thread.
+- **Names:** after the first reply, the conversation's model names it in a few words. A name you give is never replaced. Turn this off in **Settings & connections**.
 - **Errors:** a failed reply says so in the thread with **Try again** and a link to the bot's model settings.
-- **Composer:** Enter sends, Shift + Enter adds a line, and **＋** attaches files. A new conversation opens on the bot's introduction with a few ways to start. If you scroll up while a reply arrives, **New messages** takes you back down.
 
-On a phone or tablet, Export, Rename, Archive and Delete are under the options button.
+### Command palette and shortcuts
+
+Press **⌘ K** (Ctrl K) for the command palette: fuzzy search across conversations, bots, models, actions and pages. **⌘ /** lists every shortcut. **⌘ ⇧ O** starts a new conversation with this bot, **⌘ ⇧ F** searches conversations, **Esc** stops a streaming reply, **↑** in an empty message box edits your last message, and **⌘ ⇧ C** copies the last reply.
+
+### Voice
+
+FloydBot has no voice engine of its own. Connect a voice MCP server (stdio or HTTPS) in **Connected apps** and assign it to a bot. When that bot has a tool whose name looks like speech output (speak, tts, text to speech) a **Read aloud** button appears on replies, and when it has one that looks like speech input (transcribe, speech to text, dictate) a microphone appears in the message box. Tools are matched by whole words in their names, and tools that list, get, create, delete or send are never picked. Read aloud plays the audio the tool returns. Dictation records in the browser, saves the clip in FloydBot's own folder on the Mac, passes it to the tool (as a file path for a program on this Mac, or as base64 text for a remote server whose tool takes it), puts the text in the message box and then deletes the clip.
+
+On a phone or tablet, Pin, Share, Export, Rename, Archive and Delete are under the options button.
 
 ## Make the workspace yours
 
@@ -146,7 +156,7 @@ Standard username/password forms are supported. Optional field selectors handle 
 
 ## Testing
 
-`npm test` runs the Python suite. `npm run test:chat` drives the conversation thread end to end against a fixture model at phone, tablet and desktop widths without a browser. `npm run test:chat-visual` checks the same thread in Chrome on the Mac and saves screenshots to `evidence/chat-thread/`.
+`npm test` runs the Python suite. `npm run test:chat` drives the conversation screen end to end against fixture models at phone, tablet and desktop widths without a browser: thread, versions, model switch, palette, shortcuts, search, pins, sharing, code, math, diffs, thumbnails and the voice hooks. `node tests/test_markdown_rich.cjs` checks code colors, diffs and math. `npm run test:chat-visual` checks the same thread in Chrome on the Mac and saves screenshots to `evidence/chat-thread/`.
 
 ## Runtime status
 

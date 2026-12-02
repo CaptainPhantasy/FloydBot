@@ -18,7 +18,7 @@ class PromptFilesTest(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.server = make_server(0, self.root / 'data')
         self.store, self.engine = self.server.store, self.server.engine
-        self.store.put('settings', {**self.store.get('settings', 'main'), 'workspace': str(self.root)})
+        self.store.put('settings', {**self.store.get('settings', 'main'), 'workspace': str(self.root), 'auto_titles': False})  # these tests count every model request
         self.store.put('providers', {'id':'chosen', 'name':'Owner choice', 'kind':'ollama', 'base_url':'http://fixture.invalid', 'model':'owner-model'})
         self.bot = bots.save(self.store, {'name':'File proof', 'provider_id':'chosen', 'model':'owner-model'})
         self.other = bots.save(self.store, {'name':'Other bot', 'provider_id':'chosen', 'model':'owner-model'})

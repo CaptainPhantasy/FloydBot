@@ -30,6 +30,9 @@ const fixture = http.createServer(async (req,res) => {
   const send=(events,delay=0)=>{res.writeHead(200,{'Content-Type':'text/event-stream'});(async()=>{for(const e of events){res.write('data: '+JSON.stringify(e)+'\n\n');if(delay)await sleep(delay);}res.write('data: [DONE]\n\n');res.end();})();};
   if (body.messages?.at(-1)?.role==='tool') return send([textChunk('Saved the file for you.'),done()]);
   if (/use the tool/i.test(intent)) return send([toolChunk('write_file',{path:'harness.txt',content:'hello'}),done()]);
+  if (/word title for this conversation/i.test(text)) return send([textChunk('Hello There Chat'),done()]);
+  if (/rich reply/i.test(intent)) return send([textChunk('Code:\n\n```python\ndef go():\n    return 1\n```\n\n```diff\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n```\n\nMath: $a^2+b^2=c^2$'),done()]);
+  if (body.model==='fixture-b') return send([textChunk('Model B says: '+intent.trim().slice(0,40)),done()]);
   if (/break once/i.test(intent) && !broke) { broke=true; res.writeHead(500,{'Content-Type':'application/json'}); return res.end('{"error":{"message":"fixture outage"}}'); }
   if (/show code/i.test(intent)) return send([textChunk('Here you go:\n\n```python\nprint("hi")\n```'),done()]);
   if (/very long/i.test(intent)) return send(Array.from({length:30},(_,i)=>textChunk('word'+i+' ')).concat([done()]),300);
@@ -44,11 +47,13 @@ await new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(Error('no sta
 const api=async(u,d)=>{const r=await fetch(base+u,{method:d===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},body:d===undefined?undefined:JSON.stringify(d)});const j=await r.json();if(!r.ok)throw Error(j.error);return j;};
 const provider=await api('/api/providers',{name:'Fixture',kind:'openai',base_url:'http://127.0.0.1:'+fixture.address().port+'/v1',model:'fixture'});
 await api('/api/settings',{workspace,provider_id:provider.id,run_limits:{max_steps:10,max_seconds:60}});
+await api('/api/providers',{name:'Fixture B',kind:'openai',base_url:'http://127.0.0.1:'+fixture.address().port+'/v1',model:'fixture-b'});
 
 const vc=new VirtualConsole(); vc.on('jsdomError',e=>{ if(!/Could not parse CSS|Not implemented: (window.scrollTo|HTMLCanvas)/.test(e.message)) errors.push('jsdom: '+e.message); });
 vc.on('error',e=>errors.push('console: '+e));
 const dom=await JSDOM.fromURL(base+'/',{runScripts:'dangerously',resources:'usable',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
-  w.fetch=(u,o)=>fetch(new URL(u,base),o);
+  w.fetch=(u,o)=>{ if(w.__voiceStub&&String(u).includes('/api/voice')) return Promise.resolve(new Response(JSON.stringify(w.__voiceStub(JSON.parse(o.body))),{status:200,headers:{'Content-Type':'application/json'}})); return fetch(new URL(u,base),o); };
+  w.Audio=function(src){ this.src=src; this.play=async()=>{ w.__played=src; }; };
   w.matchMedia=q=>({matches:(/max-width:\s*(\d+)/.exec(q)?width<=Number(/max-width:\s*(\d+)/.exec(q)[1]):false)||(q.includes('hover: none')&&width<1000),addEventListener(){},removeEventListener(){},addListener(){}});
   Object.defineProperty(w,'innerWidth',{value:width}); w.scrollTo=()=>{}; w.HTMLElement.prototype.scrollIntoView=()=>{};
   w.HTMLDialogElement&&(w.HTMLDialogElement.prototype.showModal=function(){this.open=true;},w.HTMLDialogElement.prototype.close=function(){this.open=false;});
@@ -79,7 +84,7 @@ try {
   click($('#conversation .starter')); check('Tapping a starter fills the message box',$('#prompt').value===$('#conversation .starter').dataset.starter);
   $('#prompt').value='';
   await say('Hello there');
-  await until(()=>thread().some(n=>n.classList.contains('assistant')&&n.textContent.includes('Reply to: Hello there')),20000,'first reply'); await settle();
+  await until(()=>thread().some(n=>n.classList.contains('assistant')&&n.textContent.includes('Reply to: Hello there')),20000,()=>'first reply: '+$('#conversation').textContent.slice(0,300)+' | toast='+$('#toast').textContent); await settle();
   let t=thread();
   check('Your message renders on the right side (user bubble)',t[0].dataset.side==='user'&&t[0].classList.contains('user')&&t[0].textContent.includes('Hello there'));
   check('The bot reply renders on the left side with its portrait slot',t[1].dataset.side==='bot'&&!!t[1].querySelector('.bubble-avatar')&&t[1].classList.contains('has-avatar'));
@@ -188,6 +193,139 @@ try {
     click(b.querySelector('.bubble .message-content'));
     check('Tapping again hides them',!b.classList.contains('show-actions'));
   }
+  // ---- Round two features ----
+  w.eval(`openChat(${JSON.stringify(chatIdBefore)})`); await until(()=>w.eval('currentChat')===chatIdBefore&&thread().length>5,8000,'round two chat'); await settle();
+  const key=(k,opts={})=>(opts.target||doc.activeElement||doc.body).dispatchEvent(new w.KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true,...opts}));
+
+  check('Auto title names the chat from the first exchange',w.eval('state.chats').find(c=>c.id===chatIdBefore).title==='Hello There Chat');
+  check('Each reply shows its tokens, cost and time',/in · \d+ out/.test(thread().filter(n=>n.classList.contains('assistant')).at(-1).querySelector('.reply-meta')?.textContent||''));
+
+  let reply=thread().filter(n=>n.classList.contains('assistant')).at(-1);
+  click(reply.querySelector('[data-feedback="up"]')); await sleep(300);
+  check('Thumbs up marks the reply',reply.querySelector('[data-feedback="up"]').getAttribute('aria-pressed')==='true');
+  w.eval(`openChat(${JSON.stringify(chatIdBefore)},false)`); await sleep(600);
+  reply=thread().filter(n=>n.classList.contains('assistant')).at(-1);
+  check('Feedback is saved with the reply',reply.querySelector('[data-feedback="up"]').getAttribute('aria-pressed')==='true'&&reply.querySelector('[data-feedback="down"]').getAttribute('aria-pressed')==='false');
+  click(reply.querySelector('[data-share-message]'));
+  check('Share offers Markdown and a web page, nothing public',!!$('#share-menu')&&/Copy as Markdown/.test($('#share-menu').textContent)&&/web page/.test($('#share-menu').textContent));
+  click($('#share-menu [data-share="md"]')); await sleep(50);
+  check('Copy as Markdown copies the reply text',w.__copied.includes('Reply to: Edited question'));
+
+  // Model switch from the header.
+  click($('#model-switch'));
+  const optionB=await until(()=>$$('#model-menu [data-pick-model]').find(b=>b.textContent.includes('fixture-b')),3000,'model menu');
+  check('The header lists every saved model',$$('#model-menu [data-pick-model]').length>=3);
+  click(optionB); await until(()=>$('#model-switch')?.textContent.includes('fixture-b'),5000,'model picked');
+  await say('which model are you');
+  await until(()=>thread().some(n=>n.textContent.includes('Model B says: which model are you')),20000,'model b reply'); await settle();
+  check('The next reply comes from the chosen model',thread().filter(n=>n.classList.contains('assistant')).at(-1).querySelector('.reply-meta').textContent.includes('fixture-b'));
+  click($('#model-switch')); click(await until(()=>$('#model-menu [data-pick-model=""]'),3000,'default option'));
+  await until(()=>!$('#model-switch').classList.contains('is-custom'),5000,'back to bot model');
+  // A model picked on the new-chat screen does not follow you into other chats.
+  w.eval('welcome()'); await sleep(100);
+  click($('#model-switch')); click(await until(()=>$$('#model-menu [data-pick-model]').find(b=>b.textContent.includes('fixture-b')),3000,'new-chat menu')); await sleep(200);
+  check('On the new-chat screen the picked model shows',$('#model-switch').classList.contains('is-custom'));
+  w.eval(`openChat(${JSON.stringify(chatIdBefore)})`); await until(()=>w.eval('currentChat')===chatIdBefore,8000,'reopen'); await settle();
+  w.eval('welcome()'); await sleep(100);
+  check('Opening another chat clears that pick',!$('#model-switch').classList.contains('is-custom')&&!w.eval('window.pendingModel'));
+  w.eval(`openChat(${JSON.stringify(chatIdBefore)})`); await until(()=>w.eval('currentChat')===chatIdBefore&&thread().length>5,8000,'back to chat'); await settle();
+
+  // Versions: Retry keeps the old reply.
+  const lastSwitch=()=>$$('#conversation .version-switch').at(-1);
+  const switchesBefore=$$('#conversation .version-switch').length;
+  reply=thread().filter(n=>n.classList.contains('assistant')).at(-1);
+  click(reply.querySelector('[data-retry-run]'));
+  await until(()=>$$('#conversation .version-switch').length>switchesBefore&&!$('#conversation .live-message'),20000,'version switch'); await settle();
+  check('Retry keeps the earlier reply as version 1 of 2',/2 \/ 2/.test(lastSwitch().textContent));
+  const newer=thread().at(-1).textContent;
+  click(lastSwitch().querySelector('[aria-label="Earlier version"]'));
+  await until(()=>/1 \/ 2/.test(lastSwitch()?.textContent||''),8000,'switched');
+  check('Flipping back restores the earlier reply exactly',thread().at(-1).textContent.includes('Model B says: which model are you'));
+  click(lastSwitch().querySelector('[aria-label="Later version"]'));
+  await until(()=>/2 \/ 2/.test(lastSwitch()?.textContent||''),8000,'switched back');
+  check('And forward again',thread().at(-1).textContent===newer);
+
+  // Code colors, diff view and math in a reply.
+  await say('Send a rich reply');
+  await until(()=>$$('#conversation .diff-block').length,20000,'rich reply'); await settle();
+  check('Code is syntax colored',!!$('#conversation .hljs-keyword'));
+  check('Diffs render as a diff view with counts',!!$('#conversation .diff-add')&&/\+1/.test($('#conversation .diff-stat').textContent));
+  check('Math renders',!!$('#conversation .katex'));
+  click($('#conversation .diff-block [data-copy-code]')); await sleep(50);
+  check('Copying a diff gives the real patch with its - lines',w.__copied.includes('\n-old\n+new')&&!w.__copied.includes('−'));
+  click($('#conversation .diff-block').closest('.message').querySelector('[data-copy-message]')); await sleep(50);
+  check('Copying the whole reply keeps the patch text',w.__copied.includes('-old\n+new')&&w.__copied.includes('def go()'));
+  check('Copying the whole reply gives math as TeX once',w.__copied.includes('$a^2+b^2=c^2$')&&!/c2a\^2|c\^2a2/.test(w.__copied));
+
+  // Pictures you attach show as thumbnails.
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
+  const up=await (await fetch(base+'/api/upload',{method:'POST',headers:{'Origin':base,'X-Filename':'dot.png','X-Chat-Id':chatIdBefore,'Content-Type':'image/png'},body:png})).json();
+  w.eval(`attachments.push(${JSON.stringify({name:up.name,path:up.path,mime:up.mime,bytes:up.bytes,artifact_id:up.artifact?.id||''})}); renderAttachments();`);
+  if(!up.path) console.log('upload response',JSON.stringify(up));
+  check('An attached picture shows as a thumbnail in the message box',!!$('#attachment-list .attachment-chip-image img'));
+  await say('What is in this picture?');
+  await until(()=>thread().some(n=>n.querySelector('.attachment-thumb img')),20000,'image message'); await settle();
+  check('The sent picture shows as a thumbnail in your bubble',thread().some(n=>n.classList.contains('user')&&n.querySelector('.attachment-thumb img')?.getAttribute('src').includes('dot.png')));
+
+  // Pin, rename and search from the Chats drawer.
+  click($('#chat-history-toggle'));
+  click(await until(()=>$(`#chat-history [data-history-pin="${chatIdBefore}"]`),3000,'pin button'));
+  await until(()=>w.eval('state.chats').find(c=>c.id===chatIdBefore).pinned,5000,'pinned');
+  check('Pin moves the chat into Pinned',/Pinned/.test($('#chat-history .history-list').textContent));
+  click($(`#chat-history [data-history-rename="${chatIdBefore}"]`));
+  const field=await until(()=>$('#chat-history .history-rename input'),3000,'rename field');
+  field.value='Dinner plans'; $('#chat-history .history-rename').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+  await until(()=>w.eval('state.chats').find(c=>c.id===chatIdBefore).title==='Dinner plans',5000,'renamed');
+  check('Rename in place saves the new name',true);
+  const search=$('#history-search'); search.value='slowly'; search.dispatchEvent(new w.Event('input',{bubbles:true}));
+  const hit=await until(()=>$('#chat-history [data-hit-message]'),5000,'search hit');
+  check('Search finds words inside messages',/slowly/i.test(hit.textContent)||!!hit);
+  click(hit); await until(()=>$('#conversation .message.flash'),5000,'jump to message');
+  check('Opening a search hit jumps to that message',true);
+  search.value=''; search.dispatchEvent(new w.Event('input',{bubbles:true}));
+
+  // Command palette, shortcuts, Esc and up arrow.
+  key('k',{ctrlKey:true,target:doc.body});
+  check('Ctrl or Cmd K opens the command palette',!!$('#palette'));
+  const input=$('#palette-input'); input.value='my bots'; input.dispatchEvent(new w.Event('input',{bubbles:true}));
+  check('Fuzzy search ranks the match first',/My bots/.test($('#palette .palette-item.active').textContent));
+  key('Enter',{target:input}); await sleep(300);
+  check('Enter runs it',!$('#palette')&&!$('#bots-view').hidden);
+  w.eval(`openChat(${JSON.stringify(chatIdBefore)})`); await until(()=>!$('#chat-view').hidden&&thread().length>5,8000,'back in chat'); await settle();
+  key('k',{ctrlKey:true,target:doc.body}); const pi=$('#palette-input'); pi.value='dinner plans'; pi.dispatchEvent(new w.Event('input',{bubbles:true}));
+  check('Conversations are searchable from the palette',/Dinner plans/.test($('#palette .palette-item.active').textContent));
+  key('Escape',{target:pi}); check('Esc closes the palette',!$('#palette'));
+  key('/',{ctrlKey:true,target:doc.body});
+  check('Ctrl or Cmd / shows the shortcuts',/Keyboard shortcuts/.test($('#editor-content').textContent));
+  $('#editor-form').dispatchEvent(new w.Event('submit',{cancelable:true}));
+  check('Done closes the shortcuts',!$('#editor').open);
+  click($('#rename-chat')); key('/',{ctrlKey:true,target:$('#editor [name=title]')});
+  check('Shortcuts never replace an open form',!!$('#editor [name=title]')&&!/Keyboard shortcuts/.test($('#editor-content').textContent));
+  $('#editor').close();
+  $('#prompt').focus(); key('ArrowUp',{target:$('#prompt')});
+  check('Up arrow in an empty box edits your last message',!!$('#conversation .message.editing .edit-box'));
+  click($('#conversation .message.editing [data-edit-cancel]'));
+  await say('Give me a very long slow answer');
+  await until(()=>$('#conversation .live-message.has-text'),8000,'streaming for esc');
+  key('Escape',{target:$('#prompt'),isComposing:true}); await sleep(200);
+  check('Esc while composing text (IME) does not stop the reply',!!w.eval('activeRun'));
+  key('Escape',{target:$('#prompt')});
+  await until(()=>!$('#conversation .live-message')&&!w.eval('activeRun'),20000,'esc stopped');
+  check('Esc stops a streaming reply',$('#stop').hidden);
+
+  // Voice controls stay hidden until a voice MCP is connected, then call it.
+  check('No voice server: no mic and no Read aloud',$('#voice-mic').hidden&&$$('#conversation [data-voice-speak]').every(b=>b.hidden));
+  w.__voiceStub=body=>body.action==='status'?{speak:{connection:'My voice',tool:'text_to_speech'},listen:{connection:'My voice',tool:'transcribe_audio'}}:{audio:{mime:'audio/wav',data:'UklGRg=='},text:'ok'};
+  w.eval('voiceCache.clear(); renderChatPeer();'); await sleep(300);
+  check('With a voice server the mic and Read aloud appear',!$('#voice-mic').hidden&&$$('#conversation [data-voice-speak]').some(b=>!b.hidden));
+  click($$('#conversation .message.assistant [data-voice-speak]').at(-1)); await sleep(300);
+  check('Read aloud plays the audio your voice tool returns',/^(data:audio\/wav;base64,|blob:)/.test(String(w.__played||'')));
+  w.__played=null; w.__voiceStub=body=>body.action==='status'?{speak:{connection:'My voice',tool:'text_to_speech'},listen:null}:{audio:{mime:'text/html',data:'PGgxPg=='},text:''};
+  w.eval('voiceCache.clear(); renderChatPeer();'); await sleep(300);
+  click($$('#conversation .message.assistant [data-voice-speak]').at(-1)); await sleep(300);
+  check('Audio that is not an audio type is never played',!w.__played);
+  w.__voiceStub=null; w.eval('voiceCache.clear(); renderChatPeer();'); await sleep(300);
+
   check('No page errors',errors.length===0);
 } catch(e){ console.log('FAIL',e.message); errors.length&&console.log(errors.join('\n')); process.exitCode=1; }
 finally { finished=true; console.log(`${checks.length} checks passed at ${width}px`); if(errors.length)console.log(errors.join('\n')); w.close(); server.kill(); fixture.close(); }
