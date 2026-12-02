@@ -119,5 +119,5 @@ try {
   if (current) await current.page.screenshot({path:path.join(evidence, current.name + '-failure.png')}).catch(() => {});
   process.exitCode = 1;
 } finally {
-  await browser.close(); server.kill(); fixture.close();
+  await browser.close(); server.kill(); fixture.closeAllConnections(); fixture.close();
 }
