@@ -60,8 +60,9 @@ try {
     if (width <= 800 && await page.locator('#dashboard-view [data-staff-chat]').first().isHidden()) await page.goto(base + '/#/bots');
     await settle(page); await page.screenshot({path:path.join(evidence, name + '-staff-room.png')});
     await page.locator('[data-staff-chat]:visible').first().click();
-    check(`${name}: the chat opens as its own screen`, await page.locator('#team-panel').isHidden() && await page.locator('#sidebar').isHidden());
+    // The bot's chat is made on the first tap, so wait for its screen before checking it.
     await page.locator('#conversation .chat-intro').waitFor({timeout:10000});
+    check(`${name}: the chat opens as its own screen`, await page.locator('#team-panel').isHidden() && await page.locator('#sidebar').isHidden());
     await settle(page); await page.screenshot({path:path.join(evidence, name + '-new-chat.png')});
     for (const ask of ['Hi there', 'Can you give me a long answer?', 'Thanks']) {
       await page.locator('#prompt').fill(ask);
