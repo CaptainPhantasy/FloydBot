@@ -54,6 +54,15 @@ vc.on('error',e=>errors.push('console: '+e));
 const dom=await JSDOM.fromURL(base+'/',{runScripts:'dangerously',resources:'usable',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
   w.fetch=(u,o)=>{ if(w.__voiceStub&&String(u).includes('/api/voice')) return Promise.resolve(new Response(JSON.stringify(w.__voiceStub(JSON.parse(o.body))),{status:200,headers:{'Content-Type':'application/json'}})); return fetch(new URL(u,base),o); };
   w.Audio=function(src){ this.src=src; this.play=async()=>{ w.__played=src; }; };
+  // A real EventSource over the server's own stream, so live replies take the same path as in a browser.
+  w.EventSource=class{ constructor(u){ this.listeners={}; this.ctrl=new AbortController(); this.readyState=0; this.open(new URL(u,base)); }
+    addEventListener(t,f){ (this.listeners[t]||=[]).push(f); }
+    close(){ this.readyState=2; this.ctrl.abort(); }
+    async open(url){ try { const r=await fetch(url,{signal:this.ctrl.signal}); this.readyState=1; const dec=new TextDecoder(); let buf='';
+      for await (const chunk of r.body){ buf+=dec.decode(chunk,{stream:true}); let i; while((i=buf.indexOf('\n\n'))>=0){ const block=buf.slice(0,i); buf=buf.slice(i+2);
+        let type='message',data='',id=''; for(const line of block.split('\n')){ if(line.startsWith('event:'))type=line.slice(6).trim(); else if(line.startsWith('data:'))data+=line.slice(5).trim(); else if(line.startsWith('id:'))id=line.slice(3).trim(); }
+        if(data&&this.readyState!==2) for(const f of this.listeners[type]||[]) f({data,lastEventId:id}); } }
+      if(this.readyState!==2){ this.readyState=2; this.onerror?.(); } } catch(e){ if(this.readyState!==2){ this.readyState=2; this.onerror?.(); } } } };
   w.matchMedia=q=>({matches:(/max-width:\s*(\d+)/.exec(q)?width<=Number(/max-width:\s*(\d+)/.exec(q)[1]):false)||(q.includes('hover: none')&&width<1000),addEventListener(){},removeEventListener(){},addListener(){}});
   Object.defineProperty(w,'innerWidth',{value:width}); w.scrollTo=()=>{}; w.HTMLElement.prototype.scrollIntoView=()=>{};
   w.HTMLDialogElement&&(w.HTMLDialogElement.prototype.showModal=function(){this.open=true;},w.HTMLDialogElement.prototype.close=function(){this.open=false;});
@@ -119,8 +128,18 @@ try {
   check('While the bot works a typing bubble appears on its side',live.dataset.side==='bot'&&!!live.querySelector('.typing'));
   check('Header shows the bot is working',/Working/.test($('#chat-peer small').textContent));
   await until(()=>thread().some(n=>n.textContent.includes('slowly.')),20000,'slow reply'); await settle();
+  check('A reply finished in the open chat is not announced as a background reply',!/background reply/i.test($('#toast')?.textContent||''));
   check('Streamed reply settles into a normal bot bubble',!$('#conversation .live-message')&&thread().at(-1).dataset.side==='bot');
 
+  // Typing the next message while the chat refreshes never loses it, even before the draft is saved.
+  { const pr=$('#prompt'); pr.value='Typed during a refresh'; pr.dispatchEvent(new w.Event('input',{bubbles:true}));
+    await w.eval('openChat')(w.eval('currentChat'),false); await settle();
+    check('Text typed while the chat refreshes stays in the box',pr.value==='Typed during a refresh');
+    pr.value=''; pr.dispatchEvent(new w.Event('input',{bubbles:true})); await sleep(400);
+    w.eval('sending=true'); await w.eval('openChat')(w.eval('currentChat'),false); await sleep(150);
+    check('Send stays off while your last message is still going out',$('#send').disabled);
+    w.eval('sending=false'); await w.eval('openChat')(w.eval('currentChat'),false); await settle();
+    check('Send comes back once it has gone',!$('#send').disabled); }
   const chatIdBefore=w.eval('currentChat');
   // Code blocks carry a Copy button.
   await say('Please show code');

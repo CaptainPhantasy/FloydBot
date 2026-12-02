@@ -436,3 +436,5 @@ body.chat-screen .offline-banner{top:76px;bottom:auto}
   #chat-view .peer-card .bot-avatar{width:30px;height:30px}
   #chat-view .model-switch{min-height:22px;height:22px;padding:0 8px;margin-left:38px;font-size:.7rem;max-width:160px}
 }
+/* Phone and small tablet: the closed slide-out menu is out of reach for taps, Tab and screen readers too (2026-12-02). */
+@media(max-width:800px){body:not(.menu-open) #sidebar{visibility:hidden;transition:transform .2s,visibility 0s linear .2s}body.menu-open #sidebar{visibility:visible}}
