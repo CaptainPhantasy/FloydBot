@@ -232,7 +232,8 @@ async function openChat(id, follow=true, opts={}) {
   }
   activeRun = (data.runs || []).find(r => r.status === 'running' || r.status === 'waiting') || null;
   document.querySelectorAll('[data-edit-message],[data-retry-run]').forEach(b=>b.disabled=!!activeRun);
-  $('#send').disabled = !!activeRun; $('#stop').hidden = !activeRun;
+  // While your last message is still being sent the button stays off, so a tap is never silently dropped.
+  $('#send').disabled = !!activeRun || sending; $('#stop').hidden = !activeRun;
   renderChatPeer(); if (!$('#chat-history').hidden && !$('#chat-history .history-rename')) renderChatHistory();
   bindMessageActions(); bindQuestionCard();
   if (data.has_more) $('#load-older').onclick = safe(async () => {

@@ -135,7 +135,11 @@ try {
   { const pr=$('#prompt'); pr.value='Typed during a refresh'; pr.dispatchEvent(new w.Event('input',{bubbles:true}));
     await w.eval('openChat')(w.eval('currentChat'),false); await settle();
     check('Text typed while the chat refreshes stays in the box',pr.value==='Typed during a refresh');
-    pr.value=''; pr.dispatchEvent(new w.Event('input',{bubbles:true})); await sleep(400); }
+    pr.value=''; pr.dispatchEvent(new w.Event('input',{bubbles:true})); await sleep(400);
+    w.eval('sending=true'); await w.eval('openChat')(w.eval('currentChat'),false); await sleep(150);
+    check('Send stays off while your last message is still going out',$('#send').disabled);
+    w.eval('sending=false'); await w.eval('openChat')(w.eval('currentChat'),false); await settle();
+    check('Send comes back once it has gone',!$('#send').disabled); }
   const chatIdBefore=w.eval('currentChat');
   // Code blocks carry a Copy button.
   await say('Please show code');
