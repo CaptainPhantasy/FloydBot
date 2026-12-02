@@ -626,7 +626,8 @@ function followRun(runId) {
     source.addEventListener('run', e => { try { handleRunEvent(runId, 'run', JSON.parse(e.data)); } catch {} });
     for (const type of ['delta','reasoning_delta','tool_start','tool_result','question','error','waiting','done']) {
       source.addEventListener(type, e => {
-        try { const data = JSON.parse(e.data); lastSeq = Number(e.lastEventId) || lastSeq; handleRunEvent(runId, type, data); } catch {}
+        // The stream sends each stored event as {seq, type, data}; the handler takes its data, as the poll path does.
+        try { const event = JSON.parse(e.data); const data = event && typeof event === 'object' && 'seq' in event && 'data' in event ? event.data : event; lastSeq = Number(e.lastEventId) || lastSeq; handleRunEvent(runId, type, data); } catch {}
       });
     }
     source.onerror = () => {
