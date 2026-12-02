@@ -1,16 +1,31 @@
+/* Isolated file-workflow check: its own server and data directory, so a run never writes to the owner's instance. */
 import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
-import {readFile,writeFile} from 'node:fs/promises';
+import {readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
+import {spawn} from 'node:child_process';
+import net from 'node:net';
+import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const url=process.env.FLOYDBOT_URL||'http://127.0.0.1:8815';
+const data=await mkdtemp(path.join(tmpdir(),'floydbot-files-'));
+const port=await new Promise(resolve=>{const probe=net.createServer();probe.listen(0,'127.0.0.1',()=>{const value=probe.address().port;probe.close(()=>resolve(value));});});
+const server=spawn(path.join(root,'.venv/bin/python'),['-m','floydbot.server','--port',String(port),'--data-dir',data],{cwd:root,stdio:['ignore','pipe','pipe']});
+let logs='';server.stdout.on('data',chunk=>{logs+=chunk;});server.stderr.on('data',chunk=>{logs+=chunk;});
+let ready=false;
+for(let attempt=0;attempt<100&&!ready;attempt++){
+ if(server.exitCode!==null)break;
+ try{const response=await fetch(`http://127.0.0.1:${port}/api/health`);ready=response.ok&&(await response.json()).status==='running';}catch{}
+ if(!ready)await new Promise(resolve=>setTimeout(resolve,100));
+}
+assert.ok(ready,'isolated server should start\n'+logs);
+const url=`http://127.0.0.1:${port}`;
 const browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
 const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true});
 const page=await context.newPage();const results=[];const errors=[];page.on('pageerror',e=>errors.push(e.message));
 try{
- await page.goto(url);await page.getByRole('button',{name:'Toggle sidebar'}).click();await page.getByRole('button',{name:/Files & drives/}).click();
- await page.getByRole('heading',{name:'Your Mac. All your drives.'}).waitFor();
+ await page.goto(url);await page.locator('#menu').click();await page.getByRole('button',{name:/Files & drives/}).click();
+ await page.getByRole('textbox',{name:'Folder path',exact:true}).waitFor();
  for(const drive of ['/Volumes/Storage','/Volumes/SanDisk1Tb','/Volumes/applebottom']){
   await page.getByRole('textbox',{name:'Folder path',exact:true}).fill(drive);
   await page.getByRole('button',{name:'Open',exact:true}).click();
@@ -37,4 +52,4 @@ try{
  assert.equal(await readFile('/Volumes/applebottom/phone-upload-check.txt','utf8'),'Uploaded from the mobile interface.');
  assert.deepEqual(errors,[]);
  await writeFile(root+'/evidence/file-workflows.json',JSON.stringify({status:'PASS',url,viewport:{width:390,height:844},physical_iphone_tested:false,results,upload_verified:true,script_errors:errors},null,2));
-}catch(e){await page.screenshot({path:root+'/evidence/screenshots/phone-files-failure.png',fullPage:true});throw e;}finally{await browser.close();}
+}catch(e){await page.screenshot({path:root+'/evidence/screenshots/phone-files-failure.png',fullPage:true});throw e;}finally{await browser.close();server.kill('SIGTERM');await rm(data,{recursive:true,force:true});}

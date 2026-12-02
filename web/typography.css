@@ -113,6 +113,9 @@ main>header{height:auto;min-height:4.75rem;flex-shrink:0}
  [data-interface=text] .staff-reporting{grid-column:1;grid-row:3}
  [data-interface=text] .staff-card-footer{grid-column:2;grid-row:3}
 }
+@media(max-width:1100px) and (min-width:801px){
+ :root:not([data-interface=text]) body:not(.mobile-panel-open) #team-panel{display:none}
+}
 @media(max-width:800px){
  .staff-grid,.template-gallery{grid-template-columns:repeat(auto-fill,minmax(min(100%,14rem),1fr))}
  .staff-card.compact-card,.template-gallery article{max-width:none}
