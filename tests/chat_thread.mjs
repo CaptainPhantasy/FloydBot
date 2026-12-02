@@ -53,6 +53,8 @@ const layouts = [['phone',393,852,true],['tablet',820,1180,true],['desktop',1440
 try {
   for (const [name, width, height, touch] of layouts) {
     const context = await browser.newContext({viewport:{width, height}, hasTouch:touch, isMobile:touch && width < 500, deviceScaleFactor:2});
+    // Each size starts from a fresh conversation: put the earlier sizes' chats away first.
+    for (const c of (await api('/api/chats?limit=500&archived=0')).chats || []) await api('/api/chat-update', {id:c.id, archived:true});
     const page = await context.newPage(); current = {page, name};
     page.on('pageerror', e => errors.push(name + ': ' + e.message));
     await page.goto(base + '/');
