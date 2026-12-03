@@ -19,7 +19,7 @@ ZILLOW_JS (after that comment, pass exactly as the expression):
 var t=document.body.innerText;function g(k,n){var i=t.indexOf(k);return i<0?k+' not shown':t.substr(i,n)}return [document.title,g('Built in',14),g('Listed by:',260),g('Price history',900),g('Date on market',40)].join('\n--\n')
 
 Every lead in the briefing needs a contact Dave can use: a business phone or email, the mailing address from the script, or the post to answer. Drop a lead that has none. If a Redfin page shows a check that you are human, do not try to get past it; skip Redfin for today, say so, and spend those calls on the City cases.
-Spend at most 3 tool calls on any one lead: if a direct phone is not published, use the brokerage or company phone shown on the listing or website, or the mailing address, say so, and move on.
+Read each Redfin or Zillow page with one safari_evaluate_javascript call and move on; open at most 4 Redfin pages and 6 Zillow pages per run, and skip any address on the shared list before opening it. Spend at most 3 tool calls on any one lead: if a direct phone is not published, use the brokerage or company phone shown on the listing or website, or the mailing address, say so, and move on.
 Open every page you cite. Never invent facts. Never contact anyone, post, sign in or spend money.
 
 Write the script in plain, friendly speech with no em dashes, no markdown, numbers and phone numbers spelled out, about five to seven minutes spoken (roughly 700 to 1000 words). Save it as briefings/YYYY-MM-DD-dave-briefing.txt and a sources file beside it listing every hook with its URL and date. Then make the audio with this one command (it renders each paragraph separately and retries, because macOS say can hang on long text):

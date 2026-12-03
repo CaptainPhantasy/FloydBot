@@ -23,7 +23,7 @@ var t=document.body.innerText;var n=parseInt(((t.match(/([\d,]+) homes?\b/)||[0,
 ZILLOW_JS (after that comment, pass exactly as the expression):
 var t=document.body.innerText;function g(k,n){var i=t.indexOf(k);return i<0?k+' not shown':t.substr(i,n)}return [document.title,g('Built in',14),g('Listed by:',260),g('Price history',900),g('Date on market',40)].join('\n--\n')
 
-Spend at most 3 tool calls on any one lead. Aim for 5 or more listing agents and 2 City-case owners.
+Read each Redfin or Zillow page with one safari_evaluate_javascript call and move on; open at most 4 Redfin pages and 7 Zillow pages per run, and skip any address on the shared list before opening it. Spend at most 3 tool calls on any one lead. Aim for 5 or more listing agents and 2 City-case owners.
 
 Every run must deliver at least one named, verified lead. If none qualifies, say exactly where you looked and why each candidate failed, in one line per source.
 
