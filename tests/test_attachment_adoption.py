@@ -21,7 +21,7 @@ class AttachmentAdoptionTest(unittest.TestCase):
         self.artifact = self.store.artifact(path=str(self.source), kind='text', title='notes.txt')
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_sending_moves_unfiled_uploads_into_the_conversation(self):

@@ -24,7 +24,7 @@ class HostValidationTest(unittest.TestCase):
         self.server.shutdown()
         self.server.server_close()
         self.thread.join()
-        self.server.store.db.close()
+        self.server.store.close()
         self.temp.cleanup()
 
     def request(self, method, path, host, body=None, headers=None):

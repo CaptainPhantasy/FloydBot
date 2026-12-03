@@ -23,7 +23,7 @@ s.put('runs', {'id': 'paused-run', 'chat_id': 'paused', 'bot_id': 'floyd', 'stat
                'resumable': True, 'started': time.time() - 60, 'finished': time.time() - 50, 'prompt': 'work'})
 s.put('runs', {'id': 'busy-run', 'chat_id': 'busy', 'bot_id': 'floyd', 'status': 'waiting',
                'started': time.time(), 'prompt': 'work'})
-s.db.close()
+s.close()
 `, data]);
 const port = await new Promise(resolve => {
   const probe = net.createServer();

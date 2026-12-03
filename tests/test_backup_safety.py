@@ -19,7 +19,7 @@ class BackupSafetyTest(unittest.TestCase):
 
     def tearDown(self):
         self.patch.stop()
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_safety_copy_is_listed_restorable_and_deletable(self):

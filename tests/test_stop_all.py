@@ -20,7 +20,7 @@ class StopAllTest(unittest.TestCase):
         self.engine = Engine(self.store)
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_stop_all_signals_running_and_cancels_queued_and_waiting(self):

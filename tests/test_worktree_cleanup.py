@@ -27,7 +27,7 @@ class WorktreeCleanupTest(unittest.TestCase):
         self.store.put('runs', {'id': 'r1', 'status': 'complete', 'workspace_original': str(self.repo)})
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_cleanup_removes_finished_worktree_and_git_registration(self):

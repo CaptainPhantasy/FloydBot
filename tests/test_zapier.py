@@ -62,7 +62,7 @@ class ZapierTest(unittest.TestCase):
     def tearDown(self):
         self.save_patch.stop(); self.get_patch.stop()
         self.server.shutdown(); self.server.server_close()
-        self.store.db.close(); self.temp.cleanup()
+        self.store.close(); self.temp.cleanup()
 
     def connect(self):
         return zapier.save(self.store, {'name': 'Test apps', 'server_url': self.url, 'token': 'fixture-token'})
@@ -188,7 +188,7 @@ class ZapierTest(unittest.TestCase):
             db.close()
             self.assertTrue(saved['enabled'])
         finally:
-            server.engine.shutdown.set(); server.shutdown(); server.server_close(); server.store.db.close()
+            server.engine.shutdown.set(); server.shutdown(); server.server_close(); server.store.close()
 
 
 if __name__ == '__main__': unittest.main()

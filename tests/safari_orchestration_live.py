@@ -66,7 +66,7 @@ def main():
    b.close();server.shutdown();server.server_close()
    deadline=time.monotonic()+10
    while server.engine.active and time.monotonic()<deadline:time.sleep(.1)
-   store.db.close()
+   store.close()
  with urllib.request.urlopen(f'http://127.0.0.1:{PORT}/api/state') as response:after=json.load(response)
  assert after['settings']==owner['settings'] and after['bots']==owner['bots'] and after['providers']==owner['providers'],'Owner settings changed during isolated proof'
 

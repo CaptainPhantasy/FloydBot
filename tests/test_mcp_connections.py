@@ -43,4 +43,4 @@ class MCPConnectionsTest(unittest.TestCase):
                     mcp.toggle(store,record['id'],False)
                     with self.assertRaisesRegex(ValueError,'no longer assigned'): first.call(tool,{'text':'no'})
                 finally:
-                    mcp.shutdown();store.db.close()
+                    mcp.shutdown();store.close()

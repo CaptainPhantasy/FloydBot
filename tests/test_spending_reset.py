@@ -19,7 +19,7 @@ class SpendingResetTest(unittest.TestCase):
         self.store.put('runs', self.run)
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def held_record(self, reserved=.9999):

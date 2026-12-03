@@ -16,7 +16,7 @@ class ShutdownTest(unittest.TestCase):
             self.server = make_server(0, Path(self.tmp.name) / 'data')
 
     def tearDown(self):
-        self.server.store.db.close()
+        self.server.store.close()
         self.tmp.cleanup()
 
     def test_shutdown_signals_active_work_waits_briefly_and_closes_the_socket(self):

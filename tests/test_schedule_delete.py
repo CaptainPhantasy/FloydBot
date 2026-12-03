@@ -24,7 +24,7 @@ class ScheduleDeleteTest(unittest.TestCase):
         self.second = self.schedule('Second schedule')
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def schedule(self, name):

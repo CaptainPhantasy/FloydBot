@@ -118,7 +118,7 @@ def main():
   finally:
    b.close()
    for server in [app,fixture]:server.shutdown();server.server_close()
-   app.store.db.close()
+   app.store.close()
  after=automation_pids();check('Owned Safari automation app exits after test',len(owned)==1 and not owned&after)
  for name in ['bot-controls.json','bot-hierarchy.json']:
   p=OUT/name;d=json.loads(p.read_text());d['checks']=checks;d['lifecycle']={'owned_automation_pids':sorted(owned),'owned_processes_exited':not bool(owned&after)};p.write_text(json.dumps(d,indent=2)+'\n')
