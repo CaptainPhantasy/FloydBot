@@ -1,5 +1,9 @@
 """The lead kit's city feed keeps business owners with useful cases and never private people or public bodies."""
+import contextlib
 import importlib.util
+import io
+import os
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -8,9 +12,14 @@ lead_sources = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(lead_sources)
 
 
-def case(owner, kind='Enforcement/Violation/Building/NA', address='1 MAIN ST', number='VIO26-1'):
+def case(owner, kind='Enforcement/Violation/Building/NA', address='1 MAIN ST', number='VIO26-1', status='Open'):
     return {'owner': owner, 'casetype': kind, 'streetaddress': address, 'zip': '46201',
-            'casenumber': number, 'casestatus': 'Open', 'opendate': 1796100000000}
+            'casenumber': number, 'casestatus': status, 'opendate': 1796100000000}
+
+
+def attrs(desc, klass, mail='1 OFFICE RD'):
+    return {'PROPERTY_SUB_CLASS_DESCRIPTION': desc, 'PROPERTY_CLASS': klass, 'OWNERADDRESS': mail,
+            'OWNERCITY': 'CARMEL', 'OWNERSTATE': 'IN', 'OWNERZIP': '46033'}
 
 
 class LeadKitTest(unittest.TestCase):
@@ -38,6 +47,56 @@ class LeadKitTest(unittest.TestCase):
         self.assertIn("STREET_NAME%3D%27BUTLER%27", url)
         self.assertIn("PRE_DIR%3D%27S%27", url)
         self.assertIsNone(lead_sources.parcel_query('NO NUMBER RD'))
+
+    def test_drops_closed_cases_without_an_order(self):
+        rows = [case('K5 CONTRACTING LLC', kind='Enforcement/Investigation/Building/NA', status='Closed'),
+                case('TRIDENT REO LLC', kind='Enforcement/Vacant Board Order/NA', address='2 OAK', status='Closed'),
+                case('DIAZ INVESTMENTS LLC', address='3 ELM', status='Inspections')]
+        self.assertEqual([i['owner'] for i in lead_sources.select(rows)], ['TRIDENT REO LLC', 'DIAZ INVESTMENTS LLC'])
+
+    def test_use_kind_reads_the_assessor_class(self):
+        self.assertEqual(lead_sources.use_kind(attrs('COM - APT 40 OR MORE UNITS-403', 'COMMERCIAL')), 'apt')
+        self.assertEqual(lead_sources.use_kind(attrs('COM - RETAIL-429', 'COMMERCIAL')), 'com')
+        self.assertEqual(lead_sources.use_kind(attrs('RES - ONE FAMILY PLATTED LOT-510', 'RESIDENTIAL')), 'res')
+        self.assertEqual(lead_sources.use_kind(attrs('RES - VACANT PLATTED LOT-500', 'RESIDENTIAL')), 'skip')
+        self.assertEqual(lead_sources.use_kind(attrs('COM - PARKING LOT-456', 'COMMERCIAL')), 'skip')
+        self.assertEqual(lead_sources.use_kind({}), '')
+
+    def test_indy_code_filters_by_use_and_puts_apartments_first(self):
+        rows = [case('HOUSE FLIP LLC', number='VIO26-1'), case('HOUSE FLIP LLC', number='VIO26-2'),
+                case('ROSEDALE PARTNERS LP', address='2 HANNA AVE', number='VIO26-3'),
+                case('LOT HOLDINGS LLC', address='3 ELM ST', number='VIO26-4'),
+                case('SHOP CO LLC', address='4 ASH ST', number='VIO26-5')]
+        uses = {'1 MAIN ST': attrs('RES - ONE FAMILY PLATTED LOT-510', 'RESIDENTIAL'),
+                '2 HANNA AVE': attrs('COM - APT 40 OR MORE UNITS-403', 'COMMERCIAL', mail='9 GUILFORD AVE'),
+                '3 ELM ST': attrs('RES - VACANT PLATTED LOT-500', 'RESIDENTIAL'),
+                '4 ASH ST': attrs('COM - RETAIL-429', 'COMMERCIAL')}
+        lookup = lambda address: (uses[address], 'https://gis.indy.gov/parcel')
+        original = lead_sources.fetch
+        lead_sources.fetch = lambda where, limit: rows
+        try:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out): lead_sources.indy_code(3, 10, None, lookup)
+            text = out.getvalue()
+            self.assertLess(text.index('ROSEDALE PARTNERS LP'), text.index('HOUSE FLIP LLC'))
+            self.assertNotIn('LOT HOLDINGS', text)
+            self.assertIn('also has new cases at: 4 ASH ST', text)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out): lead_sources.indy_code(3, 10, {'apt', 'com'}, lookup)
+            self.assertNotIn('HOUSE FLIP', out.getvalue())
+            self.assertIn('SHOP CO LLC', out.getvalue())
+        finally:
+            lead_sources.fetch = original
+
+    def test_ledger_adds_once_and_matches_name_variants(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, 'DELIVERED-ALL.md')
+            self.assertIsNone(lead_sources.ledger_add('psi', 'Dayspring Properties LLC', 'RNH26-00785 repair order', path, '2026-12-03'))
+            self.assertIsNotNone(lead_sources.ledger_add('dave', 'DAYSPRING PROPERTIES', 'again', path))
+            self.assertEqual(len(lead_sources.ledger_rows(path)), 1)
+            self.assertEqual(lead_sources.ledger_find('dayspring properties, llc', path)['bot'], 'psi')
+            self.assertIsNone(lead_sources.ledger_find('Dayton Homes', path))
+            self.assertIsNone(lead_sources.ledger_find('Dave', path))
 
 
 if __name__ == '__main__':
