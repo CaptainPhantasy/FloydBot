@@ -72,7 +72,8 @@ class LeadKitTest(unittest.TestCase):
                 '3 ELM ST': attrs('RES - VACANT PLATTED LOT-500', 'RESIDENTIAL'),
                 '4 ASH ST': attrs('COM - RETAIL-429', 'COMMERCIAL')}
         lookup = lambda address: (uses[address], 'https://gis.indy.gov/parcel')
-        original = lead_sources.fetch
+        original, ledger = lead_sources.fetch, lead_sources.LEDGER
+        lead_sources.LEDGER = os.path.join(tempfile.mkdtemp(), 'none.md')
         lead_sources.fetch = lambda where, limit: rows
         try:
             out = io.StringIO()
@@ -86,7 +87,7 @@ class LeadKitTest(unittest.TestCase):
             self.assertNotIn('HOUSE FLIP', out.getvalue())
             self.assertIn('SHOP CO LLC', out.getvalue())
         finally:
-            lead_sources.fetch = original
+            lead_sources.fetch, lead_sources.LEDGER = original, ledger
 
     def test_ledger_adds_once_and_matches_name_variants(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -97,6 +98,23 @@ class LeadKitTest(unittest.TestCase):
             self.assertEqual(lead_sources.ledger_find('dayspring properties, llc', path)['bot'], 'psi')
             self.assertIsNone(lead_sources.ledger_find('Dayton Homes', path))
             self.assertIsNone(lead_sources.ledger_find('Dave', path))
+
+    def test_two_owners_of_one_building_are_not_called_a_pipeline_and_delivered_owners_are_marked(self):
+        rows = [case('ROSEDALE PARTNERS LP', address='2 HANNA AVE', number='VIO26-3'),
+                case('BH ROSEDALE LLC', address='2 HANNA AVE', number='VIO26-4')]
+        building = attrs('COM - APT 40 OR MORE UNITS-403', 'COMMERCIAL', mail='9 GUILFORD AVE')
+        original, ledger = lead_sources.fetch, lead_sources.LEDGER
+        with tempfile.TemporaryDirectory() as folder:
+            lead_sources.LEDGER = os.path.join(folder, 'L.md')
+            lead_sources.ledger_add('dave', 'Rosedale Partners LP', 'five violations', today='2026-12-03')
+            lead_sources.fetch = lambda where, limit: rows
+            try:
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out): lead_sources.indy_code(3, 10, None, lambda a: (building, None))
+            finally:
+                lead_sources.fetch, lead_sources.LEDGER = original, ledger
+        self.assertNotIn('also has new cases', out.getvalue())
+        self.assertEqual(out.getvalue().count('ALREADY DELIVERED on 2026-12-03 by dave'), 1)
 
 
 if __name__ == '__main__':

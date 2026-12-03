@@ -159,9 +159,12 @@ def indy_code(days, limit, uses=None, lookup=parcel):
             n, item['owner'], item['address'], item['opened'], len(item['cases']), '; '.join(item['cases'][:5]), record_url(first)))
         print('   Owner mailing address (assessor): %s%s' % (mailing(item['attrs']) if item['attrs'] else 'not found',
                                                           ('\n   Assessor record: ' + item['parcel']) if item['parcel'] else ''))
-        others = [o for o in pipelines.get((item['attrs'].get('OWNERADDRESS') or '').upper(), []) if o is not item]
+        others = [o for o in pipelines.get((item['attrs'].get('OWNERADDRESS') or '').upper(), []) if o['address'] != item['address']]
         if others:
             print('   Same owner mailing address also has new cases at: %s' % '; '.join(o['address'] for o in others[:4]))
+        sent = ledger_find(item['owner'])
+        if sent:
+            print('   ALREADY DELIVERED on %s by %s: skip unless there is a new hook' % (sent['date'], sent['bot']))
 
 
 def norm(name):
