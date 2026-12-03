@@ -49,12 +49,15 @@ class InstallServiceTest(unittest.TestCase):
         self.assertEqual(config['port'], '9123')
         self.assertEqual(config['data_dir'], data)
         plist = installer.build_plist(config['root'], config['label'], config['port'], config['data_dir'],
-                                      '/usr/bin/python3')
+                                      '/usr/bin/python3', config['logs_dir'])
         arguments = plist['ProgramArguments']
         self.assertEqual(arguments[arguments.index('--port') + 1], '9123')
         self.assertEqual(arguments[arguments.index('--data-dir') + 1], str(data))
-        self.assertEqual(plist['StandardOutPath'], str(data / 'server.log'))
-        self.assertEqual(plist['StandardErrorPath'], str(data / 'server-error.log'))
+        # Logs stay off the data drive: launchd opens them and may not reach an external volume.
+        logs = self.home / 'Library' / 'Logs' / 'FloydBot-9123'
+        self.assertEqual(config['logs_dir'], logs)
+        self.assertEqual(plist['StandardOutPath'], str(logs / 'server.log'))
+        self.assertEqual(plist['StandardErrorPath'], str(logs / 'server-error.log'))
 
     def test_legacy_agent_refusal_is_actionable_and_touches_nothing(self):
         self.legacy_agent.write_bytes(plistlib.dumps({'Label': 'com.floyd.floydbot-preview'}))
@@ -177,6 +180,20 @@ class InstallServiceTest(unittest.TestCase):
         self.assertIn('will not be used', stderr.getvalue())
         self.assertFalse(self.config['data_dir'].exists())
 
+
+    def test_install_writes_logs_outside_an_external_data_directory(self):
+        data = self.home / 'external-drive' / 'instance'
+        with patch.dict(os.environ, {'FLOYDBOT_PORT': '', 'FLOYDBOT_DATA': str(data)}), \
+             patch.object(installer.Path, 'home', return_value=self.home), \
+             patch.object(installer.subprocess, 'run', return_value=SimpleNamespace(returncode=0, stdout='', stderr='')), \
+             redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            self.assertEqual(installer.main(['install']), 0)
+        plist = plistlib.loads(self.target.read_bytes())
+        logs = self.home / 'Library' / 'Logs' / 'FloydBot'
+        self.assertEqual(plist['StandardOutPath'], str(logs / 'server.log'))
+        self.assertEqual(plist['StandardErrorPath'], str(logs / 'server-error.log'))
+        self.assertTrue(logs.is_dir())
+        self.assertTrue(data.is_dir())
 
     def test_status_reports_loaded_and_missing_service(self):
         with patch.object(installer.subprocess, 'run', return_value=SimpleNamespace(returncode=0)):
