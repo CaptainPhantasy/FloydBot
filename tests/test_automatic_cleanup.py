@@ -14,7 +14,7 @@ class AutomaticCleanupTest(unittest.TestCase):
         self.now = time.time()
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_retention_removes_old_run_steps_and_keeps_recent_ones(self):

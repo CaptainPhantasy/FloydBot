@@ -34,7 +34,7 @@ class PromptFilesTest(unittest.TestCase):
         until = time.monotonic() + 5
         while self.engine.active and time.monotonic() < until: time.sleep(.01)
         self.server.shutdown(); self.server.server_close(); self.thread.join()
-        self.browser.stop(); self.store.db.close(); self.temp.cleanup()
+        self.browser.stop(); self.store.close(); self.temp.cleanup()
 
     def api(self, path, data=None):
         req = urllib.request.Request(self.url + path, data=json.dumps(data).encode() if data is not None else None, headers={'Content-Type':'application/json'})
@@ -81,7 +81,7 @@ class PromptFilesTest(unittest.TestCase):
         try:
             self.assertEqual(context.layers(reopened, self.bot)['memory'], values['memory'])
             self.assertEqual(context.shared_layers(reopened), shared)
-        finally: reopened.db.close()
+        finally: reopened.close()
         # The architecture is generic: existing default, custom and all preset identities get every file.
         for bot in self.store.all('bots'):
             self.assertEqual(set(context.layers(self.store, bot)), set(context.FILES))

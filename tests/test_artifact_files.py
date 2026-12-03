@@ -13,7 +13,7 @@ class ArtifactFilesTest(unittest.TestCase):
         self.store = Store(Path(self.tmp.name) / 'data')
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_delete_removes_a_managed_file_but_never_an_outside_file(self):
@@ -34,7 +34,7 @@ class ArtifactFilesTest(unittest.TestCase):
         self.store.artifact_delete(record['id'])
         self.assertTrue(retained.is_file())
         directory = self.store.directory
-        self.store.db.close()
+        self.store.close()
         self.store = Store(directory)
         self.assertTrue(retained.is_file())
 

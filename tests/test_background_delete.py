@@ -19,7 +19,7 @@ class BackgroundDeleteTest(unittest.TestCase):
                                     'appearance': {'background': '/backgrounds/wall.png'}})
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_delete_removes_file_record_and_clears_a_selected_background(self):

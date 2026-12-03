@@ -88,7 +88,7 @@ def main():
    created=list(set(created+[r['id'] for r in app.store.all('browser_logins')]))
    for identity in created:
     subprocess.run(['/usr/bin/security','delete-generic-password','-s',logins.SERVICE,'-a',identity],capture_output=True,check=True)
-   app.store.db.close()
+   app.store.close()
   for _ in range(30):
    after=automation_pids()
    if not owned&after:break

@@ -20,7 +20,7 @@ class ModelUninstallTest(unittest.TestCase):
                                          'status': 'complete'})
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_uninstall_removes_the_ollama_model_and_import_record(self):

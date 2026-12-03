@@ -28,7 +28,7 @@ class ChatDeleteTest(unittest.TestCase):
                                               'workspace': '', 'provider_id': '', 'model': ''})
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_store_purge_removes_every_owned_record_and_keeps_another_chat(self):
@@ -154,7 +154,7 @@ class ChatDeleteTest(unittest.TestCase):
             self.assertEqual(missing.exception.code, 404)
             server.shutdown()
             server.server_close()
-            server.store.db.close()
+            server.store.close()
 
 
 if __name__ == '__main__':

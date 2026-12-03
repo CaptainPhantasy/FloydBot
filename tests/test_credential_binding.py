@@ -16,7 +16,7 @@ class CredentialBindingTest(unittest.TestCase):
         self.store = Store(Path(self.tmp.name))
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_changing_a_login_website_requires_the_password_again(self):

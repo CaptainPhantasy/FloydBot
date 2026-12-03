@@ -85,7 +85,7 @@ class BudgetTest(unittest.TestCase):
         self.p={'id':'p','kind':'openai','base_url':'http://fixture.invalid','model':'m','model_options':{'m':{'prices':{'input':1,'output':1},'max_output_tokens':100}}}
         self.run={'id':'root','bot_id':'b'}; self.store.put('runs',self.run)
 
-    def tearDown(self): self.store.db.close(); self.tmp.cleanup()
+    def tearDown(self): self.store.close(); self.tmp.cleanup()
 
     def cap(self, amount, period='all'):
         self.store.put('settings',{**self.store.get('settings','main'),'budget':spending.validate_budget({'amount':amount,'period':period})})

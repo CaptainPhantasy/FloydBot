@@ -22,7 +22,7 @@ class WaitingQuestionTest(unittest.TestCase):
                                              'workspace': '', 'provider_id': '', 'model': ''})
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_asking_the_owner_creates_a_notification_and_waiting_run(self):

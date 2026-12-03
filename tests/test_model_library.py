@@ -58,7 +58,7 @@ class LibraryTest(unittest.TestCase):
         os.environ['FLOYDBOT_FIXTURE_KEY']='local-fixture-not-a-real-key'
         ModelFixture.requests=[]
     def tearDown(self):
-        self.server.shutdown();self.server.server_close();self.server.store.db.close()
+        self.server.shutdown();self.server.server_close();self.server.store.close()
         self.temp.cleanup();os.environ.pop('FLOYDBOT_FIXTURE_KEY',None)
     def call(self,path,data=None):
         req=urllib.request.Request(self.base+path,data=None if data is None else json.dumps(data).encode(),headers={'Content-Type':'application/json'})
@@ -85,7 +85,7 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(saved['base_url'],p['base_url'])
         other=Store(self.root/'data')
         try:self.assertEqual(other.get('providers',p['id'])['models'],saved['models'])
-        finally:other.db.close()
+        finally:other.close()
     def test_new_connections_import_catalog_and_refresh_preserves_choices(self):
         for kind in ('openai','anthropic','ollama'):
             prefix='/'+kind+('' if kind=='ollama' else '/v1')

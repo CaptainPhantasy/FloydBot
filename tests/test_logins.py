@@ -15,7 +15,7 @@ class LoginTest(unittest.TestCase):
   self.tmp=tempfile.TemporaryDirectory();self.store=Store(Path(self.tmp.name));self.secrets={}
   self.savepatch=patch.object(logins,'save_secret',side_effect=lambda i,v:self.secrets.update({i:v}));self.getpatch=patch.object(logins,'get_secret',side_effect=lambda i:self.secrets[i]);self.savepatch.start();self.getmock=self.getpatch.start()
  def tearDown(self):
-  self.savepatch.stop();self.getpatch.stop();self.store.db.close();self.tmp.cleanup()
+  self.savepatch.stop();self.getpatch.stop();self.store.close();self.tmp.cleanup()
  def add(self,enabled=False):return logins.save(self.store,{'name':'Test login','origin':'https://example.com/login','username':'tester','password':'verification-secret','enabled':enabled})
  def test_owner_must_enable_and_password_stays_out_of_metadata(self):
   r=self.add();self.assertFalse(r['enabled']);self.assertNotIn('verification-secret',json.dumps(self.store.all('browser_logins')))

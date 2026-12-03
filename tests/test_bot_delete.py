@@ -61,7 +61,7 @@ class BotDeleteTest(unittest.TestCase):
         self.other_memory = self.store.memory_add(self.charlie['id'], 'charlie memory')
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_dry_run_reports_impact_without_changing_anything(self):

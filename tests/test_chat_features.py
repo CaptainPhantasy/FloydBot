@@ -46,7 +46,7 @@ class VersionsTest(unittest.TestCase):
                 branches.delete_for_chat(store, 'c1')
                 self.assertEqual(branches.for_chat(store, 'c1'), [])
             finally:
-                store.db.close()
+                store.close()
 
     def test_editing_the_first_message_keeps_the_whole_conversation(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -63,7 +63,7 @@ class VersionsTest(unittest.TestCase):
                 branches.switch(FakeEngine(store), 'c2', kept)
                 self.assertEqual([m['content'] for m in store.messages('c2')], ['First try', 'Reply one'])
             finally:
-                store.db.close()
+                store.close()
 
 
 class VoiceHooksTest(unittest.TestCase):
@@ -97,7 +97,7 @@ class VoiceHooksTest(unittest.TestCase):
                     mcp.toggle(store, record['id'], False)
                     self.assertEqual(mcp.voice(store, 'floyd', 'status', {}), {'speak': None, 'listen': None})
                 finally:
-                    mcp.shutdown(); store.db.close()
+                    mcp.shutdown(); store.close()
 
 
 class VoiceMatchingTest(unittest.TestCase):
@@ -179,7 +179,7 @@ class TransportFallbackTest(unittest.TestCase):
                         mcp.save(store, {'name': 'Wrong path', 'transport': 'http', 'url': f'http://127.0.0.1:{port}/nothing-here'})
                 self.assertEqual(attempts, ['http'])
             finally:
-                server.terminate(); server.wait(10); mcp.shutdown(); store.db.close()
+                server.terminate(); server.wait(10); mcp.shutdown(); store.close()
 
 
 class AutoTitleTest(unittest.TestCase):
@@ -204,7 +204,7 @@ class AutoTitleTest(unittest.TestCase):
                     engine._auto_title('c3', run, provider, threading.Event())
                 self.assertEqual(store.get('chats', 'c3')['title'], 'Mine')
             finally:
-                store.db.close()
+                store.close()
 
     def test_older_chats_are_not_renamed_and_a_failed_attempt_is_not_retried(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -244,7 +244,7 @@ class AutoTitleTest(unittest.TestCase):
                 self.assertIn('First answer', calls[0], 'the first exchange names the conversation')
                 self.assertNotIn('Second answer', calls[0])
             finally:
-                store.db.close()
+                store.close()
 
     def test_naming_runs_after_the_reply_is_released_and_adds_its_cost(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -277,7 +277,7 @@ class AutoTitleTest(unittest.TestCase):
                 self.assertEqual(store.get('runs', 'r10')['usage'].get('unknown_cost_requests'), 1)
                 self.assertNotIn('naming', store.get('runs', 'r10'))
             finally:
-                store.db.close()
+                store.close()
 
 
 class ReviewFollowUpsTest(unittest.TestCase):
@@ -296,7 +296,7 @@ class ReviewFollowUpsTest(unittest.TestCase):
                 self.assertEqual((scoped[0]['chat_title'], scoped[0]['bot_id']), ('m', 'floyd'),
                                  'hits carry their conversation, even one not in the loaded sidebar')
             finally:
-                store.db.close()
+                store.close()
 
     def test_deleting_a_bot_removes_saved_versions_and_feedback(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -318,7 +318,7 @@ class ReviewFollowUpsTest(unittest.TestCase):
                 body = store.db.execute("SELECT group_concat(body) FROM documents").fetchone()[0] or ''
                 self.assertNotIn('Secret plan', body)
             finally:
-                store.db.close()
+                store.close()
 
     def test_clearing_a_chat_or_message_removes_its_versions_and_feedback(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -341,7 +341,7 @@ class ReviewFollowUpsTest(unittest.TestCase):
                 body = store.db.execute("SELECT group_concat(body) FROM documents").fetchone()[0] or ''
                 self.assertNotIn('Private note', body)
             finally:
-                store.db.close()
+                store.close()
 
     def test_resume_refuses_a_run_whose_version_is_not_showing(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -357,7 +357,7 @@ class ReviewFollowUpsTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'version that is not showing'):
                     engine.resume('run1')
             finally:
-                store.db.close()
+                store.close()
 
     def test_policy_lets_returned_voice_audio_play(self):
         from floydbot.server import CONTENT_SECURITY_POLICY

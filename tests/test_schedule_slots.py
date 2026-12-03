@@ -105,7 +105,7 @@ class ScheduleSlotTest(unittest.TestCase):
                 self.assertAlmostEqual(saved['next_run'], planned + 86400, delta=1)
                 self.assertNotIn('slot', saved)
             finally:
-                store.db.close()
+                store.close()
 
     def test_overdue_on_a_disallowed_day_is_skipped_not_run(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -122,7 +122,7 @@ class ScheduleSlotTest(unittest.TestCase):
                 self.assertEqual(saved['next_run'], self.at(2026, 12, 7, 7, 0))
                 self.assertTrue(saved['enabled'])
             finally:
-                store.db.close()
+                store.close()
 
 
 if __name__ == '__main__':

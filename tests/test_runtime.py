@@ -54,7 +54,7 @@ class RuntimeTest(unittest.TestCase):
         cls.server.engine.shutdown.set()
         cls.server.shutdown();cls.fixture.shutdown()
         cls.server.server_close();cls.fixture.server_close()
-        cls.server.store.db.close();cls.temp.cleanup()
+        cls.server.store.close();cls.temp.cleanup()
 
     def call(self,path,data=None):
         req=urllib.request.Request(self.base+'/api/'+path,data=None if data is None else json.dumps(data).encode(),headers={'Content-Type':'application/json'})

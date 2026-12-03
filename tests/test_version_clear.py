@@ -12,7 +12,7 @@ class VersionClearTest(unittest.TestCase):
         self.store = Store(Path(self.tmp.name) / 'data')
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_clear_removes_stored_copies_and_records_but_not_files_outside_history(self):

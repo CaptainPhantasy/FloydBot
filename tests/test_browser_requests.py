@@ -24,7 +24,7 @@ class BrowserRequestsTest(unittest.TestCase):
     def tearDown(self):
         self.server.engine.shutdown.set()
         self.server.shutdown(); self.server.server_close(); self.thread.join()
-        self.server.store.db.close(); self.temp.cleanup()
+        self.server.store.close(); self.temp.cleanup()
 
     def post(self, endpoint, data, headers=None):
         request = urllib.request.Request(self.url + '/api/' + endpoint,

@@ -22,7 +22,7 @@ class ForkAttachmentTest(unittest.TestCase):
         self.message = self.store.messages('source')[0]
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_fork_copies_uploaded_files_before_the_original_is_deleted(self):

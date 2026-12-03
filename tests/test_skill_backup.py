@@ -23,7 +23,7 @@ class SkillBackupTest(unittest.TestCase):
             (backup / 'SKILL.md').write_text('old backup ' + str(index))
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_update_keeps_only_the_newest_previous_copy(self):

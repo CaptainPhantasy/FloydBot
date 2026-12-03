@@ -15,7 +15,7 @@ class ArtifactDeleteTest(unittest.TestCase):
         self.record = self.store.artifact(path=str(self.file), kind='text', title='Needle report')
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_delete_removes_record_index_and_thumbnail_but_keeps_the_file(self):

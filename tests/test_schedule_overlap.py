@@ -34,7 +34,7 @@ class ScheduleOverlapTest(unittest.TestCase):
                 self.assertGreater(saved.get('next_run') or 0, now)
                 self.assertEqual(store.get('runs', run['id'])['status'], 'running')
             finally:
-                store.db.close()
+                store.close()
 
 
 if __name__ == '__main__':
