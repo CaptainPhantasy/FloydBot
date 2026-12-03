@@ -672,8 +672,9 @@ class Engine:
 
     # Safari calls that only read the page that is open. The same read on a different page is new work,
     # so these are counted per page: any other Safari call (navigate, new tab, click, switch tab) moves on.
-    PAGE_READS = frozenset({'safari_get_page_content', 'safari_evaluate_javascript', 'safari_take_screenshot',
-                            'safari_page_info', 'safari_list_tabs'})
+    PAGE_READS = frozenset({'safari_get_page_content', 'safari_evaluate_javascript', 'safari_screenshot',
+                            'safari_page_info', 'safari_list_tabs', 'safari_browser_console_messages',
+                            'safari_list_network_requests', 'safari_get_network_request'})
 
     def _tool_signatures(self, calls, page_state=None):
         signatures = {}

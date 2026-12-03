@@ -1,6 +1,7 @@
 """The repeated-call guard stops real loops but not the same page read on different pages."""
 import json
 import unittest
+from pathlib import Path
 
 from floydbot.agent import Engine
 
@@ -25,6 +26,16 @@ class LoopGuardTest(unittest.TestCase):
     def test_same_read_on_three_pages_is_not_a_loop(self):
         turns = [[call('safari_navigate_to_url', url='https://example.com/%d' % n)] + [READ] for n in range(3)]
         self.assertEqual(repeats(turns), 1)
+
+    def test_screenshots_on_three_pages_are_not_a_loop(self):
+        shot = call('safari_screenshot')
+        turns = [[call('safari_navigate_to_url', url='https://example.com/%d' % n), shot, shot] for n in range(3)]
+        self.assertEqual(repeats(turns), 2)
+
+    def test_every_read_name_is_an_advertised_safari_tool(self):
+        catalog = json.load(open(Path(__file__).resolve().parents[1] / 'floydbot/safari-tools.json'))
+        names = {'safari_' + t['name'] for t in (catalog if isinstance(catalog, list) else catalog['tools'])}
+        self.assertLessEqual(Engine.PAGE_READS, names)
 
     def test_same_read_on_one_page_is_a_loop(self):
         self.assertEqual(repeats([[READ], [READ], [READ]]), 3)
