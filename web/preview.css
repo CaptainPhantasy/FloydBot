@@ -82,3 +82,7 @@ main{min-width:0;background:transparent;overflow:hidden}main>header{height:66px;
 #bot-app-choices { display:grid; gap:12px; margin:22px 0; }
 #apps-view .row { flex-wrap:wrap; }
 @media(max-width:600px) { .zapier-intro { gap:12px; } .zapier-mark { flex-basis:44px; width:44px; height:44px; font-size:var(--type-display); } .zapier-card-heading { flex-wrap:wrap; } }
+:root:not([data-interface=text]) .compact-card .staff-card-footer:has(.card-delete) { row-gap:6px; }
+.staff-card-footer .card-delete { position:relative; margin-left:auto; transition:color 180ms ease-out; }
+.staff-card-footer .card-delete:hover, .staff-card-footer .card-delete:focus-visible { color:var(--danger); }
+.staff-card-footer .card-delete::after { content:""; position:absolute; inset:-6px -4px; }

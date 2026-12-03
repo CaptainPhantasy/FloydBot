@@ -212,7 +212,7 @@ async function pollRun(id) {
 }
 function field(label,name,value='',type='text',help='') {return `<label class="field">${label}<input name="${name}" type="${type}" value="${esc(value)}">${help?'<small>'+help+'</small>':''}</label>`;}
 function textarea(label,name,value='',help='') {return `<label class="field">${label}<textarea name="${name}">${esc(value)}</textarea>${help?'<small>'+help+'</small>':''}</label>`;}
-function dialog(html,submit) {$('#editor-form [type=submit]').hidden=false;$('#editor-form [type=submit]').textContent='Save';$('#editor-content').innerHTML=html;if(!$('#editor').open)$('#editor').showModal();$('#editor-form').onsubmit=safe(async e=>{e.preventDefault();const b=$('#editor-form button[type=submit]');b.disabled=true;try{await submit(Object.fromEntries(new FormData(e.target)));$('#editor').close();await refresh();view(currentView);}finally{b.disabled=false;}});}
+function dialog(html,submit) {$('#editor-form [type=submit]').hidden=false;$('#editor-form [type=submit]').textContent='Save';$('#editor-form [type=submit]').classList.remove('danger-fill');$('#editor-content').innerHTML=html;if(!$('#editor').open)$('#editor').showModal();$('#editor-form').onsubmit=safe(async e=>{e.preventDefault();const b=$('#editor-form button[type=submit]');b.disabled=true;try{await submit(Object.fromEntries(new FormData(e.target)));$('#editor').close();await refresh();view(currentView);}finally{b.disabled=false;}});}
 function editProvider(profile={}) {
   dialog(`<h2>${profile.id?'Edit':'Connect'} a model provider</h2><p>Use your own account or a local server. The API address and model name are yours to choose.</p>${field('Connection name','name',profile.name||'')}
   <label class="field">API format<select name="kind"><option value="openai">OpenAI-compatible (OpenAI, xAI, OpenRouter, custom)</option><option value="anthropic">Anthropic-compatible</option><option value="ollama">Ollama</option></select></label>
@@ -313,23 +313,24 @@ function renderModelLibrary() {
 function botAvatar(b, extra='') {
   return b?.avatar?`<img class="bot-avatar ${extra}" src="${esc(b.avatar)}" alt="${esc(b.name)} avatar">`:`<span class="bot-avatar avatar-initial ${extra}" aria-hidden="true">${esc((b?.name||'F').trim().slice(0,1).toUpperCase())}</span>`;
 }
+function confirmBotDelete(b) { return safe(async()=>{
+  const plan=await api('bot-delete',{id:b.id});
+  const labels={chats:['conversation','conversations'],messages:['message','messages'],runs:['run','runs'],schedules:['scheduled task','scheduled tasks'],tasks:['task','tasks'],memories:['memory','memories'],knowledge:['knowledge document','knowledge documents'],reports:['work report','work reports'],artifacts:['artifact','artifacts'],media:['media file','media files'],context_files:['context file','context files']};
+  const items=Object.entries(labels).map(([key,[one,many]])=>{const n=plan.counts[key]||0;return n?`<li>${n} ${n===1?one:many}</li>`:'';}).filter(Boolean);
+  const children=plan.children.length?`<p><strong>${plan.children.length} specialist${plan.children.length===1?'':'s'}</strong> will become independent: ${plan.children.map(x=>esc(x.name)).join(', ')}.</p>`:'';
+  dialog(`<h2>Delete ${esc(b.name)}?</h2><p>This permanently removes the bot and its records. Files it wrote in your workspace are not deleted.</p>${children}<ul>${items.join('')||'<li>No dependent records.</li>'}</ul><p class="danger">This cannot be undone.</p>`,async()=>{
+    await api('bot-delete',{id:b.id,confirm:true});
+    currentChat=null;currentView='bots';toast('Bot deleted.');
+  });
+  $('#editor-form [type=submit]').textContent='Delete permanently';
+  $('#editor-form [type=submit]').classList.add('danger-fill');
+})(); }
 function editBot(b={}) {
   let selectedAvatar=b.avatar||'', avatarRead=0;
   const managers=state.bots.filter(x=>x.is_orchestrator&&x.id!==b.id);
   const children=state.bots.filter(x=>x.orchestrator_id===b.id);
   dialog(`<h2>${b.id?'Edit':'Create'} a bot</h2><div class="avatar-editor"><div id="avatar-preview">${botAvatar(b)}</div><div><label class="field">Avatar · PNG or JPEG<input type="file" id="bot-avatar-file" accept="image/png,image/jpeg,.png,.jpg,.jpeg"></label><button type="button" id="remove-bot-avatar">Remove avatar</button><small id="avatar-status" role="status"></small></div></div>${field('Name','name',b.name||'')}<label class="field">Provider for this bot<select name="provider_id"><option value="">Use my default</option>${state.providers.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></label><div id="bot-model-field"><label class="field">Model for this bot<select name="model"></select></label></div><p id="bot-choice-note"></p><fieldset class="bot-team-settings"><legend>Role & reporting</legend><label class="login-choice"><input type="checkbox" name="is_orchestrator" ${b.is_orchestrator?'checked':''}> Make this bot an orchestrator</label><p>Orchestrators assign specialists in parallel, check their work, and own the complete deliverable.</p>${children.length?`<p id="demote-note" hidden>Removing this role makes its ${children.length} assigned bot${children.length===1?'':'s'} independent. Their model choices and instructions stay saved.</p>`:''}<label class="field">Reports to<select name="orchestrator_id"><option value="">Independent · no orchestrator</option>${managers.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label><label class="login-choice"><input type="checkbox" name="report_only_to_orchestrator" ${b.report_only_to_orchestrator?'checked':''}> Report only to the selected orchestrator</label><p id="report-choice-note"></p></fieldset>${textarea('Instructions · this bot’s specialty','instructions',b.instructions||'')}${textarea('Knowledge & reference material','knowledge',b.knowledge||'','Included in this bot’s conversations. You can also attach text files to individual messages.')}${b.id&&b.id!=='floyd'?'<div class="danger-zone"><button type="button" id="delete-bot" class="danger-fill">Delete bot</button></div>':''}`,d=>api('bots',{...b,...d,avatar:selectedAvatar,is_orchestrator:$('#editor [name=is_orchestrator]').checked,report_only_to_orchestrator:$('#editor [name=report_only_to_orchestrator]').checked}));
-  if(b.id&&b.id!=='floyd') $('#delete-bot').onclick=safe(async()=>{
-    const plan=await api('bot-delete',{id:b.id});
-    const labels={chats:['conversation','conversations'],messages:['message','messages'],runs:['run','runs'],schedules:['scheduled task','scheduled tasks'],tasks:['task','tasks'],memories:['memory','memories'],knowledge:['knowledge document','knowledge documents'],reports:['work report','work reports'],artifacts:['artifact','artifacts'],media:['media file','media files'],context_files:['context file','context files']};
-    const items=Object.entries(labels).map(([key,[one,many]])=>{const n=plan.counts[key]||0;return n?`<li>${n} ${n===1?one:many}</li>`:'';}).filter(Boolean);
-    const children=plan.children.length?`<p><strong>${plan.children.length} specialist${plan.children.length===1?'':'s'}</strong> will become independent: ${plan.children.map(x=>esc(x.name)).join(', ')}.</p>`:'';
-    dialog(`<h2>Delete ${esc(b.name)}?</h2><p>This permanently removes the bot and its records. Files it wrote in your workspace are not deleted.</p>${children}<ul>${items.join('')||'<li>No dependent records.</li>'}</ul><p class="danger">This cannot be undone.</p>`,async()=>{
-      await api('bot-delete',{id:b.id,confirm:true});
-      currentChat=null;currentView='bots';toast('Bot deleted.');
-    });
-    $('#editor-form [type=submit]').textContent='Delete permanently';
-    $('#editor-form [type=submit]').classList.add('danger-fill');
-  });
+  if(b.id&&b.id!=='floyd') $('#delete-bot').onclick=()=>confirmBotDelete(b);
   const providerSelect=$('#editor [name=provider_id]'),modelSelect=$('#editor [name=model]');
   providerSelect.value=b.provider_id||'';
   const fillModels=(initial=false)=>{

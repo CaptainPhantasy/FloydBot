@@ -38,7 +38,7 @@ function applyAppearance() {
   $('#menu').setAttribute('aria-expanded',String(matchMedia('(max-width:800px)').matches?document.body.classList.contains('menu-open'):!appearance.railCollapsed));
   $('#menu').setAttribute('aria-controls','sidebar');
   $('#menu').setAttribute('aria-label',appearance.railCollapsed?'Expand navigation sidebar':'Collapse navigation sidebar');
-  $('#panel-toggle').setAttribute('aria-expanded',String(!appearance.panelCollapsed&&(!isTextView()||textPanelOpen)&&(!matchMedia('(max-width:800px)').matches||mobilePanelOpen)));
+  $('#panel-toggle').setAttribute('aria-expanded',String(!appearance.panelCollapsed&&(!isTextView()||textPanelOpen)&&(!panelNeedsTap()||mobilePanelOpen)));
 }
 function saveAppearance() {
   appearanceDirty=true; clearTimeout(appearanceTimer);
@@ -63,6 +63,7 @@ function bindStaffActions(root){
   root.querySelectorAll('[data-staff-model]').forEach(el=>el.onclick=()=>{selectedStaff=el.dataset.staffModel;staffTab='model';view('bot-detail');});
   root.querySelectorAll('[data-staff-chat]').forEach(el=>el.onclick=safe(async()=>{const recent=state.chats.filter(c=>c.bot_id===el.dataset.staffChat&&!c.archived).sort((a,b)=>b.updated-a.updated)[0];const c=recent||await api('chats',{bot_id:el.dataset.staffChat});await refresh();await openChat(c.id);$('#prompt').focus();}));
   root.querySelectorAll('[data-edit-bot]').forEach(el=>el.onclick=()=>editBot(state.bots.find(b=>b.id===el.dataset.editBot)));
+  root.querySelectorAll('[data-delete-bot]').forEach(el=>el.onclick=()=>confirmBotDelete(state.bots.find(b=>b.id===el.dataset.deleteBot)));
   root.querySelectorAll('[data-open-chat]').forEach(el=>el.onclick=safe(()=>openChat(el.dataset.openChat)));
   root.querySelectorAll('[data-report-delete]').forEach(el=>el.onclick=()=>deleteReport((state.reports||[]).find(r=>r.id===el.dataset.reportDelete)));
 }
@@ -73,7 +74,7 @@ function cardFace(b){
 }
 function staffCard(b){
   const choice=chosenModel(b.id),parent=state.bots.find(p=>p.id===b.orchestrator_id);
-  return `<article class="staff-card compact-card" data-bot-card="${esc(b.id)}"><button class="staff-portrait" data-staff-chat="${esc(b.id)}" aria-label="Talk to ${esc(b.name)}">${cardFace(b)}</button><div class="card-controls"><div class="text-bot-summary"><h2>${esc(b.name)}</h2><p>${esc(roleFor(b))}</p><p>${esc(b.card_mission||b.instructions||'Ready for your next task.')}</p>${b.card_skills?`<small>Skills: ${esc(b.card_skills)}</small>`:''}</div><div class="card-live-status"><i class="presence ${statusFor(b)==='Working'?'busy':''}"></i>${statusFor(b)}<button data-edit-bot="${esc(b.id)}" aria-label="Edit ${esc(b.name)}" title="Edit profile">⚙ <span class="text-edit-label">Edit</span></button></div><button class="card-model" data-staff-model="${esc(b.id)}" title="Choose provider and model"><small>${esc(choice.provider?.name||'Choose provider')}</small><strong>${choice.provider&&choice.model?esc(choice.model):'Choose a model'}</strong></button><div class="staff-reporting">${parent?'↳ '+esc(shortName(parent))+(b.report_only_to_orchestrator?' · only':''):b.is_orchestrator?'◇ Orchestrator':'◇ Independent'}</div><div class="staff-card-footer"><button data-staff-detail="${esc(b.id)}">Profile</button><button data-staff-prompts="${esc(b.id)}">Prompt files</button><button data-staff-chat="${esc(b.id)}">Chat ↗</button></div></div></article>`;
+  return `<article class="staff-card compact-card" data-bot-card="${esc(b.id)}"><button class="staff-portrait" data-staff-chat="${esc(b.id)}" aria-label="Talk to ${esc(b.name)}">${cardFace(b)}</button><div class="card-controls"><div class="text-bot-summary"><h2>${esc(b.name)}</h2><p>${esc(roleFor(b))}</p><p>${esc(b.card_mission||b.instructions||'Ready for your next task.')}</p>${b.card_skills?`<small>Skills: ${esc(b.card_skills)}</small>`:''}</div><div class="card-live-status"><i class="presence ${statusFor(b)==='Working'?'busy':''}"></i>${statusFor(b)}<button data-edit-bot="${esc(b.id)}" aria-label="Edit ${esc(b.name)}" title="Edit profile">⚙ <span class="text-edit-label">Edit</span></button></div><button class="card-model" data-staff-model="${esc(b.id)}" title="Choose provider and model"><small>${esc(choice.provider?.name||'Choose provider')}</small><strong>${choice.provider&&choice.model?esc(choice.model):'Choose a model'}</strong></button><div class="staff-reporting">${parent?'↳ '+esc(shortName(parent))+(b.report_only_to_orchestrator?' · only':''):b.is_orchestrator?'◇ Orchestrator':'◇ Independent'}</div><div class="staff-card-footer"><button data-staff-detail="${esc(b.id)}">Profile</button><button data-staff-prompts="${esc(b.id)}">Prompt files</button><button data-staff-chat="${esc(b.id)}">Chat ↗</button>${b.id!=='floyd'?`<button class="card-delete" data-delete-bot="${esc(b.id)}" aria-label="Delete ${esc(b.name)}" title="Delete this bot">Delete</button>`:''}</div></div></article>`;
 }
 function renderDashboard(){
   const running=state.runs.filter(r=>r.status==='running'),jobs=state.schedules.filter(s=>s.enabled),models=state.providers.reduce((n,p)=>n+modelNames(p).length,0);
@@ -180,6 +181,8 @@ function deleteBackground(background){
   $('#editor-form [type=submit]').classList.add('danger-fill');
 }
 
+// The Team panel waits for a tap on phones, and in Visual view up to 1100px wide (typography.css hides it there).
+function panelNeedsTap(){return matchMedia('(max-width:800px)').matches||(!isTextView()&&matchMedia('(max-width:1100px)').matches);}
 function setMobilePanel(value){mobilePanelOpen=value;localStorage.setItem('floydbot-preview-mobile-panel',String(value));}
 $('#appearance-button').onclick=()=>{panelMode='appearance';textPanelOpen=true;setMobilePanel(true);changeAppearance('panelCollapsed',false);renderSidePanel();};
 $('#panel-team').onclick=()=>{panelMode='team';renderSidePanel();};$('#panel-appearance').onclick=()=>{panelMode='appearance';renderSidePanel();};
