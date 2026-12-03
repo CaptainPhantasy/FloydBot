@@ -1,5 +1,6 @@
 """Native capability and concurrency checks that do not need a model call."""
 import json
+import sys
 import subprocess
 import tempfile
 import threading
@@ -27,6 +28,7 @@ class NativeAndParallelTest(unittest.TestCase):
         for identity in list(self.engine.active): self.engine.stop(identity)
         self.store.close(); self.temp.cleanup()
 
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS native helper')
     def test_native_status_lists_permissions_and_tools(self):
         status = native.status()
         self.assertTrue(status['available'])
@@ -35,6 +37,7 @@ class NativeAndParallelTest(unittest.TestCase):
         self.assertIn('mdfind', status['tools'])
         self.assertGreater(len(native.definitions()), 25)
 
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS clipboard')
     def test_clipboard_round_trip_is_audited(self):
         if not native.SPECS['mac_clipboard_read']: self.skipTest('clipboard unavailable')
         previous = subprocess.run(['pbpaste'], capture_output=True, text=True).stdout
