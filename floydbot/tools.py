@@ -156,12 +156,19 @@ def _write_file(ctx, args):
             'artifact_id': (artifact or {}).get('id', '')}
 
 
+def _shell():
+    """zsh on macOS, as before; the first POSIX shell present elsewhere (inference runs Linux)."""
+    for candidate in ('/bin/zsh', '/bin/bash', '/bin/sh'):
+        if os.path.exists(candidate): return candidate
+    return None
+
+
 def _run_command(ctx, args):
     command = str(args.get('command', ''))
     if not command.strip(): raise ValueError('Enter a command.')
     timeout = float(args.get('timeout') or 120)
     timeout = max(1.0, min(timeout, 600.0))
-    p = subprocess.Popen(command, shell=True, executable='/bin/zsh', cwd=ctx.workspace,
+    p = subprocess.Popen(command, shell=True, executable=_shell(), cwd=ctx.workspace,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
     started = time.monotonic()
     chunks, total = [], 0
