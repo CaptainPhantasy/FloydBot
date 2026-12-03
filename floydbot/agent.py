@@ -66,14 +66,23 @@ def next_slot(job, now):
     interval = float(job.get('interval_minutes', 0)) * 60
     if interval <= 0: return job.get('next_run', now)
     planned = float(job.get('slot') or job.get('next_run') or now)
+    whole_days = int(interval // 86400) if interval % 86400 == 0 else 0
+
+    def step(moment, count):
+        if not whole_days: return moment + interval * count
+        # Whole-day repeats move by calendar days, so 7:00 stays 7:00 across daylight-saving changes.
+        t = time.localtime(moment)
+        return time.mktime((t.tm_year, t.tm_mon, t.tm_mday + whole_days * count, t.tm_hour, t.tm_min, t.tm_sec, 0, 0, -1))
+
     if planned <= now:
-        planned += interval * (int((now - planned) // interval) + 1)
+        planned = step(planned, max(1, int((now - planned) // interval)))
+        while planned <= now: planned = step(planned, 1)
     days = allowed_days(job)
     if not days: return planned
     # Weekday positions repeat within 7 * 86400 * 60 seconds for any whole-minute interval.
     for _ in range(int(7 * 86400 * 60 // max(60.0, interval)) + 8):
         if time.localtime(planned).tm_wday in days: return planned
-        planned += interval
+        planned = step(planned, 1)
     return None
 
 

@@ -64,6 +64,17 @@ class ScheduleSlotTest(unittest.TestCase):
         self.assertEqual(time.localtime(nxt).tm_wday, 1)
         self.assertEqual(nxt, self.at(2026, 12, 22, 7, 0))
 
+    def test_daily_keeps_clock_time_across_daylight_saving(self):
+        before = self.at(2026, 3, 7, 7, 0)
+        self.assertEqual(time.localtime(next_slot({'next_run': before, 'interval_minutes': 1440}, before + 60))[3:5], (7, 0))
+        fall = self.at(2026, 10, 31, 7, 0)
+        self.assertEqual(time.localtime(next_slot({'next_run': fall, 'interval_minutes': 1440}, fall + 60))[3:5], (7, 0))
+
+    def test_every_other_day_reaches_next_monday(self):
+        monday = self.at(2026, 12, 7, 7, 0)
+        self.assertEqual(next_slot({'next_run': monday, 'interval_minutes': 2880, 'weekdays': [0]}, monday + 60),
+                         self.at(2026, 12, 21, 7, 0))
+
     def engine_with_job(self, folder, **job):
         store = Store(Path(folder))
         engine = Engine(store)
