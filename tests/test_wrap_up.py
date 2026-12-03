@@ -32,7 +32,7 @@ class WrapUpTest(unittest.TestCase):
         end = time.monotonic() + 5
         while self.engine.active and time.monotonic() < end: time.sleep(.01)
         self.browser.stop()
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def wait(self, run):
