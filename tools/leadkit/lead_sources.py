@@ -188,9 +188,14 @@ def ledger_rows(path=None):
 def ledger_find(name, path=None):
     key = norm(name)
     if not key: return None
+    words = set(key.split())
     for row in ledger_rows(path):
         other = norm(row['name'])
-        if key == other or (min(len(key), len(other)) >= 8 and (key in other or other in key)): return row
+        if key == other: return row
+        # "Jane Roe" matches "Jane Roe, KW", but one shared word such as "Investments" is not a match.
+        theirs = set(other.split())
+        small, big = (words, theirs) if len(words) <= len(theirs) else (theirs, words)
+        if len(small) >= 2 and small <= big: return row
     return None
 
 

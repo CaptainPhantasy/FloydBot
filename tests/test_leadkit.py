@@ -98,6 +98,9 @@ class LeadKitTest(unittest.TestCase):
             self.assertEqual(lead_sources.ledger_find('dayspring properties, llc', path)['bot'], 'psi')
             self.assertIsNone(lead_sources.ledger_find('Dayton Homes', path))
             self.assertIsNone(lead_sources.ledger_find('Dave', path))
+            lead_sources.ledger_add('dave', 'Diaz Investments LLC', 'four violations', path)
+            self.assertIsNone(lead_sources.ledger_find('INC Investments LLC', path))
+            self.assertEqual(lead_sources.ledger_find('Diaz Investments', path)['bot'], 'dave')
 
     def test_two_owners_of_one_building_are_not_called_a_pipeline_and_delivered_owners_are_marked(self):
         rows = [case('ROSEDALE PARTNERS LP', address='2 HANNA AVE', number='VIO26-3'),
