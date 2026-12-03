@@ -420,6 +420,16 @@ class Engine:
                     'deliverable your instructions ask for now, then give your final answer.' % max(0, seconds_left)), False
         return '', False
 
+    def _record_unrun_calls(self, run, chat, calls, reason):
+        """Answer every call that will not run, so the chat history stays valid for the next request."""
+        for call in calls:
+            result = tools._result(False, error=reason, kind='limit')
+            message = {'role': 'tool', 'content': tools.tool_content(result),
+                       'tool_call_id': call.get('id'), 'name': call['function']['name'],
+                       'run_id': run['id'], 'tool_result': result, 'status': 'error'}
+            self.store.message(chat['id'], message)
+            self._checkpoint(run, 'tool', message)
+
     @staticmethod
     def _can_withhold_tools(provider):
         if cache.options(provider)['cache_mode'] == 'openai-responses': return False
@@ -506,7 +516,6 @@ class Engine:
                     if apps.routes:
                         system += '\nConnected apps are available through zapier_ tools. Inspect action schemas before executing them. A timeout can mean an action already ran: inspect app state before retrying.'
                     wrap_note, final_step = self._wrap_up(run)
-                    if wrap_note: system += '\n' + wrap_note
                     built['system'] = system
                     built['messages'][0]['content'] = system
                     run['system_prompt'] = system
@@ -516,6 +525,9 @@ class Engine:
                     run['context_history'] = built['history_count']
                     self.store.put('runs', run)
                     history = built['messages']
+                    if wrap_note:
+                        # A transient note after the history, so the cached system prefix and turns stay intact.
+                        history = history + [{'role': 'user', 'content': wrap_note}]
                     # On the last allowed step the model answers in text, so the run ends with its
                     # result instead of a half-finished tool call. Anthropic and Responses histories
                     # that contain tool calls must still declare the tools, so those keep them.
@@ -546,6 +558,7 @@ class Engine:
                     assistant_turns += 1
                     if not msg.get('tool_calls'): break
                     if final_step:
+                        self._record_unrun_calls(run, chat, msg['tool_calls'], 'The run reached its step limit before this tool could run.')
                         raise RunLimit('The run reached its %s-step limit.' % run.get('limits', {}).get('max_steps', 60))
                     for signature, count in self._tool_signatures(msg['tool_calls']).items():
                         seen_signatures[signature] = seen_signatures.get(signature, 0) + count

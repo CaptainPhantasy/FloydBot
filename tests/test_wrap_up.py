@@ -53,7 +53,7 @@ class WrapUpTest(unittest.TestCase):
         seen = []
 
         def model(profile, history, tools, emit, cancel):
-            seen.append((history[0]['content'], len(tools)))
+            seen.append((history[-1]['content'], len(tools), history[0]['content']))
             if not tools:
                 return {'role': 'assistant', 'content': 'Brief: what I found so far.'}, {}
             step = len(seen)
@@ -66,7 +66,10 @@ class WrapUpTest(unittest.TestCase):
         self.assertNotIn('RUN LIMIT', seen[0][0])
         self.assertIn('RUN LIMIT: 2 steps left', seen[3][0])
         self.assertIn('last step', seen[5][0])
-        self.assertTrue(all(count > 0 for _, count in seen[:5]))
+        self.assertTrue(all(count > 0 for _, count, _ in seen[:5]))
+        # The note never enters the system prompt, so the cached prefix stays the same.
+        self.assertEqual(len({system for _, _, system in seen}), 1)
+        self.assertNotIn('RUN LIMIT', seen[5][2])
         self.assertEqual(seen[5][1], 0)
         answers = [m['content'] for m in self.store.messages(chat['id']) if m['role'] == 'assistant']
         self.assertEqual(answers[-1], 'Brief: what I found so far.')
@@ -76,9 +79,15 @@ class WrapUpTest(unittest.TestCase):
             return {'role': 'assistant', 'content': '', 'tool_calls': [{'id': uid(), 'type': 'function',
                     'function': {'name': 'write_file', 'arguments': json.dumps({'path': uid() + '.txt', 'content': 'x'})}}]}, {}
 
-        run, _ = self.start(model)
+        run, chat = self.start(model)
         self.assertEqual(run['status'], 'error')
         self.assertIn('6-step limit', run['error'])
+        # Every call in the history has a result, so the next request in this chat is valid.
+        messages = self.store.messages(chat['id'])
+        called = [c['id'] for m in messages if m.get('tool_calls') for c in m['tool_calls']]
+        answered = [m.get('tool_call_id') for m in messages if m['role'] == 'tool']
+        self.assertEqual(sorted(called), sorted(answered))
+        self.assertIn('step limit', messages[-1]['content'])
 
     def test_anthropic_keeps_its_tools_on_the_last_step(self):
         self.assertFalse(Engine._can_withhold_tools({'kind': 'anthropic', 'model': 'm', 'base_url': 'http://fixture.invalid'}))
