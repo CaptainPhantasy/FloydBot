@@ -5,8 +5,13 @@
 unfinished file. So each paragraph is rendered on its own with a time limit and
 retried, checked, then joined and converted once.
 
+`say -o` writes to a file and does not play anything, but the Mac's sound output is
+muted for the whole render anyway (Douglas's rule: nobody near the machine should hear
+voices unexpectedly) and put back the way it was afterwards.
+
 Usage: make_audio.py SCRIPT.txt OUT.m4a [voice] [rate]
 """
+import atexit
 import os
 import re
 import subprocess
@@ -21,6 +26,31 @@ paragraphs = [p.strip() for p in re.split(r'\n\s*\n', open(src, encoding='utf-8'
 if not paragraphs:
     sys.exit('The script is empty.')
 work = tempfile.mkdtemp(prefix='floydbot-audio-')
+
+
+def osascript(script):
+    try:
+        return subprocess.run(['osascript', '-e', script], capture_output=True, text=True, timeout=15)
+    except Exception:
+        return None
+
+
+def mute():
+    """Mute the sound output; return whether it was muted before, or None if it can't be read."""
+    before = osascript('output muted of (get volume settings)')
+    was = before.stdout.strip() == 'true' if before and before.returncode == 0 else None
+    done = osascript('set volume with output muted')
+    now = osascript('output muted of (get volume settings)')
+    if not (done and done.returncode == 0 and now and now.stdout.strip() == 'true'):
+        print('Warning: could not confirm the sound output is muted; say -o only writes a file, so nothing plays.',
+              file=sys.stderr)
+    return was
+
+
+was_muted = mute()
+if was_muted is False:
+    # Unmute only if it was unmuted before; runs on normal exit and on sys.exit errors.
+    atexit.register(osascript, 'set volume without output muted')
 
 
 def frames(path):
