@@ -15,6 +15,8 @@ It lists Marion County code-enforcement cases opened in the last 3 days on busin
 
 Do not repeat anyone already delivered. Read DELIVERED.md in your workspace folder first; add every person or organization you deliver to it at the end of the run, with today's date.
 
+Spend at most 3 tool calls on any one lead: if no public phone or website turns up, give the mailing address from the script and move on.
+
 Every run must deliver at least one named, verified lead (a person or business Ryan can contact, with a source you opened today dated within the last 72 hours), from steps 3, 5, 6 or 7. If none qualifies, say exactly where you looked and why each candidate failed, in one line per source.
 
 Output, exactly 3 bullets, best first, with the named lead or leads first. For a person or organization: who they are; what they bring PSI; why it matters for a $159 no-upsell scope; where to find them with exact URLs (post, profile, site, public phone or email only if published); how to make the connection (channel and goal, such as vendor-list placement); what their own public words show about their motives. For a weather or news item with no person: the situation, the source URL with its time, and why it is an opening for PSI. Ryan needs no scripts, reply drafts or tips on how to talk to people.
