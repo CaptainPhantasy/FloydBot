@@ -38,7 +38,7 @@ function applyAppearance() {
   $('#menu').setAttribute('aria-expanded',String(matchMedia('(max-width:800px)').matches?document.body.classList.contains('menu-open'):!appearance.railCollapsed));
   $('#menu').setAttribute('aria-controls','sidebar');
   $('#menu').setAttribute('aria-label',appearance.railCollapsed?'Expand navigation sidebar':'Collapse navigation sidebar');
-  $('#panel-toggle').setAttribute('aria-expanded',String(!appearance.panelCollapsed&&(!isTextView()||textPanelOpen)&&(!matchMedia('(max-width:800px)').matches||mobilePanelOpen)));
+  $('#panel-toggle').setAttribute('aria-expanded',String(!appearance.panelCollapsed&&(!isTextView()||textPanelOpen)&&(!panelNeedsTap()||mobilePanelOpen)));
 }
 function saveAppearance() {
   appearanceDirty=true; clearTimeout(appearanceTimer);
@@ -181,6 +181,8 @@ function deleteBackground(background){
   $('#editor-form [type=submit]').classList.add('danger-fill');
 }
 
+// The Team panel waits for a tap on phones, and in Visual view up to 1100px wide (typography.css hides it there).
+function panelNeedsTap(){return matchMedia('(max-width:800px)').matches||(!isTextView()&&matchMedia('(max-width:1100px)').matches);}
 function setMobilePanel(value){mobilePanelOpen=value;localStorage.setItem('floydbot-preview-mobile-panel',String(value));}
 $('#appearance-button').onclick=()=>{panelMode='appearance';textPanelOpen=true;setMobilePanel(true);changeAppearance('panelCollapsed',false);renderSidePanel();};
 $('#panel-team').onclick=()=>{panelMode='team';renderSidePanel();};$('#panel-appearance').onclick=()=>{panelMode='appearance';renderSidePanel();};

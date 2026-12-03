@@ -58,6 +58,16 @@ try {
       // The app is ready once its "Opening FloydBot" notice is gone; taps before then are undone by the first render.
       await page.locator('.startup-status').waitFor({state:'detached'});
       await page.locator(`header button[data-interface="${mode}"]`).click();
+      if (label === 'tablet' && mode === 'visual') {
+        // At 820px the Team panel starts hidden, so the first tap on Team must open it.
+        const toggle = page.locator('#panel-toggle');
+        check('tablet visual: Team starts closed and says so', !(await page.locator('#team-panel').isVisible()) && await toggle.getAttribute('aria-expanded') === 'false');
+        await toggle.click();
+        await page.locator('#team-panel').waitFor({state:'visible', timeout:3000});
+        check('tablet visual: the first tap on Team opens it', await toggle.getAttribute('aria-expanded') === 'true');
+        await page.locator('#panel-close').click();
+        await page.locator('#team-panel').waitFor({state:'hidden', timeout:3000});
+      }
       // Wait for the slide-out menu to finish opening, as a person would, before tapping inside it.
       if (label === 'phone') { await page.locator('#menu').click(); await page.waitForFunction(() => document.querySelector('#sidebar').getBoundingClientRect().left >= 0); }
       await page.locator('#sidebar nav [data-view="bots"]').click();

@@ -28,10 +28,12 @@ for(let attempt=0;attempt<100&&!ready;attempt++){
   }catch{}
   if(!ready)await new Promise(resolve=>setTimeout(resolve,100));
 }
-assert.ok(ready,'isolated server should start\n'+logs);
+// Stop the isolated server and remove its data if setup fails before the main try/finally takes over.
+const stopServer=async()=>{server.kill('SIGTERM');await rm(data,{recursive:true,force:true});};
+if(!ready){await stopServer();assert.fail('isolated server should start\n'+logs);}
 await mkdir(root+'/workspace',{recursive:true});
 await mkdir(root+'/evidence/screenshots',{recursive:true});
-const browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
+const browser=await chromium.launch({executablePath:'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true}).catch(async error=>{await stopServer();throw error;});
 const context=await browser.newContext({viewport:{width:1440,height:900},acceptDownloads:true});
 const page=await context.newPage();
 const errors=[];page.on('pageerror',e=>errors.push(e.message));
