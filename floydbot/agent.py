@@ -48,6 +48,44 @@ class RunLimit(RuntimeError):
     pass
 
 
+BUSY_RETRY_SECONDS = 300
+
+
+def allowed_days(job):
+    return {int(d) for d in (job.get('weekdays') or []) if str(d).isdigit() and 0 <= int(d) <= 6}
+
+
+def next_slot(job, now):
+    """Next planned start after `now`, keeping the schedule's clock time and allowed weekdays.
+
+    A repeating schedule steps from its own planned slot (`slot`, or `next_run` for older
+    schedules), never from a busy retry or from when it actually fired, so a 7:00 daily
+    task stays at 7:00. `weekdays` (Monday 0 ... Sunday 6, local time) limits which days
+    it runs; empty or missing means every day. Returns None when no allowed day is reachable.
+    """
+    interval = float(job.get('interval_minutes', 0)) * 60
+    if interval <= 0: return job.get('next_run', now)
+    planned = float(job.get('slot') or job.get('next_run') or now)
+    whole_days = int(interval // 86400) if interval % 86400 == 0 else 0
+
+    def step(moment, count):
+        if not whole_days: return moment + interval * count
+        # Whole-day repeats move by calendar days, so 7:00 stays 7:00 across daylight-saving changes.
+        t = time.localtime(moment)
+        return time.mktime((t.tm_year, t.tm_mon, t.tm_mday + whole_days * count, t.tm_hour, t.tm_min, t.tm_sec, 0, 0, -1))
+
+    if planned <= now:
+        planned = step(planned, max(1, int((now - planned) // interval)))
+        while planned <= now: planned = step(planned, 1)
+    days = allowed_days(job)
+    if not days: return planned
+    # Weekday positions repeat within 7 * 86400 * 60 seconds for any whole-minute interval.
+    for _ in range(int(7 * 86400 * 60 // max(60.0, interval)) + 8):
+        if time.localtime(planned).tm_wday in days: return planned
+        planned = step(planned, 1)
+    return None
+
+
 class Engine:
     def __init__(self, store):
         self.store = store
@@ -787,13 +825,33 @@ class Engine:
                    for run in self.store.runs_page(bot_id=bot['id'], limit=100)):
                 interval = float(job.get('interval_minutes', 0)) * 60
                 if interval:
-                    job['next_run'] = time.time() + interval
-                job['last_error'] = 'Skipped: the bot still has active work. It will run when the bot is free.'
+                    # Try again shortly instead of losing a whole period (a daily brief would skip a day).
+                    # The planned slot is kept, so the retry does not shift tomorrow's clock time.
+                    job.setdefault('slot', job.get('next_run'))
+                    job['next_run'] = time.time() + min(interval, BUSY_RETRY_SECONDS)
+                job['last_error'] = 'Waiting: the bot still has active work. It will run when the bot is free.'
                 self.store.put('schedules', job)
                 return None
             interval = float(job.get('interval_minutes', 0)) * 60
+            if interval and allowed_days(job) and time.localtime(time.time()).tm_wday not in allowed_days(job):
+                # Overdue on a day it may not run (for example after a restart on Saturday): skip it.
+                upcoming = next_slot(job, time.time())
+                job['enabled'] = upcoming is not None
+                job.pop('slot', None)
+                job['next_run'] = upcoming if upcoming is not None else time.time()
+                job['last_error'] = '' if upcoming is not None else 'No allowed weekday is reachable with this repeat.'
+                self.store.put('schedules', job)
+                return None
             job['enabled'] = interval > 0
-            job['next_run'] = time.time() + interval if interval else job['next_run']
+            if interval:
+                upcoming = next_slot(job, time.time())
+                job.pop('slot', None)
+                if upcoming is None:
+                    job['enabled'] = False
+                    job['last_error'] = 'No allowed weekday is reachable with this repeat.'
+                    self.store.put('schedules', job)
+                    return None
+                job['next_run'] = upcoming
             self.store.put('schedules', job)
             chat = None
             run = None
