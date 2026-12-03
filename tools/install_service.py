@@ -36,8 +36,11 @@ def service_config(home=None):
     }
 
 
-def desired_settings(label, port, data_dir, root):
-    return {'Label': label, 'Port': port, 'DataDir': str(data_dir), 'WorkingDirectory': str(root)}
+def desired_settings(label, port, data_dir, root, logs_dir=None):
+    settings = {'Label': label, 'Port': port, 'DataDir': str(data_dir), 'WorkingDirectory': str(root)}
+    if logs_dir is not None:
+        settings['LogDir'] = str(logs_dir)
+    return settings
 
 
 def agent_settings(plist):
@@ -50,8 +53,10 @@ def agent_settings(plist):
         except (ValueError, IndexError):
             return None
 
+    stdout = plist.get('StandardOutPath')
     return {'Label': plist.get('Label'), 'Port': value('--port'),
-            'DataDir': value('--data-dir'), 'WorkingDirectory': plist.get('WorkingDirectory')}
+            'DataDir': value('--data-dir'), 'WorkingDirectory': plist.get('WorkingDirectory'),
+            'LogDir': str(Path(stdout).parent) if stdout else None}
 
 
 def migration_advice(legacy_data, data_dir):
@@ -159,9 +164,13 @@ def check_legacy_data(legacy_data, data_dir, custom_data=False):
 
 def build_plist(root, label, port, data_dir, python, logs_dir=None):
     logs = Path(logs_dir) if logs_dir is not None else Path(data_dir)
+    arguments = [python, '-m', 'floydbot.server', '--port', port, '--data-dir', str(data_dir)]
+    if logs_dir is not None:
+        # The server rotates its own logs at startup, so it must know where launchd writes them.
+        arguments += ['--log-dir', str(logs)]
     return {
         'Label': label,
-        'ProgramArguments': [python, '-m', 'floydbot.server', '--port', port, '--data-dir', str(data_dir)],
+        'ProgramArguments': arguments,
         'WorkingDirectory': str(root),
         'RunAtLoad': True,
         'KeepAlive': True,
@@ -265,7 +274,8 @@ def main(argv=None):
     if action == 'uninstall': return uninstall(config, confirmed=('--yes' in argv))
     if action != 'install': raise SystemExit('Choose install, status, restart, stop or uninstall.')
     refuse_legacy_agent(config['legacy_agent'], config['legacy_data'], config['data_dir'])
-    desired = desired_settings(config['label'], config['port'], config['data_dir'], config['root'])
+    desired = desired_settings(config['label'], config['port'], config['data_dir'], config['root'],
+                               config['logs_dir'])
     if refuse_changed_or_report_installed(config['target'], desired):
         return 0
     check_legacy_data(config['legacy_data'], config['data_dir'],

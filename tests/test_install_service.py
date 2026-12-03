@@ -33,7 +33,8 @@ class InstallServiceTest(unittest.TestCase):
 
     def desired(self):
         config = self.config
-        return installer.desired_settings(config['label'], config['port'], config['data_dir'], config['root'])
+        return installer.desired_settings(config['label'], config['port'], config['data_dir'], config['root'],
+                                          config['logs_dir'])
 
     def test_empty_environment_uses_documented_defaults(self):
         self.assertEqual(self.config['port'], '8815')
@@ -58,6 +59,19 @@ class InstallServiceTest(unittest.TestCase):
         self.assertEqual(config['logs_dir'], logs)
         self.assertEqual(plist['StandardOutPath'], str(logs / 'server.log'))
         self.assertEqual(plist['StandardErrorPath'], str(logs / 'server-error.log'))
+        # The server rotates the logs where launchd writes them.
+        self.assertEqual(arguments[arguments.index('--log-dir') + 1], str(logs))
+
+    def test_agent_with_logs_in_the_data_directory_is_reported_as_changed(self):
+        old = installer.build_plist(self.config['root'], self.config['label'], self.config['port'],
+                                    self.config['data_dir'], '/usr/bin/python3')
+        self.target.write_bytes(plistlib.dumps(old))
+        with self.assertRaises(SystemExit) as caught, redirect_stdout(StringIO()):
+            installer.refuse_changed_or_report_installed(self.target, self.desired())
+        message = str(caught.exception)
+        self.assertIn(f"LogDir: installed '{self.config['data_dir']}', wanted '{self.config['logs_dir']}'", message)
+        self.assertIn(f'launchctl bootout gui/$UID {self.target}', message)
+        self.assertTrue(self.target.exists())
 
     def test_legacy_agent_refusal_is_actionable_and_touches_nothing(self):
         self.legacy_agent.write_bytes(plistlib.dumps({'Label': 'com.floyd.floydbot-preview'}))
@@ -100,7 +114,7 @@ class InstallServiceTest(unittest.TestCase):
 
     def test_identical_existing_agent_reports_already_installed(self):
         content = installer.build_plist(self.config['root'], self.config['label'], self.config['port'],
-                                        self.config['data_dir'], '/usr/bin/python3')
+                                        self.config['data_dir'], '/usr/bin/python3', self.config['logs_dir'])
         self.target.write_bytes(plistlib.dumps(content))
         output = StringIO()
         with redirect_stdout(output):
