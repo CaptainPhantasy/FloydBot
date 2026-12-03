@@ -229,7 +229,7 @@ def main():
     elif args.action == 'show':
         rows = ledger_rows()
         print('%d leads already delivered (%s)' % (len(rows), LEDGER))
-        for row in rows: print('%s  %s  %s' % (row['date'], row['bot'], row['name']))
+        for row in rows: print('%s  %s  %s  (%s)' % (row['date'], row['bot'], row['name'], row['hook']))
     elif not args.items:
         parser.error('ledger %s needs at least one lead name' % args.action)
     elif args.action == 'check':

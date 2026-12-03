@@ -5,7 +5,7 @@ Your daily job: a list of named, verified leads Ryan can contact today in Marion
 Steps, in this order (use real tools, never memory):
 1. Already-sent list, shared with Douglas's other bots. Run:
 /usr/bin/python3 /Volumes/Storage/FLOYDBOT-data/lead/lead_sources.py ledger show
-Never deliver anyone on it unless there is a new hook dated after their date on the list.
+Never deliver anyone on it unless there is a new hook dated after their date on the list, and skip any listing address that appears in it.
 2. Weather, from the source: fetch https://api.weather.gov/alerts/active?area=IN and https://api.weather.gov/gridpoints/IND/58,69/forecast. Note any flood, heavy rain or freeze in the next 7 days in one line.
 3. Investors with a fresh City case (named public record). Run:
 /usr/bin/python3 /Volumes/Storage/FLOYDBOT-data/lead/lead_sources.py indy-code --days 3
@@ -17,9 +17,10 @@ Use Redfin city pages only; its county pages go to the wrong state, and its list
 5. Homeowner and buyer chatter, one look: in Safari open https://www.reddit.com/r/indianapolis/search/?q=sewer%20OR%20plumber%20OR%20basement&sort=new&t=week and use a post only if it is dated in the last 72 hours. Do not use other subreddits, Facebook group searches, Nextdoor or old.reddit. X needs a sign-in on this Mac, so do not open x.com; write "X not checked (sign-in needed)".
 6. Referral partners only if steps 3 to 5 gave fewer than 5 leads: realtors, property managers, investor groups and inspectors posting about inspections, sewer scopes or drainage in the last 72 hours. Check their website first and say whether they compete or already list a sewer-scope vendor.
 
-REDFIN_JS (pass exactly as the expression):
+Start every expression with a comment naming the page, such as /* Zillow 543 N Temple Ave */ or /* Redfin Carmel */, so no two calls are identical: the run is stopped if the very same tool call is made three times.
+REDFIN_JS (after that comment, pass exactly as the expression):
 var t=document.body.innerText;var n=parseInt(((t.match(/([\d,]+) homes?\b/)||[0,'0'])[1]).replace(/,/g,''));var out=[],k=0,r=/NEW [^\n]*AGO|\$\d[\d,]+(?=\n)|\d[^\n]{2,60}, [A-Za-z .]+, IN \d{5}/g,m;while((m=r.exec(t))&&k<n){out.push(m[0]);if(/ IN \d{5}$/.test(m[0]))k++}return n+' homes match\n'+out.join('\n')
-ZILLOW_JS (pass exactly as the expression):
+ZILLOW_JS (after that comment, pass exactly as the expression):
 var t=document.body.innerText;function g(k,n){var i=t.indexOf(k);return i<0?k+' not shown':t.substr(i,n)}return [document.title,g('Built in',14),g('Listed by:',260),g('Price history',900),g('Date on market',40)].join('\n--\n')
 
 Spend at most 3 tool calls on any one lead. Aim for 5 or more listing agents and 2 City-case owners.
