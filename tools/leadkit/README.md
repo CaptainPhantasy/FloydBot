@@ -8,7 +8,7 @@ Everything here works without signing in to any site.
 | `bots/psi-intel.md` | PSI Intel Monitor instructions (daily 7:00 ET). Must deliver at least one named, verified lead or say where it looked. |
 | `bots/simple-man-daily.md` | Simple Man Daily instructions (weekdays 7:30 ET), spoken briefing for Dave. |
 | `bots/rr-seo-watch.md` | R&R SEO Watch instructions (weekdays 8:00 ET). |
-| `lead_sources.py` | `indy-code`: Marion County code-enforcement cases from the last N days on business-owned property, with the City's record URL. Private individuals are excluded. |
+| `lead_sources.py` | `indy-code`: Marion County code-enforcement cases from the last N days on business-owned property, with the City's record URL and the owner's mailing address from the county assessor. Private individuals are excluded. |
 | `make_audio.py` | Turns a briefing script into `.m4a` with macOS `say`, one paragraph at a time with retries, because `say` can hang on long text. |
 
 Lead sources the bots use, all public and without sign-in (tested from the Mac on 2026-12-03):

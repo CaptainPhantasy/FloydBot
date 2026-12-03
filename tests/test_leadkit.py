@@ -33,6 +33,12 @@ class LeadKitTest(unittest.TestCase):
         self.assertTrue(url.startswith('https://gis.indy.gov/'))
         self.assertIn('VIO26-009683', url)
 
+    def test_parcel_query_strips_suffix_and_direction(self):
+        url = lead_sources.parcel_query('123 S BUTLER AVE')
+        self.assertIn("STREET_NAME%3D%27BUTLER%27", url)
+        self.assertIn("PRE_DIR%3D%27S%27", url)
+        self.assertIsNone(lead_sources.parcel_query('NO NUMBER RD'))
+
 
 if __name__ == '__main__':
     unittest.main()
