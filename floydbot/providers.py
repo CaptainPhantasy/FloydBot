@@ -359,7 +359,8 @@ def stream(profile, messages, tools, emit, cancelled):
     if kind == 'openai': body['stream_options'] = {'include_usage': True}
     if kind == 'ollama':
         path = '/api/chat'
-        body['think'] = False
+        # Thinking stays off unless the owner marks this model as a reasoning model.
+        body['think'] = bool(model_options(profile).get('reasoning', False))
         body['messages'] = []
         for m in messages:
             m = dict(m)

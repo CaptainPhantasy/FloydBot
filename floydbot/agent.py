@@ -48,6 +48,29 @@ class RunLimit(RuntimeError):
     pass
 
 
+BUSY_RETRY_SECONDS = 300
+
+
+def next_slot(job, now):
+    """Next start after `now`, keeping the schedule's clock time and its allowed weekdays.
+
+    A repeating schedule steps from its own planned time, not from when it fired, so a
+    7:00 daily task stays at 7:00. `weekdays` (Monday 0 ... Sunday 6, local time) limits
+    which days it runs; an empty or missing list means every day.
+    """
+    interval = float(job.get('interval_minutes', 0)) * 60
+    if interval <= 0: return job.get('next_run', now)
+    planned = float(job.get('next_run') or now)
+    if planned <= now:
+        planned += interval * (int((now - planned) // interval) + 1)
+    days = {int(d) for d in (job.get('weekdays') or []) if str(d).isdigit() and 0 <= int(d) <= 6}
+    if days:
+        for _ in range(int(7 * 86400 // interval) + 2):
+            if time.localtime(planned).tm_wday in days: break
+            planned += interval
+    return planned
+
+
 class Engine:
     def __init__(self, store):
         self.store = store
@@ -787,13 +810,14 @@ class Engine:
                    for run in self.store.runs_page(bot_id=bot['id'], limit=100)):
                 interval = float(job.get('interval_minutes', 0)) * 60
                 if interval:
-                    job['next_run'] = time.time() + interval
-                job['last_error'] = 'Skipped: the bot still has active work. It will run when the bot is free.'
+                    # Try again shortly instead of losing a whole period (a daily brief would skip a day).
+                    job['next_run'] = time.time() + min(interval, BUSY_RETRY_SECONDS)
+                job['last_error'] = 'Waiting: the bot still has active work. It will run when the bot is free.'
                 self.store.put('schedules', job)
                 return None
             interval = float(job.get('interval_minutes', 0)) * 60
             job['enabled'] = interval > 0
-            job['next_run'] = time.time() + interval if interval else job['next_run']
+            job['next_run'] = next_slot(job, time.time()) if interval else job['next_run']
             self.store.put('schedules', job)
             chat = None
             run = None

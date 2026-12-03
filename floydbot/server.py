@@ -1131,6 +1131,10 @@ def make_server(port, directory):
                 job = {k: d.get(k, '') for k in ('name', 'prompt', 'bot_id', 'workspace', 'provider_id', 'mode')}
                 job.update(id=d.get('id') or uid(), enabled=bool(d.get('enabled', True)), next_run=float(d['next_run']),
                            interval_minutes=float(d.get('interval_minutes', 0)))
+                weekdays = d.get('weekdays') or []
+                if not isinstance(weekdays, list) or any(not isinstance(x, int) or not 0 <= x <= 6 for x in weekdays):
+                    raise ValueError('Weekdays must be numbers from 0 (Monday) to 6 (Sunday).')
+                job['weekdays'] = sorted(set(weekdays))
                 if not job['prompt'].strip(): raise ValueError('Enter the scheduled task.')
                 job['bot_id'] = job.get('bot_id') or 'floyd'
                 with engine.lock:
