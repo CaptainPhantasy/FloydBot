@@ -496,6 +496,7 @@ class Engine:
                 available_tools += native.definitions()
                 run['system_prompt'] = ''
                 seen_signatures = {}
+                page_state = {'epoch': 0}
                 assistant_turns = 0
                 while not cancel.is_set():
                     self._check_limits(run, cancel)
@@ -560,7 +561,7 @@ class Engine:
                     if final_step:
                         self._record_unrun_calls(run, chat, msg['tool_calls'], 'The run reached its step limit before this tool could run.')
                         raise RunLimit('The run reached its %s-step limit.' % run.get('limits', {}).get('max_steps', 60))
-                    for signature, count in self._tool_signatures(msg['tool_calls']).items():
+                    for signature, count in self._tool_signatures(msg['tool_calls'], page_state).items():
                         seen_signatures[signature] = seen_signatures.get(signature, 0) + count
                         if seen_signatures[signature] >= 3:
                             raise RunLimit('The model repeated the same tool call three times. Stopping to avoid a loop.')
@@ -717,12 +718,23 @@ class Engine:
             run['worktree_error'] = str(error)
             return run['workspace']
 
-    def _tool_signatures(self, calls):
+    # Safari calls that only read the page that is open. The same read on a different page is new work,
+    # so these are counted per page: any other Safari call (navigate, new tab, click, switch tab) moves on.
+    PAGE_READS = frozenset({'safari_get_page_content', 'safari_evaluate_javascript', 'safari_screenshot',
+                            'safari_page_info', 'safari_list_tabs', 'safari_browser_console_messages',
+                            'safari_list_network_requests', 'safari_get_network_request'})
+
+    def _tool_signatures(self, calls, page_state=None):
         signatures = {}
+        page_state = page_state if page_state is not None else {'epoch': 0}
         for call in calls:
             name = call.get('function', {}).get('name', '')
             arguments = call.get('function', {}).get('arguments', '')
             key = name + ':' + str(arguments)[:4000]
+            if name in self.PAGE_READS:
+                key = 'page %d:%s' % (page_state['epoch'], key)
+            elif name.startswith('safari_'):
+                page_state['epoch'] += 1
             signatures[key] = signatures.get(key, 0) + 1
         return signatures
 
