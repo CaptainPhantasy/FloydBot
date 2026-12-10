@@ -5,7 +5,7 @@ Run: python3 tests/safari_workflows.py
 import json, math, os, re, sys, tempfile, threading, time, subprocess
 from pathlib import Path
 from urllib.request import urlopen
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1] / 'platform'))
 from floydbot.safari import Client
 from floydbot.server import make_server
 from test_model_library import ModelFixture

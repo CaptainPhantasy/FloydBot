@@ -16,7 +16,7 @@ const port = await new Promise(resolve => {
   probe.listen(0, '127.0.0.1', () => { const value = probe.address().port; probe.close(() => resolve(value)); });
 });
 const server = spawn(path.join(repo, '.venv/bin/python'), ['-m', 'floydbot.server', '--port', String(port), '--data-dir', data],
-  {cwd: repo, stdio: ['ignore', 'pipe', 'pipe']});
+  {cwd: path.join(repo, 'platform'), stdio: ['ignore', 'pipe', 'pipe']});
 let logs = '';
 server.stdout.on('data', chunk => { logs += chunk; });
 server.stderr.on('data', chunk => { logs += chunk; });

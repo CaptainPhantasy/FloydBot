@@ -12,6 +12,10 @@ FLOYDBOT on your Tailscale devices: open the HTTPS address you configured for th
 
 The Mac must be running and its drives mounted. The installed user service starts at login. The current model connection uses the owner's existing Ollama service and its DeepSeek **cloud** model. Choose your coding platform in **Settings & connections**; no coding default is forced.
 
+## Layout
+
+One repository, one parent folder: `platform/` (the server and web app), `installer/` (service install and the Start command), `tests/`, and `data/` (each install's users and their bots, never committed).
+
 ## Run from source
 
 Requires Python 3.10 or newer. The pinned Python dependencies provide the official MCP client and standard skill metadata parsing. No frontend build step is needed.
@@ -19,21 +23,21 @@ Requires Python 3.10 or newer. The pinned Python dependencies provide the offici
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m floydbot.server
+PYTHONPATH=platform .venv/bin/python -m floydbot.server
 ```
 
 Manage the installed user service from this checkout:
 
 ```
-.venv/bin/python tools/install_service.py status
-.venv/bin/python tools/install_service.py restart
-.venv/bin/python tools/install_service.py stop
-.venv/bin/python tools/install_service.py uninstall --yes
+.venv/bin/python installer/install_service.py status
+.venv/bin/python installer/install_service.py restart
+.venv/bin/python installer/install_service.py stop
+.venv/bin/python installer/install_service.py uninstall --yes
 ```
 
 `uninstall` removes the launch agent and leaves your data directory in place.
 
-Optional overrides: `--port` (or `FLOYDBOT_PORT`) and `--data-dir` (or `FLOYDBOT_DATA`). The default port is `8815` and the default data directory is `~/.floydbot`; source control does not contain chats or credentials. A second checkout or branch on the same Mac needs its own `FLOYDBOT_PORT` and `FLOYDBOT_DATA`; without them, `Start FLOYDBOT.command` attaches to the instance already answering on the default port. On this Mac, `Start FLOYDBOT.command` opens the app. `tools/install_service.py` installs a persistent macOS user service if one does not already exist.
+Optional overrides: `--port` (or `FLOYDBOT_PORT`) and `--data-dir` (or `FLOYDBOT_DATA`). The default port is `8815` and the default data directory is `~/.floydbot`; source control does not contain chats or credentials. A second checkout or branch on the same Mac needs its own `FLOYDBOT_PORT` and `FLOYDBOT_DATA`; without them, `Start FLOYDBOT.command` attaches to the instance already answering on the default port. On this Mac, `Start FLOYDBOT.command` opens the app. `installer/install_service.py` installs a persistent macOS user service if one does not already exist.
 
 ## Set it up
 
@@ -152,7 +156,7 @@ Standard username/password forms are supported. Optional field selectors handle 
 | `floydbot/native_helper.swift` | Compiled on demand for Accessibility/CGEvent, EventKit, Contacts, Vision OCR, PDF text, ScreenCaptureKit and Apple Speech |
 | `web/core.js` | Routing, drafts, SSE, message actions, library, tasks and notifications |
 | `web/` | Responsive browser interface |
-| `tools/install_service.py` | Persistent macOS user service setup |
+| `installer/install_service.py` | Persistent macOS user service setup |
 
 ## Testing
 

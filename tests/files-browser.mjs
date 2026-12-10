@@ -10,7 +10,7 @@ import {fileURLToPath} from 'node:url';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const data=await mkdtemp(path.join(tmpdir(),'floydbot-files-'));
 const port=await new Promise(resolve=>{const probe=net.createServer();probe.listen(0,'127.0.0.1',()=>{const value=probe.address().port;probe.close(()=>resolve(value));});});
-const server=spawn(path.join(root,'.venv/bin/python'),['-m','floydbot.server','--port',String(port),'--data-dir',data],{cwd:root,stdio:['ignore','pipe','pipe']});
+const server=spawn(path.join(root,'.venv/bin/python'),['-m','floydbot.server','--port',String(port),'--data-dir',data],{cwd:path.join(root,'platform'),stdio:['ignore','pipe','pipe']});
 let logs='';server.stdout.on('data',chunk=>{logs+=chunk;});server.stderr.on('data',chunk=>{logs+=chunk;});
 let ready=false;
 for(let attempt=0;attempt<100&&!ready;attempt++){

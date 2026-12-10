@@ -1,8 +1,8 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const ctx={window:{markdownit:require('../web/vendor/markdown-it-14.1.0.min.js')}};
-vm.createContext(ctx);vm.runInContext(fs.readFileSync('web/markdown.js','utf8'),ctx);
+const ctx={window:{markdownit:require('../platform/web/vendor/markdown-it-14.1.0.min.js')}};
+vm.createContext(ctx);vm.runInContext(fs.readFileSync('platform/web/markdown.js','utf8'),ctx);
 const render=ctx.renderMarkdown;
 assert.match(render('A sentence wrapped\nin the source.\n\nA new paragraph.'),/<p>A sentence wrapped\nin the source\.<\/p>\n<p>A new paragraph\.<\/p>/);
 assert.ok(!render('Soft\nbreak').includes('<br'));

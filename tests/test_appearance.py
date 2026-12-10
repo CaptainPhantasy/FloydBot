@@ -9,7 +9,7 @@ import urllib.request
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / 'platform'))
 from floydbot.server import make_server
 
 
@@ -41,7 +41,7 @@ class AppearanceTests(unittest.TestCase):
     def test_uploaded_original_png_and_jpeg_are_served_and_retained(self):
         saved = []
         for filename, mime in [('office-morning.png', 'image/png'), ('floyd.jpg', 'image/jpeg')]:
-            original = (ROOT / 'web/assets' / filename).read_bytes()
+            original = (ROOT / 'platform/web/assets' / filename).read_bytes()
             with self.request('/api/backgrounds', {'name': filename, 'base64': base64.b64encode(original).decode()}) as response:
                 record = json.load(response)
             with self.request(record['url']) as response:

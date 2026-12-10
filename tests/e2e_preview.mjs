@@ -59,7 +59,7 @@ await new Promise(r => fixture.listen(0, '127.0.0.1', r));
 const fixturePort = fixture.address().port;
 const dataDir = await mkdtemp(path.join(tmpdir(), 'floydbot-e2e-data-'));
 const workspace = await mkdtemp(path.join(tmpdir(), 'floydbot-e2e-work-'));
-const server = spawn(path.join(repo, '.venv/bin/python'), ['-m','floydbot.server','--port','0','--data-dir',dataDir], {cwd:repo, stdio:['ignore','pipe','pipe']});
+const server = spawn(path.join(repo, '.venv/bin/python'), ['-m','floydbot.server','--port','0','--data-dir',dataDir], {cwd:path.join(repo,'platform'), stdio:['ignore','pipe','pipe']});
 let base = '';
 await new Promise((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error('FloydBot did not start')), 15000);

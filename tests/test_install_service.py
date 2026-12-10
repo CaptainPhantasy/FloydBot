@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-MODULE_PATH = Path(__file__).resolve().parents[1] / 'tools/install_service.py'
+MODULE_PATH = Path(__file__).resolve().parents[1] / 'installer/install_service.py'
 SPEC = importlib.util.spec_from_file_location('floydbot_install_service', MODULE_PATH)
 installer = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(installer)

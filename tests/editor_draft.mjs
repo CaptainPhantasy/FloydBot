@@ -19,7 +19,7 @@ const port = await new Promise(resolve => {
 const python = path.join(repo, '.venv/bin/python');
 let logs = '';
 const server = spawn(python, ['-m', 'floydbot.server', '--port', String(port), '--data-dir', data],
-  {cwd: repo, stdio: ['ignore', 'pipe', 'pipe']});
+  {cwd: path.join(repo, 'platform'), stdio: ['ignore', 'pipe', 'pipe']});
 server.stdout.on('data', chunk => { logs += chunk; });
 server.stderr.on('data', chunk => { logs += chunk; });
 let browser;

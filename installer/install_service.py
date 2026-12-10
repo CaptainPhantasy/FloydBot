@@ -23,7 +23,8 @@ def service_config(home=None):
     agents = home / 'Library' / 'LaunchAgents'
     port = setting('FLOYDBOT_PORT', DEFAULT_PORT)
     return {
-        'root': Path(__file__).resolve().parent.parent,
+        # FloydBot's code lives in the platform folder of the repository; launchd starts it there.
+        'root': Path(__file__).resolve().parent.parent / 'platform',
         'label': LABEL,
         'port': port,
         'data_dir': data_dir,
@@ -71,7 +72,7 @@ def migration_advice(legacy_data, data_dir):
     return [
         f'     Both {legacy_data} and {data_dir} already exist; nothing was copied.',
         '     To keep using the Preview data as-is, install with:',
-        f'       FLOYDBOT_DATA={legacy_data} tools/install_service.py',
+        f'       FLOYDBOT_DATA={legacy_data} installer/install_service.py',
         f'     Otherwise FLOYDBOT will use {data_dir}; back it up and merge manually if needed.',
     ]
 
@@ -140,7 +141,7 @@ def check_legacy_data(legacy_data, data_dir, custom_data=False):
             f'Warning: legacy Preview data exists at {legacy_data}, and the configured data\n'
             f'directory {data_dir} already exists. FLOYDBOT will use {data_dir}; nothing was\n'
             'copied, merged or deleted. If you intended to migrate the Preview data, install with:\n'
-            f'  FLOYDBOT_DATA={legacy_data} tools/install_service.py\n'
+            f'  FLOYDBOT_DATA={legacy_data} installer/install_service.py\n'
             'or back up and merge the directories yourself.',
             file=sys.stderr,
         )
@@ -182,8 +183,9 @@ def build_plist(root, label, port, data_dir, python, logs_dir=None):
 
 
 def python_executable(root):
-    candidate = root / '.venv/bin/python'
-    return str(candidate) if candidate.exists() else sys.executable
+    for candidate in (root / '.venv/bin/python', root.parent / '.venv/bin/python'):
+        if candidate.exists(): return str(candidate)
+    return sys.executable
 
 
 def install(config, content):
@@ -209,7 +211,7 @@ def status(config):
 
 def restart(config):
     if not config['target'].exists():
-        raise SystemExit('FLOYDBOT is not installed. Run tools/install_service.py first.')
+        raise SystemExit('FLOYDBOT is not installed. Run installer/install_service.py first.')
     subprocess.run(['/bin/launchctl', 'kickstart', '-k', domain() + '/' + config['label']], check=True)
     print('Restarted', config['label'])
     return 0
@@ -234,7 +236,7 @@ def bootout(config):
 
 def stop(config):
     if not config['target'].exists():
-        raise SystemExit('FLOYDBOT is not installed. Run tools/install_service.py first.')
+        raise SystemExit('FLOYDBOT is not installed. Run installer/install_service.py first.')
     if not service_loaded(config):
         print(config['label'], 'is not loaded; nothing to stop. Your data remains at', config['data_dir'])
         return 0
@@ -248,7 +250,7 @@ def uninstall(config, confirmed=False):
     if not confirmed:
         print('This stops FLOYDBOT and removes its launch agent,', config['target'])
         print('Your data at', config['data_dir'], 'is kept.')
-        print('Re-run with: python3 tools/install_service.py uninstall --yes')
+        print('Re-run with: python3 installer/install_service.py uninstall --yes')
         return 2
     if config['target'].exists():
         if service_loaded(config) and not bootout(config):
