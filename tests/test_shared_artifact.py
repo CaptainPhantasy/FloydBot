@@ -19,7 +19,7 @@ class SharedArtifactTest(unittest.TestCase):
             self.store.artifact(path=str(self.file), bot_id=identity, kind='image', title='shared')
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_deleting_one_bot_keeps_a_file_the_other_library_uses(self):

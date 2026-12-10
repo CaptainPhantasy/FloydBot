@@ -35,7 +35,7 @@ class PluginsTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'checksum'):
                 plugins.prepare_bundle(store,{**package,'fileSha256':'0'*64})
             self.assertTrue((Path(prepared['directory'])/'server.py').exists())
-            store.db.close()
+            store.close()
 
     def test_managed_http_and_legacy_sse_release_the_actual_process(self):
         for transport in ('http','sse'):

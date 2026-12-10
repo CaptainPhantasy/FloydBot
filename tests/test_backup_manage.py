@@ -19,7 +19,7 @@ class BackupManageTest(unittest.TestCase):
 
     def tearDown(self):
         self.patch.stop()
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_listing_reports_backups_and_delete_moves_one_to_trash(self):

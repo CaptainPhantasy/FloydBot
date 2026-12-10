@@ -21,7 +21,7 @@ class PluginCleanupTest(unittest.TestCase):
         self.store.put('mcp_connections', {'id': 'c', 'name': 'Plugin'})
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_cleanup_keeps_the_revision_a_connection_uses(self):

@@ -43,7 +43,7 @@ class HierarchyTest(unittest.TestCase):
         for identity in list(self.engine.active): self.engine.stop(identity)
         deadline=time.monotonic()+5
         while self.engine.active and time.monotonic()<deadline: time.sleep(.02)
-        self.store.db.close()
+        self.store.close()
         self.temp.cleanup()
 
     def bot(self, name, provider, **extras):
@@ -76,7 +76,7 @@ class HierarchyTest(unittest.TestCase):
             bots.save(self.store,{'id':self.a['id'],'avatar':'data:image/svg+xml;base64,PHN2Zz4='})
         reopened=Store(self.root/'data')
         try:self.assertEqual(reopened.get('bots',changed['id']),changed)
-        finally:reopened.db.close()
+        finally:reopened.close()
         bots.save(self.store,{'id':changed['id'],'is_orchestrator':False})
         child=self.store.get('bots',self.b['id'])
         self.assertEqual(child['orchestrator_id'],'')

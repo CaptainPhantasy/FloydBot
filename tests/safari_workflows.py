@@ -136,5 +136,5 @@ def main():
   finally:
    b.close()
    for srv in [fixture,server]:srv.shutdown();srv.server_close()
-   server.store.db.close();os.environ.pop('FLOYDBOT_FIXTURE_KEY',None)
+   server.store.close();os.environ.pop('FLOYDBOT_FIXTURE_KEY',None)
 if __name__=='__main__':main()

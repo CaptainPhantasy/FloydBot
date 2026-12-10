@@ -28,7 +28,7 @@ class ProviderDeleteTest(unittest.TestCase):
             'models': ['model-b'], 'has_key': False})
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_confirm_removes_provider_document_and_saved_key(self):
@@ -87,7 +87,7 @@ class ProviderDeleteTest(unittest.TestCase):
             self.assertIsNone(server.store.get('providers', provider['id']))
             server.shutdown()
             server.server_close()
-            server.store.db.close()
+            server.store.close()
 
 
 if __name__ == '__main__':

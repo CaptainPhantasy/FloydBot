@@ -14,7 +14,7 @@ class AtomicUpdateTest(unittest.TestCase):
         self.store.put('settings', {'id': 'main', 'counter': 0, 'theme': 'dark'})
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_concurrent_updates_do_not_lose_each_others_changes(self):

@@ -20,7 +20,7 @@ class FileTrashTest(unittest.TestCase):
 
     def tearDown(self):
         self.patch.stop()
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_file_and_folder_move_to_trash_with_contents_intact(self):

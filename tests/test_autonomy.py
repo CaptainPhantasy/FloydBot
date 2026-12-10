@@ -29,7 +29,7 @@ class AutonomyTest(unittest.TestCase):
         end = time.monotonic() + 5
         while self.engine.active and time.monotonic() < end: time.sleep(.01)
         self.browser.stop()
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def wait(self, run):
@@ -60,7 +60,7 @@ class AutonomyTest(unittest.TestCase):
             self.assertEqual(self.wait(self.engine.start(chat['id'], 'First'))['status'], 'complete')
             context.save_layers(self.store, self.bot, {'memory':'Owner fact beta.'})
             self.assertEqual(self.wait(self.engine.start(chat['id'], 'Second'))['status'], 'complete')
-            self.store.db.close(); self.store = Store(self.root / 'data'); self.engine = Engine(self.store)
+            self.store.close(); self.store = Store(self.root / 'data'); self.engine = Engine(self.store)
             self.assertEqual(self.wait(self.engine.start(chat['id'], 'After restart'))['status'], 'complete')
         self.assertEqual(seen[0], seen[1][:len(seen[0])])
         self.assertEqual(seen[0][0], seen[2][0])
@@ -80,7 +80,7 @@ class AutonomyTest(unittest.TestCase):
 
     def test_due_work_persists_restart_does_not_overlap_and_pause_stops(self):
         self.due()
-        self.store.db.close(); self.store = Store(self.root/'data'); self.engine = Engine(self.store)
+        self.store.close(); self.store = Store(self.root/'data'); self.engine = Engine(self.store)
         started = threading.Event()
         calls = []
         def model(profile, history, tools, emit, cancel):
