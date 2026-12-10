@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from floydbot import server
+from floydbot.instance import AccessDenied
 from floydbot.store import Store
 
 
@@ -41,8 +42,12 @@ class FileTrashTest(unittest.TestCase):
         for path in (Path.home(), self.store.directory, Path('/')):
             with self.assertRaisesRegex(ValueError, 'cannot be moved'):
                 server.trash_path(self.store, str(path), confirm=True)
-        with self.assertRaisesRegex(ValueError, 'own data folder'):
+        # The database is not a file to the file APIs at all (403), before the Trash rules are asked.
+        with self.assertRaisesRegex(AccessDenied, 'not allowed'):
             server.trash_path(self.store, str(self.store.directory / 'floydbot.sqlite3'), confirm=True)
+        (self.store.directory / 'attachments').mkdir()
+        with self.assertRaisesRegex(ValueError, 'own data folder'):
+            server.trash_path(self.store, str(self.store.directory / 'attachments'), confirm=True)
 
 
 if __name__ == '__main__':

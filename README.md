@@ -12,6 +12,10 @@ FLOYDBOT on your Tailscale devices: open the HTTPS address you configured for th
 
 The Mac must be running and its drives mounted. The installed user service starts at login. The current model connection uses the owner's existing Ollama service and its DeepSeek **cloud** model. Choose your coding platform in **Settings & connections**; no coding default is forced.
 
+## Layout
+
+One repository, one parent folder: `platform/` (the server and web app), `installer/` (service install and the Start command), `tests/`, and `data/` (each install's users and their bots, never committed).
+
 ## Run from source
 
 Requires Python 3.10 or newer. The pinned Python dependencies provide the official MCP client and standard skill metadata parsing. No frontend build step is needed.
@@ -19,21 +23,54 @@ Requires Python 3.10 or newer. The pinned Python dependencies provide the offici
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m floydbot.server
+PYTHONPATH=platform .venv/bin/python -m floydbot.server
 ```
 
 Manage the installed user service from this checkout:
 
 ```
-.venv/bin/python tools/install_service.py status
-.venv/bin/python tools/install_service.py restart
-.venv/bin/python tools/install_service.py stop
-.venv/bin/python tools/install_service.py uninstall --yes
+.venv/bin/python installer/install_service.py status
+.venv/bin/python installer/install_service.py restart
+.venv/bin/python installer/install_service.py stop
+.venv/bin/python installer/install_service.py uninstall --yes
 ```
 
 `uninstall` removes the launch agent and leaves your data directory in place.
 
-Optional overrides: `--port` (or `FLOYDBOT_PORT`) and `--data-dir` (or `FLOYDBOT_DATA`). The default port is `8815` and the default data directory is `~/.floydbot`; source control does not contain chats or credentials. A second checkout or branch on the same Mac needs its own `FLOYDBOT_PORT` and `FLOYDBOT_DATA`; without them, `Start FLOYDBOT.command` attaches to the instance already answering on the default port. On this Mac, `Start FLOYDBOT.command` opens the app. `tools/install_service.py` installs a persistent macOS user service if one does not already exist.
+Optional overrides: `--port` (or `FLOYDBOT_PORT`) and `--data-dir` (or `FLOYDBOT_DATA`). The default port is `8815` and the default data directory is `data/` in this checkout; source control does not contain chats or credentials. A second checkout or branch on the same Mac needs its own `FLOYDBOT_PORT` and `FLOYDBOT_DATA`; without them, `Start FLOYDBOT.command` attaches to the instance already answering on the default port. On this Mac, `Start FLOYDBOT.command` opens the app. `installer/install_service.py` installs a persistent macOS user service if one does not already exist, then opens the app. Either one refuses a data folder that still holds an old single-profile install and prints the command to [migrate it](#users-profiles-and-your-data-folder).
+
+## Users, profiles and your data folder
+
+One install serves several people. Each user has one or more profiles, and each profile is its own world: bots, chats, schedules, files and settings never mix with another profile's. Everything lives under the data folder (`data/` in this checkout unless `FLOYDBOT_DATA` says otherwise):
+
+```
+data/instance/instance.sqlite3                 users, profiles, sign-in sessions, model connections
+data/users/<user>/profiles/<profile>/          one profile: its database, agents/, artifacts/, workspace/, kits/ ...
+```
+
+- **First run.** On a fresh data folder the app opens a short setup: your name, a profile, a model connection and, optionally, phone access. With one user, one profile and no passcode you are signed in automatically; a passcode is optional and can be added later.
+- **Add users and profiles.** The account menu has **Switch profile**, **Add a profile for an existing user**, **Add a new user** and **Sign out**. Every profile's schedules keep running whoever is signed in.
+- **Share model connections.** A connection belongs to the user who added it. In **Models & costs** an owner shares it with chosen users, or turns on sharing for all of their connections. Others use it for their own bots and never see its key.
+- **Run setup again.** Account menu → **Run setup again** (or **Settings → Setup & phone access**) revisits your model connections and phone access. Nothing is deleted.
+- **Phone access.** Setup detects [Tailscale](https://tailscale.com/), turns on a tailnet-only `tailscale serve` address (never Funnel) when you ask, and shows the address with a QR code. Only devices signed in to your Tailscale account can open it; on an iPhone use Share → Add to Home Screen.
+- **Headless setup.** `PYTHONPATH=platform .venv/bin/python -m floydbot.server --data-dir data --create-profile "Your Name/Main"` creates a user and profile without opening the app.
+
+### Migrating an old install
+
+An old single-profile install (a folder with `floydbot.sqlite3` in it, such as `~/.floydbot` or a drive folder holding `instance/`) moves into the new layout with `installer/migrate.py`. Preview first; nothing is written:
+
+```sh
+.venv/bin/python installer/migrate.py --from /Volumes/Storage/FLOYDBOT-data --to data --user-name "Douglas" --dry-run
+.venv/bin/python installer/migrate.py --from /Volumes/Storage/FLOYDBOT-data --to data --user-name "Douglas"
+```
+
+`--from` is the folder that holds `instance/` (the old Store), or the old Store folder itself, in which case only that Store is migrated. `--to` is the new data folder and must not be inside the old one. Optional: `--user-id`, and `--profile-name` (default `Main`), for instance to add the old data as a second profile of a user who already exists.
+
+- The old folder is only read, never changed, and the old server may keep running: the database is copied with SQLite's online backup, so writes still in its `-wal` file are included. Anything written after the copy started is not.
+- It becomes one profile: the old Store folder is the profile folder, `workspace/` becomes `<profile>/workspace`, every other folder (a "lead kit", say) becomes `<profile>/kits/<name>`, and loose files go to `<profile>/kits/_old-root/`.
+- Absolute paths to the old folders are rewritten to the new ones in every text value of the database (bot instructions, schedules, chats, runs, settings, full-text indexes) and in copied `.md .txt .py .json .yaml .yml .toml .sh .csv .tsv` files and extensionless text files, and in absolute symlinks. Binary files, logs and database backups under `backups/` are copied unchanged, so a restored backup still has the old paths.
+- It builds the profile in a staging folder, checks it (row counts per table equal, `PRAGMA integrity_check`, full-text indexes, no old path left), then puts it in place, adopts the model connections into the instance and prints the command that starts FloydBot on the new data folder. A failed check leaves nothing behind. Running it again into a profile that already holds data is refused; use `--profile-name` or an empty folder. API keys stay in the Keychain under the same connection ids.
+- Then stop the old FloydBot, which still owns port 8815 (`.venv/bin/python installer/install_service.py uninstall --yes` removes its launch agent and keeps your data), and install it on the new folder: `FLOYDBOT_DATA=data .venv/bin/python installer/install_service.py`. A FloydBot already running on the new folder needs a restart to open the new profile.
 
 ## Set it up
 
@@ -122,7 +159,7 @@ Open **My bots → Profile → Memory & routines**. Edit Identity, Soul, About y
 
 Enable **Continuous work** and choose your interval and workspace to run check-ins with the page closed. **Pause** stops the recurring routine and its active check-in, including delegated work. **Check now** performs one check-in. A busy bot does not start an overlapping heartbeat. The routine survives a service restart and uses that bot’s owner-selected model. First-run setup ends after a successful run; startup notes are read again after restarting the service. Interrupted work is recorded honestly and the next check-in can inspect it before continuing.
 
-The Mac must remain awake, connected and logged into the service account. FLOYDBOT runs as launchd service `com.floyd.floydbot` on port 8815 with data in `~/.floydbot`. This is a persistent scheduler; the acceptance test proves two unattended live check-ins across a restart, not an elapsed 24-hour soak.
+The Mac must remain awake, connected and logged into the service account. FLOYDBOT runs as launchd service `com.floyd.floydbot` on port 8815 with its data folder (`data/` in the checkout unless `FLOYDBOT_DATA` is set). This is a persistent scheduler; the acceptance test proves two unattended live check-ins across a restart, not an elapsed 24-hour soak.
 
 ## Caching and spending
 
@@ -152,7 +189,7 @@ Standard username/password forms are supported. Optional field selectors handle 
 | `floydbot/native_helper.swift` | Compiled on demand for Accessibility/CGEvent, EventKit, Contacts, Vision OCR, PDF text, ScreenCaptureKit and Apple Speech |
 | `web/core.js` | Routing, drafts, SSE, message actions, library, tasks and notifications |
 | `web/` | Responsive browser interface |
-| `tools/install_service.py` | Persistent macOS user service setup |
+| `installer/install_service.py` | Persistent macOS user service setup |
 
 ## Testing
 

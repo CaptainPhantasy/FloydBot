@@ -5,7 +5,7 @@ import base64,hashlib,io,json,math,re,sys,tempfile,threading,time
 from pathlib import Path
 from http.server import ThreadingHTTPServer
 from PIL import Image,ImageDraw
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1] / 'platform'))
 from floydbot.server import make_server
 from safari_workflows import Browser,ROOT,OUT,DIMENSIONS
 from safari_logins import automation_pids

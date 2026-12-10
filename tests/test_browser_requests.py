@@ -1,5 +1,6 @@
 """Exercise the browser check at the actual HTTP command boundary."""
 import json
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -87,10 +88,11 @@ class BrowserRequestsTest(unittest.TestCase):
                 'other.example:8448': {'Handlers': {'/': {'Proxy': 'http://remote.example:' + str(self.server.server_port)}}},
             },
         }
-        with patch('floydbot.server.shutil.which', return_value='/installed/tailscale'), \
-             patch('floydbot.server.subprocess.check_output', return_value=json.dumps(config).encode()) as status:
+        listing = subprocess.CompletedProcess([], 0, json.dumps(config), '')
+        with patch('floydbot.tailscale.find_cli', return_value='/installed/tailscale'), \
+             patch('floydbot.tailscale.run', return_value=listing) as status:
             self.server.browser_origins = browser_origins(self.server.server_port)
-        status.assert_called_once()
+        status.assert_called_once_with('/installed/tailscale', 'serve', 'status', '--json')
         target = self.root / 'phone.txt'
         code, result = self.post('file-save', {'path': str(target), 'content': 'Phone route works.'},
                                  {'Origin': 'https://' + host, 'Sec-Fetch-Site': 'same-origin', 'Host': host})
@@ -105,7 +107,7 @@ class BrowserRequestsTest(unittest.TestCase):
         for value in ['', 'null', 'https://', 'https://user:password@localhost', 'https://localhost:bad',
                       'https://localhost:0', 'https://localhost:99999', 'https://localhost other.example']:
             with self.subTest(value=value): self.assertIsNone(_origin(value))
-        with patch('floydbot.server.shutil.which', return_value='/installed/tailscale'), \
-             patch('floydbot.server.subprocess.check_output', side_effect=OSError('Not available')):
+        with patch('floydbot.tailscale.find_cli', return_value='/installed/tailscale'), \
+             patch('floydbot.tailscale.run', side_effect=OSError('Not available')):
             origins = browser_origins(self.server.server_port)
         self.assertEqual(origins, self.server.browser_origins)

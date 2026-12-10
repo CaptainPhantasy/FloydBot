@@ -33,7 +33,7 @@ class LoopGuardTest(unittest.TestCase):
         self.assertEqual(repeats(turns), 2)
 
     def test_every_read_name_is_an_advertised_safari_tool(self):
-        catalog = json.load(open(Path(__file__).resolve().parents[1] / 'floydbot/safari-tools.json'))
+        catalog = json.load(open(Path(__file__).resolve().parents[1] / 'platform/floydbot/safari-tools.json'))
         names = {'safari_' + t['name'] for t in (catalog if isinstance(catalog, list) else catalog['tools'])}
         self.assertLessEqual(Engine.PAGE_READS, names)
 

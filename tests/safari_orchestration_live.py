@@ -3,7 +3,7 @@ Reuses only the owner's existing approved connection and selected model.
 """
 import json,os,sys,tempfile,threading,time,urllib.request
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1] / 'platform'))
 from floydbot.server import make_server
 from floydbot import bots
 from floydbot.providers import selection

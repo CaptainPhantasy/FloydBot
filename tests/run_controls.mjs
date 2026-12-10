@@ -29,8 +29,9 @@ const port = await new Promise(resolve => {
   const probe = net.createServer();
   probe.listen(0, '127.0.0.1', () => { const value = probe.address().port; probe.close(() => resolve(value)); });
 });
+execFileSync(path.join(repo, '.venv/bin/python'), ['-m','floydbot.server','--data-dir',data,'--create-profile','owner/main'], {env:{...process.env, PYTHONPATH:path.join(repo,'platform')}, stdio:'ignore'});
 const server = spawn(path.join(repo, '.venv/bin/python'), ['-m', 'floydbot.server', '--port', String(port), '--data-dir', data],
-  {cwd: repo, stdio: ['ignore', 'pipe', 'pipe']});
+  {cwd: path.join(repo, 'platform'), stdio: ['ignore', 'pipe', 'pipe']});
 let logs = '';
 server.stdout.on('data', chunk => { logs += chunk; });
 server.stderr.on('data', chunk => { logs += chunk; });

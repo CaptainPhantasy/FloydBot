@@ -1,7 +1,7 @@
 // End-to-end chat thread flow against a real FloydBot server and a fixture model, driven in jsdom.
 // jsdom has no layout engine: this proves behavior, DOM structure and the CSS cascade, not pixels.
 import http from 'node:http';
-import {spawn} from 'node:child_process';
+import {spawn, execFileSync} from 'node:child_process';
 import {mkdtemp} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -41,7 +41,8 @@ const fixture = http.createServer(async (req,res) => {
 });
 await new Promise(r=>fixture.listen(0,'127.0.0.1',r));
 const dataDir=await mkdtemp(path.join(tmpdir(),'fb-data-')), workspace=await mkdtemp(path.join(tmpdir(),'fb-work-'));
-const server=spawn(python,['-m','floydbot.server','--port','0','--data-dir',dataDir],{cwd:repo,stdio:['ignore','pipe','pipe']});
+execFileSync(python, ['-m','floydbot.server','--data-dir',dataDir,'--create-profile','owner/main'], {env:{...process.env, PYTHONPATH:path.join(repo,'platform')}, stdio:'ignore'});
+const server=spawn(python,['-m','floydbot.server','--port','0','--data-dir',dataDir],{cwd:path.join(repo,'platform'),stdio:['ignore','pipe','pipe']});
 let base='';
 await new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(Error('no start')),15000);server.stdout.on('data',c=>{const m=String(c).match(/http:\/\/127\.0\.0\.1:(\d+)/);if(m){base='http://127.0.0.1:'+m[1];clearTimeout(t);resolve();}});});
 const api=async(u,d)=>{const r=await fetch(base+u,{method:d===undefined?'GET':'POST',headers:{'Content-Type':'application/json'},body:d===undefined?undefined:JSON.stringify(d)});const j=await r.json();if(!r.ok)throw Error(j.error);return j;};

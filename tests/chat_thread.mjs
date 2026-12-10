@@ -1,7 +1,7 @@
 // Visual check of the two-sided chat thread in real Chrome at phone, tablet and desktop sizes.
 // Run on the Mac: node tests/chat_thread.mjs   Screenshots land in evidence/chat-thread/.
 import http from 'node:http';
-import {spawn} from 'node:child_process';
+import {spawn, execFileSync} from 'node:child_process';
 import {mkdtemp, mkdir} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -38,7 +38,8 @@ const fixture = http.createServer(async (req, res) => {
 await new Promise(r => fixture.listen(0, '127.0.0.1', r));
 const dataDir = await mkdtemp(path.join(tmpdir(), 'floydbot-chat-data-'));
 const workspace = await mkdtemp(path.join(tmpdir(), 'floydbot-chat-work-'));
-const server = spawn(python, ['-m','floydbot.server','--port','0','--data-dir',dataDir], {cwd:repo, stdio:['ignore','pipe','pipe']});
+execFileSync(python, ['-m','floydbot.server','--data-dir',dataDir,'--create-profile','owner/main'], {env:{...process.env, PYTHONPATH:path.join(repo,'platform')}, stdio:'ignore'});
+const server = spawn(python, ['-m','floydbot.server','--port','0','--data-dir',dataDir], {cwd:path.join(repo,'platform'), stdio:['ignore','pipe','pipe']});
 let base = '';
 await new Promise((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error('FloydBot did not start')), 15000);

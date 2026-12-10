@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {contrast,palette}=require('../web/readability.js');
+const {contrast,palette}=require('../platform/web/readability.js');
 assert.equal(contrast([0,0,0],[255,255,255]),21);
 assert.equal(contrast([42,42,42],[42,42,42]),1);
 assert.ok(Math.abs(contrast([119,119,119],[255,255,255])-4.478)<.001);

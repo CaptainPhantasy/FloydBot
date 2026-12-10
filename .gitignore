@@ -25,3 +25,6 @@ tools/inspect_grokbot.py
 *.floydbot-backup-*
 
 .runtime-cache/
+
+# Each install keeps its users, profiles and bots here. Never committed.
+data/

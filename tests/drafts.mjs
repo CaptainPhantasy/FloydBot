@@ -1,7 +1,7 @@
 /* Isolated regression: drafts stay with the chat where they were typed. */
 import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {spawn, execFileSync} from 'node:child_process';
 import {mkdtemp, rm} from 'node:fs/promises';
 import net from 'node:net';
 import {tmpdir} from 'node:os';
@@ -15,8 +15,9 @@ const port = await new Promise(resolve => {
   const probe = net.createServer();
   probe.listen(0, '127.0.0.1', () => { const value = probe.address().port; probe.close(() => resolve(value)); });
 });
+execFileSync(path.join(repo, '.venv/bin/python'), ['-m','floydbot.server','--data-dir',data,'--create-profile','owner/main'], {env:{...process.env, PYTHONPATH:path.join(repo,'platform')}, stdio:'ignore'});
 const server = spawn(path.join(repo, '.venv/bin/python'), ['-m', 'floydbot.server', '--port', String(port), '--data-dir', data],
-  {cwd: repo, stdio: ['ignore', 'pipe', 'pipe']});
+  {cwd: path.join(repo, 'platform'), stdio: ['ignore', 'pipe', 'pipe']});
 let logs = '';
 server.stdout.on('data', chunk => { logs += chunk; });
 server.stderr.on('data', chunk => { logs += chunk; });

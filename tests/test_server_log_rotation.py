@@ -14,7 +14,7 @@ class ServerLogRotationTest(unittest.TestCase):
     def run_main(self, argv):
         with patch.object(sys, 'argv', ['floydbot.server', *argv]), \
              patch.object(server, 'rotate_logs') as rotate, \
-             patch.object(server, 'make_server', side_effect=Stop):
+             patch.object(server, 'make_platform_server', side_effect=Stop):
             with self.assertRaises(Stop):
                 server.main()
         return rotate

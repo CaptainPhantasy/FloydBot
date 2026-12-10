@@ -2,12 +2,12 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const ctx={window:{markdownit:require('../web/vendor/markdown-it-14.1.0.min.js')}};
+const ctx={window:{markdownit:require('../platform/web/vendor/markdown-it-14.1.0.min.js')}};
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync('web/vendor/highlight-11.11.1.min.js','utf8')+'\nwindow.hljs=hljs;',ctx);
-vm.runInContext(fs.readFileSync('web/vendor/katex-0.16.22/katex.min.js','utf8'),Object.assign(ctx,{module:undefined,exports:undefined}));
+vm.runInContext(fs.readFileSync('platform/web/vendor/highlight-11.11.1.min.js','utf8')+'\nwindow.hljs=hljs;',ctx);
+vm.runInContext(fs.readFileSync('platform/web/vendor/katex-0.16.22/katex.min.js','utf8'),Object.assign(ctx,{module:undefined,exports:undefined}));
 if(!ctx.window.katex&&ctx.katex)ctx.window.katex=ctx.katex;
-vm.runInContext(fs.readFileSync('web/markdown.js','utf8'),ctx);
+vm.runInContext(fs.readFileSync('platform/web/markdown.js','utf8'),ctx);
 const render=ctx.renderMarkdown;
 
 const py=render('```python\ndef ready():\n    return True\n```');

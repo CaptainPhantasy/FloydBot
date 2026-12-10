@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-MODULE_PATH = Path(__file__).resolve().parents[1] / 'tools/install_service.py'
+MODULE_PATH = Path(__file__).resolve().parents[1] / 'installer/install_service.py'
 SPEC = importlib.util.spec_from_file_location('floydbot_install_service', MODULE_PATH)
 installer = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(installer)
@@ -26,6 +26,9 @@ class InstallServiceTest(unittest.TestCase):
         self.legacy_agent = self.agents / 'com.floyd.floydbot-preview.plist'
         self.legacy_data = self.home / '.floydbot-preview'
         with patch.dict(os.environ, {'FLOYDBOT_PORT': '', 'FLOYDBOT_DATA': ''}):
+            self.defaults = installer.service_config(self.home)
+        # The default data folder is the checkout's own data/, which no test may create: use one in the temp home.
+        with patch.dict(os.environ, {'FLOYDBOT_PORT': '', 'FLOYDBOT_DATA': str(self.home / 'data')}):
             self.config = installer.service_config(self.home)
 
     def tearDown(self):
@@ -38,7 +41,7 @@ class InstallServiceTest(unittest.TestCase):
 
     def test_empty_environment_uses_documented_defaults(self):
         self.assertEqual(self.config['port'], '8815')
-        self.assertEqual(self.config['data_dir'], self.home / '.floydbot')
+        self.assertEqual(self.defaults['data_dir'], MODULE_PATH.parent.parent / 'data')   # <repo>/data
         self.assertEqual(self.target, self.config['target'])
         self.assertEqual(self.legacy_agent, self.config['legacy_agent'])
         self.assertEqual(self.legacy_data, self.config['legacy_data'])
@@ -80,10 +83,11 @@ class InstallServiceTest(unittest.TestCase):
             installer.refuse_legacy_agent(self.legacy_agent, self.legacy_data, self.config['data_dir'])
         message = str(caught.exception)
         bootout = f'launchctl bootout gui/$UID {self.legacy_agent}'
-        copy = f'cp -R {self.legacy_data} {self.config["data_dir"]}'
+        migrate = installer.migrate_command(self.legacy_data, self.config['data_dir'])
         self.assertIn(bootout, message)
-        self.assertIn(copy, message)
-        self.assertLess(message.index(bootout), message.index(copy), 'the legacy service must stop before its data is copied')
+        self.assertIn(migrate, message)
+        self.assertNotIn('cp -R', message)   # a copy would leave the old layout, which the server refuses
+        self.assertLess(message.index(bootout), message.index(migrate), 'the legacy service must stop before its data is moved')
         self.assertIn('Confirm its process has exited', message)
         self.assertIn('may fail if it is not loaded', message)
         self.assertIn('port 8815', message)
@@ -108,8 +112,9 @@ class InstallServiceTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as caught:
             installer.refuse_legacy_agent(self.legacy_agent, self.legacy_data, self.config['data_dir'])
         message = str(caught.exception)
-        self.assertIn(f'FLOYDBOT_DATA={self.legacy_data}', message)
-        self.assertNotIn(f'cp -R {self.legacy_data} {self.config["data_dir"]}', message)
+        self.assertIn(f'{installer.migrate_command(self.legacy_data, self.config["data_dir"])} --profile-name Preview', message)
+        self.assertNotIn('cp -R', message)
+        self.assertNotIn(f'FLOYDBOT_DATA={self.legacy_data}', message)   # the old layout cannot be started on as it is
         self.assertTrue(self.legacy_agent.exists())
 
     def test_identical_existing_agent_reports_already_installed(self):
@@ -162,7 +167,8 @@ class InstallServiceTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as caught:
             installer.check_legacy_data(self.legacy_data, self.config['data_dir'])
         message = str(caught.exception)
-        self.assertIn(f'cp -R {self.legacy_data} {self.config["data_dir"]}', message)
+        self.assertIn(installer.migrate_command(self.legacy_data, self.config['data_dir']), message)
+        self.assertNotIn('cp -R', message)
         self.assertIn('Then re-run this installer', message)
         self.assertIn('no service was installed', message)
         self.assertTrue((self.legacy_data / 'chat.json').exists())
@@ -180,8 +186,9 @@ class InstallServiceTest(unittest.TestCase):
         message = stderr.getvalue()
         self.assertIn(str(self.legacy_data), message)
         self.assertIn(str(self.config['data_dir']), message)
-        self.assertIn(f'FLOYDBOT_DATA={self.legacy_data}', message)
-        self.assertIn('copied, merged or deleted', message)
+        self.assertIn('migrate.py', message)
+        self.assertNotIn(f'FLOYDBOT_DATA={self.legacy_data}', message)
+        self.assertIn('moved, merged or deleted', message)
         self.assertTrue((self.legacy_data / 'chat.json').exists())
         self.assertEqual((self.config['data_dir'] / 'keep.txt').read_text(), 'keep')
 
@@ -200,14 +207,33 @@ class InstallServiceTest(unittest.TestCase):
         with patch.dict(os.environ, {'FLOYDBOT_PORT': '', 'FLOYDBOT_DATA': str(data)}), \
              patch.object(installer.Path, 'home', return_value=self.home), \
              patch.object(installer.subprocess, 'run', return_value=SimpleNamespace(returncode=0, stdout='', stderr='')), \
+             patch.object(installer, 'open_app') as open_app, \
              redirect_stdout(StringIO()), redirect_stderr(StringIO()):
             self.assertEqual(installer.main(['install']), 0)
+        open_app.assert_called_once()   # a fresh install opens the app, which shows the first-run setup
         plist = plistlib.loads(self.target.read_bytes())
         logs = self.home / 'Library' / 'Logs' / 'FloydBot'
         self.assertEqual(plist['StandardOutPath'], str(logs / 'server.log'))
         self.assertEqual(plist['StandardErrorPath'], str(logs / 'server-error.log'))
         self.assertTrue(logs.is_dir())
         self.assertTrue(data.is_dir())
+
+    def test_a_relative_data_directory_is_made_absolute_before_the_plist_is_written(self):
+        # launchd starts the service in <repo>/platform: a relative --data-dir would open <repo>/platform/data, not the folder checked.
+        work = Path(self.temp.name).resolve() / 'work'
+        work.mkdir()
+        before = os.getcwd()
+        os.chdir(work)
+        self.addCleanup(os.chdir, before)
+        with patch.dict(os.environ, {'FLOYDBOT_PORT': '', 'FLOYDBOT_DATA': 'data'}), \
+             patch.object(installer.Path, 'home', return_value=self.home), \
+             patch.object(installer.subprocess, 'run', return_value=SimpleNamespace(returncode=0, stdout='', stderr='')), \
+             patch.object(installer, 'open_app'), \
+             redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            self.assertEqual(installer.main(['install']), 0)
+        arguments = plistlib.loads(self.target.read_bytes())['ProgramArguments']
+        self.assertEqual(arguments[arguments.index('--data-dir') + 1], str(work / 'data'))
+        self.assertTrue((work / 'data').is_dir())
 
     def test_status_reports_loaded_and_missing_service(self):
         with patch.object(installer.subprocess, 'run', return_value=SimpleNamespace(returncode=0)):

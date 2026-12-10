@@ -4,7 +4,7 @@ Creates one named verification bot/chat and a local-only browser form fixture.
 import json,os,sys,subprocess,threading,time,urllib.parse,urllib.request,tempfile
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1] / 'platform'))
 from safari_workflows import Browser,ROOT,OUT
 BASE='http://127.0.0.1:'+(os.environ.get('FLOYDBOT_PORT') or '8815')+'/'
 TEXT='FLOYDBOT Safari form control verified'
