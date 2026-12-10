@@ -17,7 +17,7 @@ from unittest.mock import patch
 
 from floydbot import bots, instance as instance_module, providers
 from floydbot.instance import AccessDenied, Instance, LegacyDataRoot, NotFound, slugify
-from floydbot.server import make_platform_server, shutdown_server
+from floydbot.server import make_platform_server, make_server, shutdown_server
 from floydbot.store import Store, uid
 from tests.test_runtime import Fixture
 
@@ -382,6 +382,43 @@ class ProfileDataTest(PlatformCase):
         self.assertEqual(titles('alice', 'work'), ['Work chat'])
         self.assertEqual(alice_work.call('POST', '/api/instance/session', {'user_id': 'alice', 'profile_id': 'main'})[0], 200)
         self.assertEqual([c['title'] for c in alice_work.call('GET', '/api/state')[1]['chats']], ['Only in alice/main'])
+
+    def test_a_page_bound_to_another_profile_is_refused_and_writes_nothing(self):
+        # Every tab of a browser shares one session cookie. Another tab switched it to Bob; this page still thinks it is Alice's.
+        self.add_user('Alice')
+        self.add_user('Bob')
+        tab = self.sign_in('alice')
+        self.assertEqual(tab.call('POST', '/api/instance/session', {'user_id': 'bob'})[0], 200)
+        stale, current = {'X-FloydBot-Profile': 'alice/main'}, {'X-FloydBot-Profile': 'bob/main'}
+        refused = (409, {'error': 'profile_changed'})
+        self.assertEqual(tab.call('POST', '/api/settings', {'theme': 'light'}, headers=stale), refused)
+        self.assertEqual(tab.call('GET', '/api/state', headers=stale), refused)
+        self.assertEqual(tab.call('POST', '/api/upload', headers={**stale, 'X-Filename': 'note.txt', 'Content-Type': 'text/plain'}, raw=b'hello'), refused)
+        self.assertEqual(tab.call('POST', '/api/instance/sharing', {'share_all': True}, headers=stale), refused)
+        self.assertEqual(tab.call('GET', '/api/state')[1]['settings']['theme'], 'dark')   # nothing reached Bob's settings
+        self.assertFalse((self.root / 'users' / 'bob' / 'profiles' / 'main' / 'attachments').exists())
+        self.assertFalse(self.platform.instance.sharing('bob')['share_all'])
+        # The page that is on Bob's profile, and a caller that names none (curl, media links, older pages), are served.
+        self.assertEqual(tab.call('GET', '/api/state', headers=current)[0], 200)
+        self.assertEqual(tab.call('POST', '/api/settings', {'theme': 'light'}, headers=current)[0], 200)
+        self.assertEqual(tab.call('GET', '/api/state')[1]['settings']['theme'], 'light')
+        # A stale page can still find out who is signed in, and can still switch or sign out: that is how it recovers.
+        self.assertEqual(tab.call('GET', '/api/instance/state', headers=stale)[1]['session'], {'user_id': 'bob', 'profile_id': 'main'})
+        self.assertEqual(tab.call('POST', '/api/instance/session', {'user_id': 'alice'}, headers=current)[0], 200)
+        self.assertEqual(tab.call('DELETE', '/api/instance/session', headers=stale)[0], 200)
+
+    def test_the_single_profile_server_does_not_look_at_the_header(self):
+        with tempfile.TemporaryDirectory() as tmp, patch('floydbot.server.shutil.which', return_value=None):
+            server = make_server(0, Path(tmp) / 'data')
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            status, _ = Client('http://127.0.0.1:%d' % server.server_port).call('GET', '/api/state', headers={'X-FloydBot-Profile': 'nobody/nowhere'})
+            self.assertEqual(status, 200)
+        finally:
+            server.shutdown()
+            thread.join()
+            shutdown_server(server, timeout=5)
 
     def test_a_user_cannot_trash_other_profiles_or_the_instance(self):
         self.add_user('Alice')

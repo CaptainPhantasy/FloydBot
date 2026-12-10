@@ -226,11 +226,12 @@ async function toggleDictation() {
       const blob = new Blob(recordedChunks, {type});
       const saved = await new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest(); xhr.open('POST', '/api/upload');
+        for (const [name, value] of Object.entries(profileHeaders())) xhr.setRequestHeader(name, value);
         xhr.setRequestHeader('X-Filename', encodeURIComponent('dictation.' + (type.includes('mp4') ? 'm4a' : 'webm')));
         if (chatId) xhr.setRequestHeader('X-Chat-Id', chatId);
         xhr.setRequestHeader('X-Purpose', 'dictation');
         xhr.setRequestHeader('Content-Type', type);
-        xhr.onload = () => { try { const d = JSON.parse(xhr.responseText); xhr.status >= 400 ? reject(new Error(d.error || 'Upload failed')) : resolve(d); } catch (e) { reject(e); } };
+        xhr.onload = () => { try { const d = JSON.parse(xhr.responseText); if (profileRefused(xhr.status, d)) throw new Error('FloydBot is on another profile now. Reloading…'); xhr.status >= 400 ? reject(new Error(d.error || 'Upload failed')) : resolve(d); } catch (e) { reject(e); } };
         xhr.onerror = () => reject(new Error('Upload failed')); xhr.send(blob);
       });
       toast('Transcribing…');

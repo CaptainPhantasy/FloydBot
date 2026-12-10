@@ -446,6 +446,72 @@ class MigrationTest(PlatformCase):
             self.assertIsNone(db.execute("SELECT 1 FROM documents WHERE id='after-count'").fetchone())
 
 
+class LiveServerWritesDuringMigrationTest(MigrationCase):
+    """The old server keeps running while it is copied, so it may make a file between any two steps."""
+
+    def make_artifact(self, name):
+        """What a live server does: a file in the Store folder and its row. Raw SQL, so the old install is not swept or changed otherwise."""
+        path = self.old.store / 'artifacts' / 'live' / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('made while migrating: %s\n' % path)
+        with closing(sqlite3.connect(self.old.store / 'floydbot.sqlite3')) as db:
+            db.execute('INSERT INTO artifacts(id, chat_id, bot_id, path, mime, kind, title, created) VALUES(?,?,?,?,?,?,?,?)',
+                       ('live-' + name, 'chat-1', 'psi', str(path), 'text/plain', 'file', name, time.time()))
+            db.commit()
+        return path
+
+    def test_a_file_made_just_before_the_database_snapshot_arrives_with_its_row(self):
+        real = migrate.snapshot_database
+
+        def a_file_appears_then_the_snapshot(source, destination):
+            self.make_artifact('late.txt')
+            return real(source, destination)
+        with patch.object(migrate, 'snapshot_database', a_file_appears_then_the_snapshot):
+            code, out, err = self.migrate()
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertNotIn('FAIL', out)
+        late = self.profile / 'artifacts' / 'live' / 'late.txt'
+        self.assertEqual(late.read_text(), 'made while migrating: %s\n' % late)   # there, and its own path rewritten
+        with closing(sqlite3.connect(self.profile / 'floydbot.sqlite3')) as db:
+            self.assertEqual(db.execute("SELECT path FROM artifacts WHERE id='live-late.txt'").fetchone()[0], str(late))
+
+    def test_a_file_the_bulk_copy_missed_is_copied_again_from_the_old_install(self):
+        self.make_artifact('missed.txt')
+        real = migrate.copy_tree
+
+        def copy_that_loses_one(source, target, skip=(), totals=None):
+            result = real(source, target, skip, totals)
+            (target / 'artifacts' / 'live' / 'missed.txt').unlink(missing_ok=True)   # only the top-level call has this path
+            return result
+        with patch.object(migrate, 'copy_tree', copy_that_loses_one):
+            code, out, err = self.migrate()
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertTrue((self.profile / 'artifacts' / 'live' / 'missed.txt').is_file())
+
+    def test_a_file_that_is_truly_gone_stops_the_migration_before_anything_is_put_in_place_and_a_rerun_works(self):
+        path = self.make_artifact('doomed.txt')
+        real = migrate.copy_tree
+
+        def the_server_deletes_it_before_the_copy_reaches_it(source, target, skip=(), totals=None):
+            path.unlink(missing_ok=True)
+            return real(source, target, skip, totals)
+        with patch.object(migrate, 'copy_tree', the_server_deletes_it_before_the_copy_reaches_it):
+            code, out, err = self.migrate()
+        self.assertEqual(code, 1, out)
+        self.assertIn('doomed.txt', out)
+        self.assertIn('nothing was put in place', out)
+        self.assertFalse(self.to.exists(), 'no profile, no staging folder and no new root are left behind')
+        path.write_text('back again\n')
+        code, out, err = self.migrate()   # nothing was published, so a rerun is not refused
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertTrue((self.profile / 'artifacts' / 'live' / 'doomed.txt').is_file())
+
+    def test_a_row_that_already_points_at_a_missing_file_does_not_stop_a_migration(self):
+        self.make_artifact('already-gone.txt').unlink()   # dangling in the old install before the migration began
+        code, out, err = self.migrate()
+        self.assertEqual((code, err), (0, ''), out)
+
+
 class RewriterTest(unittest.TestCase):
     def rewriter(self, root='/Volumes/Storage/FLOYDBOT-data', new='/new/users/d/profiles/main'):
         with patch.object(migrate.Path, 'resolve', lambda self, strict=False: self):
@@ -559,6 +625,20 @@ class InstallerRefusesOldLayoutTest(unittest.TestCase):
             self.assertEqual(installer.main(['install']), 0)
         self.assertIn('--from %s --to %s' % (self.home / '.floydbot', self.home / 'fresh'), err.getvalue())
         self.assertEqual(snapshot(self.home / '.floydbot'), before)
+
+    @unittest.skipUnless(shutil.which('zsh'), 'the Start command is a zsh script')
+    def test_the_start_command_reads_a_relative_data_root_from_where_it_was_typed_like_the_installer_does(self):
+        checkout = self.home / 'checkout'   # a copy, so nothing here can touch the real repository
+        (checkout / 'installer').mkdir(parents=True)
+        for name in ('Start FLOYDBOT.command', 'install_service.py'): shutil.copy2(REPO / 'installer' / name, checkout / 'installer' / name)
+        os.symlink(REPO / 'platform', checkout / 'platform')
+        here = self.home / 'elsewhere'
+        Store(here / 'old-store').close()
+        result = subprocess.run(['zsh', str(checkout / 'installer' / 'Start FLOYDBOT.command')], cwd=here, capture_output=True, text=True,
+                                timeout=60, env={**os.environ, 'FLOYDBOT_DATA': 'old-store', 'FLOYDBOT_PORT': '1'})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('--from %s' % (here / 'old-store'), result.stderr + result.stdout)
+        self.assertFalse((checkout / 'old-store').exists())   # the folder named is the one beside the caller, not one in the checkout
 
     def test_the_default_data_root_is_the_repository_data_folder(self):
         with patch.dict(os.environ, {'FLOYDBOT_DATA': ''}):

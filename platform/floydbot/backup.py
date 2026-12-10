@@ -20,6 +20,36 @@ def _manifest(store):
                        'tables': list(TABLES), 'directories': list(DIRECTORIES)}, indent=2)
 
 
+def _write_connections(store, folder):
+    """This user's model connections, as configuration only.
+
+    They live in the instance, not in the profile database. A key is never part of one: it stays in
+    the Keychain under the connection's id, so putting the same id back is what makes the key apply again.
+    """
+    if store.instance is None: return
+    bodies = [{k: v for k, v in body.items() if k != 'api_key'} for body in store.instance.connections_owned(store.user_id)]
+    (folder / 'connections.json').write_text(json.dumps(bodies, indent=2))
+
+
+def _read_connections(root):
+    path = Path(root) / 'connections.json'
+    if not path.is_file(): return []   # a backup from a single-profile install has none
+    bodies = json.loads(path.read_text())
+    if not isinstance(bodies, list): raise ValueError('The backup has damaged connection records.')
+    return [{k: v for k, v in body.items() if k != 'api_key'} for body in bodies if isinstance(body, dict) and body.get('id')]
+
+
+def _restore_connections(store, bodies):
+    """Add back the connections this user had. Nothing is ever replaced or removed: one that is already
+    there is left as it is, and an id that someone else owns is skipped."""
+    if store.instance is None: return {'restored': [], 'skipped': []}
+    identities = [str(body['id']) for body in bodies]
+    present = {identity for identity in identities if store.instance.connection_owner(identity) is not None}
+    kept = set(store.instance.adopt_connections(store.user_id, bodies))
+    return {'restored': [i for i in identities if i in kept and i not in present],
+            'skipped': [i for i in identities if i not in kept]}
+
+
 def create(store):
     folder = store.directory / 'backups'
     folder.mkdir(exist_ok=True, mode=0o700)
@@ -45,6 +75,7 @@ def create(store):
                 source = store.directory / directory
                 if source.is_dir():
                     shutil.copytree(source, root / directory, symlinks=False)
+            _write_connections(store, root)
             (root / 'manifest.json').write_text(_manifest(store))
             with zipfile.ZipFile(temporary, 'w', zipfile.ZIP_DEFLATED) as archive:
                 for file in root.rglob('*'):
@@ -193,6 +224,7 @@ def restore(store, archive_path, confirm):
         if manifest.get('app') != APP: raise ValueError('This is not a FLOYDBOT backup.')
         if int(manifest.get('schema_version', 0)) > store._version():
             raise ValueError('This backup needs a newer FLOYDBOT version.')
+        connections = _read_connections(root)   # read before anything is replaced, so a damaged record stops the restore early
         source = sqlite3.connect(root / 'floydbot.sqlite3')
         source.row_factory = sqlite3.Row
         restored = {}
@@ -210,6 +242,7 @@ def restore(store, archive_path, confirm):
                     current = store.directory / directory
                     if current.is_dir():
                         shutil.copytree(current, safety / directory, dirs_exist_ok=True, symlinks=False)
+                _write_connections(store, safety)
                 (safety / 'manifest.json').write_text(_manifest(store))
                 with store.db:
                     for table in TABLES:
@@ -233,6 +266,8 @@ def restore(store, archive_path, confirm):
                     if target_dir.exists():
                         shutil.rmtree(target_dir)
                     shutil.copytree(source_dir, target_dir, symlinks=False)
+            restored_connections = _restore_connections(store, connections)   # last, so a restore that rolled back adds nothing
+            store._adopt_providers()   # a backup made before connections moved to the instance has them in the profile database
         finally:
             source.close()
     finally:
@@ -252,6 +287,6 @@ def restore(store, archive_path, confirm):
         local_models.recover(store)
     except Exception:
         pass
-    return {'restored': restored, 'safety_copy': str(safety),
+    return {'restored': restored, 'connections': restored_connections, 'safety_copy': str(safety),
             'interrupted': [run['id'] for run in changed],
             'note': 'Restart the service to reload all caches.'}

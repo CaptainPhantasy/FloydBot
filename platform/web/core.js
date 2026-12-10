@@ -752,12 +752,14 @@ async function uploadFiles(files) {
     await new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open('POST', '/api/upload');
+      for (const [name, value] of Object.entries(profileHeaders())) xhr.setRequestHeader(name, value);
       xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name));
       if (currentChat) xhr.setRequestHeader('X-Chat-Id', currentChat);
       xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
       xhr.onload = () => {
         try {
           const data = JSON.parse(xhr.responseText);
+          if (profileRefused(xhr.status, data)) throw new Error('FloydBot is on another profile now. Reloading…');
           if (xhr.status >= 400) throw new Error(data.error || 'Upload failed');
           if (currentChat !== targetChat) { chip.remove(); throw new Error('The conversation changed. Attach the file again.'); }
           attachments.push({name:data.name, path:data.path, mime:data.mime, bytes:data.bytes, artifact_id:data.artifact?.id || ''});

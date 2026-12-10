@@ -1,11 +1,24 @@
 const $ = (s) => document.querySelector(s);
 const esc = (s = '') => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let state, currentChat = null, currentView = 'chat', attachments = [], archived = false, activeRun = null, polling = false;
+// Every tab of a browser shares one session cookie, so a switch in another tab moves this page's requests to another profile.
+// The page therefore says which profile it loaded ("user/profile") with each /api request, and the server refuses the rest.
+let boundProfile = '', reloadingForProfile = false;
+const bindProfile = session => { boundProfile = session ? session.user_id + '/' + session.profile_id : ''; };
+const profileHeaders = (headers = {}) => boundProfile ? {...headers, 'X-FloydBot-Profile': boundProfile} : headers;
+function profileChanged() {   // reload onto the current profile; the page that comes up says why
+  if (reloadingForProfile) return;
+  reloadingForProfile = true;
+  try { sessionStorage.setItem('floydbot-profile-moved', '1'); } catch {}
+  location.reload();
+}
+function profileRefused(status, result) { return status === 409 && result?.error === 'profile_changed' && (profileChanged(), true); }
 async function api(path, data) {
-  const response = await fetch('/api/' + path, data === undefined ? {} : {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  const response = await fetch('/api/' + path, data === undefined ? {headers:profileHeaders()} : {method:'POST',headers:profileHeaders({'Content-Type':'application/json'}),body:JSON.stringify(data)});
   const result = await response.json();
   // Another tab signed out, or the session ended: start over at the sign-in picker rather than showing a bare error.
   if (response.status === 401 && result.error === 'signed_out') { location.reload(); throw new Error('Your session ended. Signing in again…'); }
+  if (profileRefused(response.status, result)) throw new Error('FloydBot is on another profile now. Reloading…');
   if (!response.ok) throw new Error(result.error || 'Request failed');
   return result;
 }
@@ -317,7 +330,8 @@ function renderModelLibrary() {
     imports.querySelectorAll('[data-uninstall-import]').forEach(b=>b.onclick=()=>uninstallModel(state.model_imports.find(j=>j.id===b.dataset.uninstallImport)));
     imports.querySelectorAll('[data-remove-import]').forEach(b=>b.onclick=safe(async()=>{await api('model-import-delete',{id:b.dataset.removeImport});await refresh();view('models');toast('Import record removed.');}));
   }
-  if(!catalogSync&&state.providers.some(p=>!p.catalog_checked||Date.now()/1000-p.catalog_checked>=3600)){
+  // Only an owner refreshes a connection's catalog (the server skips shared ones), so a shared connection never counts as stale here.
+  if(!catalogSync&&state.providers.some(p=>p.mine!==false&&(!p.catalog_checked||Date.now()/1000-p.catalog_checked>=3600))){
     syncModelLibrary().then(()=>{if(currentView==='models')renderModelLibrary();}).catch(e=>toast(e.message));
   }
 }

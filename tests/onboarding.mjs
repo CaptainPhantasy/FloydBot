@@ -297,6 +297,43 @@ async function run(vp, browser) {
     await signedInAs(page, 'Ada', 'Home');
     check(tag + 'back in Ada · Home the first bot is there and the other profile’s is not', await botNames(page).then(names => names.includes('Home Bot') && !names.includes('Work Bot')));
 
+    /* ------------------------------------------------ 7b. a second tab follows the first one's profile */
+    const other = await context.newPage();   // not watched for console errors: the refusals provoked below land here
+    other.setDefaultTimeout(15000);
+    await other.goto(instance.base);
+    await signedInAs(other, 'Ada', 'Home');
+    const switchTo = async (user, profileName) => {
+      await chooseFromMenu(page, vp, 'Switch profile');
+      await page.locator('.onb-person', { hasText: user }).click();
+      await page.locator('.onb-person', { hasText: profileName }).click();
+      await signedInAs(page, user, profileName);
+    };
+    await switchTo('Ada', 'Work');
+    await signedInAs(other, 'Ada', 'Work');
+    check(tag + 'a tab left open on another profile reloads onto the new one, and says so', /another tab/i.test(await other.locator('#toast').textContent()));
+    await switchTo('Ada', 'Home');
+    await signedInAs(other, 'Ada', 'Home');
+    await other.evaluate(() => { window.notReloaded = true; });
+    await switchTo('Ada', 'Home');   // the profile it is already on: nothing changed for the other tab
+    await page.waitForTimeout(700);
+    check(tag + 'choosing the profile you are already on does not reload the other tab', await other.evaluate(() => window.notReloaded === true));
+
+    // A change the page was never told about (no broadcast): the server must still refuse what the stale page asks.
+    // The watched page steps aside, so that only the second tab can be caught out (its refusal is not one the test counts).
+    await page.goto('about:blank');
+    const moveSession = profileId => context.request.post(`${instance.base}/api/instance/session`, { headers: { Origin: instance.base }, data: { user_id: 'ada', profile_id: profileId } });
+    const theme = async target => (await api(target, '/api/state')).settings.theme;
+    await moveSession('work');
+    const themeBefore = await theme(other);   // Work's own setting, as the cookie now points there
+    const stale = await other.evaluate(() => api('settings', { theme: 'light' }).then(() => 'saved', e => e.message)).catch(() => 'reloaded mid-call');
+    check(tag + 'a page that is still on the old profile cannot save into the new one', stale !== 'saved');
+    await signedInAs(other, 'Ada', 'Work');   // it reloaded itself onto the current profile
+    check(tag + 'the stale page was told, and the new profile’s settings did not change', /another tab/i.test(await other.locator('#toast').textContent()) && await theme(other) === themeBefore);
+    await moveSession('home');
+    await other.close();
+    await page.goto(instance.base);
+    await signedInAs(page, 'Ada', 'Home');
+
     /* ------------------------------------------------ 8. run setup again */
     await chooseFromMenu(page, vp, 'Run setup again');
     await expect(heading(page)).toHaveText('Set up again for Ada.');
@@ -322,7 +359,7 @@ async function run(vp, browser) {
     check(tag + 'Settings has Run setup again, and closing it returns focus there', await page.evaluate(() => document.activeElement?.id === 'rerun-setup'));
     await page.locator('#phone-setup').click();
     await expect(heading(page)).toHaveText('Open FloydBot on your phone.');
-    await page.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();   // not "Close sidebar", which is still sliding away on a phone
     await expect(page.locator('.onb')).toHaveCount(0);
 
     /* ------------------------------------------------ 9. sign out, and back in through the picker */
@@ -350,6 +387,25 @@ async function run(vp, browser) {
     await expect(card.locator('.share-badge')).toHaveText('Shared by Ada');
     check(tag + 'a shared connection is labelled with its owner and has no edit or delete', await card.getByRole('button', { name: /Edit|Delete/ }).count() === 0 && await page.locator('[data-share-provider]').count() === 0);
     await openView(page, vp, 'models');
+
+    /* Only an owner refreshes a connection's model list, so a shared one that looks old must not make Models ask again and again. */
+    let syncs = 0;
+    const countSync = request => { if (request.url().endsWith('/api/provider-sync')) syncs++; };
+    page.on('request', countSync);
+    await page.route('**/api/state', async route => {
+      const response = await route.fetch(), body = await response.json();
+      body.providers = body.providers.map(p => p.mine === false ? { ...p, catalog_checked: 0 } : p);
+      await route.fulfill({ response, json: body });
+    });
+    await page.evaluate(() => refresh());
+    check(tag + 'the test made the shared connection look stale', await page.evaluate(() => state.providers.some(p => p.mine === false && !p.catalog_checked)));
+    await openView(page, vp, 'models');
+    await page.waitForTimeout(2000);
+    check(tag + 'Models does not keep refreshing a shared connection it cannot refresh', syncs === 0);
+    page.off('request', countSync);
+    await page.unroute('**/api/state');
+    await openView(page, vp, 'models');   // leave the drawer closed on a phone
+
     await chooseFromMenu(page, vp, 'Run setup again');
     await next(page).click();
     await expect(heading(page)).toHaveText('Connect a model.');
@@ -357,7 +413,7 @@ async function run(vp, browser) {
     await page.getByRole('button', { name: 'Use Fixture API' }).click();
     await expect(page.locator('.onb-notice')).toContainText('Fixture API is now your default model.');
     check(tag + 'a shared connection can be chosen as the model in setup', (await api(page, '/api/state')).settings.provider_id !== '');
-    await page.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
 
     check(tag + 'no page errors or console errors', problems.length === 0 && (console.log(problems.join('\n')) || true));
     // exactly the three requests this test refuses on purpose: a wrong passcode to add a profile, a request with no session, a wrong passcode to sign in

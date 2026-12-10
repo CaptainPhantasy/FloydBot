@@ -1,4 +1,6 @@
 #!/bin/zsh
+# A relative FLOYDBOT_DATA means the folder beside where it was typed (as for install_service.py), not one in the checkout.
+[[ -n "$FLOYDBOT_DATA" ]] && FLOYDBOT_DATA="${FLOYDBOT_DATA:a}"
 cd "${0:A:h}/.." || exit 1
 FLOYDBOT_PYTHON=/opt/homebrew/bin/python3
 [[ -x "$FLOYDBOT_PYTHON" ]] || FLOYDBOT_PYTHON=$(command -v python3)

@@ -218,6 +218,23 @@ class InstallServiceTest(unittest.TestCase):
         self.assertTrue(logs.is_dir())
         self.assertTrue(data.is_dir())
 
+    def test_a_relative_data_directory_is_made_absolute_before_the_plist_is_written(self):
+        # launchd starts the service in <repo>/platform: a relative --data-dir would open <repo>/platform/data, not the folder checked.
+        work = Path(self.temp.name).resolve() / 'work'
+        work.mkdir()
+        before = os.getcwd()
+        os.chdir(work)
+        self.addCleanup(os.chdir, before)
+        with patch.dict(os.environ, {'FLOYDBOT_PORT': '', 'FLOYDBOT_DATA': 'data'}), \
+             patch.object(installer.Path, 'home', return_value=self.home), \
+             patch.object(installer.subprocess, 'run', return_value=SimpleNamespace(returncode=0, stdout='', stderr='')), \
+             patch.object(installer, 'open_app'), \
+             redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            self.assertEqual(installer.main(['install']), 0)
+        arguments = plistlib.loads(self.target.read_bytes())['ProgramArguments']
+        self.assertEqual(arguments[arguments.index('--data-dir') + 1], str(work / 'data'))
+        self.assertTrue((work / 'data').is_dir())
+
     def test_status_reports_loaded_and_missing_service(self):
         with patch.object(installer.subprocess, 'run', return_value=SimpleNamespace(returncode=0)):
             with redirect_stdout(StringIO()) as out:

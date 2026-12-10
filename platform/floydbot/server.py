@@ -1314,6 +1314,19 @@ class PlatformHandler(Responder):
         self.set_cookies.append(session_cookie(instance.open_session(*sole, trusted=True)))
         return {'user_id': sole[0], 'profile_id': sole[1]}
 
+    def stale_page(self, info):
+        """True when the page names the profile it loaded and the shared session cookie is on another one now.
+
+        Every tab of a browser shares one cookie, so switching in one tab changes where the other tabs'
+        requests go. A page that sends nothing (curl, older pages) is not held to anything.
+        """
+        claimed = self.headers.get('X-FloydBot-Profile')
+        return bool(claimed) and claimed != '%s/%s' % (info['user_id'], info['profile_id'])
+
+    def refuse_stale_page(self, body_unread=True):
+        if body_unread and int(self.headers.get('Content-Length') or 0): self.close_connection = True
+        self.send_json({'error': 'profile_changed'}, 409)
+
     def route(self, method):
         self.set_cookies = []
         if not browser_host_allowed(self.headers, self.server.browser_origins):
@@ -1331,6 +1344,7 @@ class PlatformHandler(Responder):
                 if not path.startswith(('/api/', '/media/', '/backgrounds/')): return self.send_web_file(path)
             info = self.session()
             runtime = info and self.platform.runtime(info['user_id'], info['profile_id'])
+            if runtime and self.stale_page(info): return self.refuse_stale_page()
             if not runtime or method == 'DELETE':
                 if int(self.headers.get('Content-Length') or 0): self.close_connection = True  # body left unread
                 if runtime: return self.send_json({'error': 'Not found'}, 404)
@@ -1412,6 +1426,7 @@ class PlatformHandler(Responder):
         if parts == ['sharing'] and method in ('GET', 'POST'):
             info = self.session()
             if not info: return self.signed_out()
+            if self.stale_page(info): return self.refuse_stale_page(body_unread=False)
             if method == 'POST':
                 if 'share_all' in body: instance.set_share_all(info['user_id'], body['share_all'] is True)
                 if body.get('connection_id'):

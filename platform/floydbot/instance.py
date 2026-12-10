@@ -299,6 +299,10 @@ class Instance:
         rows = self._visible(user_id, identity)
         return json.loads(rows[0]['body']) if rows else None
 
+    def connections_owned(self, user_id):
+        """Only the connections this user owns, oldest first: not the ones shared with them."""
+        return [json.loads(r['body']) for r in self._rows('SELECT body FROM connections WHERE owner=? ORDER BY rowid', str(user_id))]
+
     def connection_owner(self, identity):
         rows = self._rows('SELECT owner FROM connections WHERE id=?', str(identity))
         return rows[0]['owner'] if rows else None

@@ -473,7 +473,15 @@ def dry_run(job):
 
 # ------------------------------------------------------------------- migration
 def stage_everything(job, stage):
-    """Copy files first and the database last, so every file the database snapshot names is already here."""
+    """Snapshot the database first, then copy the files.
+
+    A live old server may make a file at any moment. Whatever the snapshot names was made before it
+    was taken, so it exists by the time the files are copied (the reverse order could name a file the
+    copy had already walked past). What the snapshot names is noted now, while the old install has it.
+    """
+    counts = snapshot_database(job.store / STORE_DB, stage / STORE_DB)
+    print('  copied %-14s %s (online backup)' % ('database', human((stage / STORE_DB).stat().st_size)))
+    referenced = referenced_files(job, stage)
     for label, source, destination, skip in folders(job):
         totals = copy_tree(source, stage / destination if destination else stage, skip)
         print('  copied %-14s %7d files  %s' % (label, totals['files'], human(totals['bytes'])))
@@ -484,9 +492,7 @@ def stage_everything(job, stage):
         for path in job.loose:
             if path.is_file(): shutil.copy2(path, loose / path.name)
         print('  copied %-14s %7d files' % ('loose files', len(job.loose)))
-    counts = snapshot_database(job.store / STORE_DB, stage / STORE_DB)
-    print('  copied %-14s %s (online backup)' % ('database', human((stage / STORE_DB).stat().st_size)))
-    return counts
+    return counts, referenced
 
 
 def check_staged(job, stage, old_counts, report):
@@ -521,17 +527,45 @@ def check_staged(job, stage, old_counts, report):
     if left['blobs']: print('  note: %d binary database values mention an old path; they are copied unchanged' % left['blobs'])
 
 
-def artifact_expectations(job, stage):
-    """New paths of artifact files that exist in the old install, taken before the paths are rewritten."""
-    expected = []
+def referenced_files(job, stage):
+    """(old path, new path) of each file the staged database snapshot names that the old install has now.
+
+    Artifacts and attachments by path, saved file versions by their backup copy, media by name in the
+    Store folder; only those that land inside the new profile. A row that already points at nothing
+    is the old install's own business and is not asked of the migration.
+    """
     con = sqlite3.connect(stage / STORE_DB)
     try:
-        for (path,) in con.execute("SELECT path FROM artifacts WHERE path != ''"):
-            new = job.rewriter.sub(path)
-            if new != path and os.path.exists(path): expected.append(new)
+        paths = [row[0] for row in con.execute("SELECT path FROM artifacts WHERE path != ''")]
+        paths += [row[0] for row in con.execute("SELECT backup_path FROM file_versions WHERE backup_path != ''")]
+        paths += [str(job.store / 'media' / row[0]) for row in con.execute("SELECT filename FROM media WHERE filename != ''")
+                  if Path(row[0]).name == row[0]]
     finally:
         con.close()
-    return expected
+    found = {}
+    for path in paths:
+        new = job.rewriter.sub(path)
+        if new != path and os.path.isfile(path): found[path] = new
+    return sorted(found.items())
+
+
+def ensure_referenced_files(job, stage, referenced, report):
+    """Every file the snapshot names must be in the staged profile before it is published.
+
+    One the bulk copy missed is copied again from the old install; only one that is gone from it fails.
+    This runs before the paths are rewritten, so a copy made here is rewritten like the rest.
+    """
+    gone = []
+    for old, new in referenced:
+        target = stage / Path(new).relative_to(job.profile_dir)
+        if os.path.lexists(target): continue
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(old, target)
+            print('  copied again, the first pass missed it: %s' % old)
+        except OSError: gone.append(old)
+    report.check(not gone, '%d of %d files the database names are in place%s' % (
+        len(referenced) - len(gone), len(referenced), ('; gone from the old install: ' + ', '.join(gone[:5])) if gone else ''))
 
 
 def put_in_place(job, stage, report):
@@ -553,11 +587,9 @@ def put_in_place(job, stage, report):
         raise
 
 
-def first_load(job, instance, folder, providers, expected_artifacts, report):
+def first_load(job, instance, folder, providers, report):
     """Open the new profile once the way the server does: this adopts the old connections into the instance."""
     from floydbot.store import Store
-    missing = [path for path in expected_artifacts if not os.path.exists(path)]
-    report.check(not missing, '%d of %d artifact files are in place' % (len(expected_artifacts) - len(missing), len(expected_artifacts)))
     before = tree_size(folder / 'artifacts')[0] if (folder / 'artifacts').is_dir() else 0
     store = Store(folder, instance=instance, user_id=job.user_id)
     try:
@@ -582,11 +614,13 @@ def migrate(job):
     print('To:   %s' % job.profile_dir)
     print('User: %s\n\nCopying (the old install is only read):' % describe_user(job))
     try:
-        old_counts = stage_everything(job, stage)
+        old_counts, referenced = stage_everything(job, stage)
         connection = sqlite3.connect(stage / STORE_DB)
         try: providers = [row[0] for row in connection.execute("SELECT id FROM documents WHERE kind='providers'")]
         finally: connection.close()
-        expected = artifact_expectations(job, stage)
+        print('\nChecking that every file the database names was copied:')
+        ensure_referenced_files(job, stage, referenced, report)
+        if report.failed: raise Refused('a file the database names is gone from the old install; nothing was put in place')
         print('\nRewriting paths:')
         for old, (_, new) in sorted(job.rewriter.targets.items(), key=lambda item: -len(item[0])): print('  %s -> %s' % (old, new))
         connection = sqlite3.connect(stage / STORE_DB)
@@ -602,7 +636,7 @@ def migrate(job):
         if report.failed: raise Refused('verification failed; nothing was put in place')
         instance, folder = put_in_place(job, stage, report)
         done = True   # from here the profile is in place; a problem is reported, not rolled back
-        try: first_load(job, instance, folder, providers, expected, report)
+        try: first_load(job, instance, folder, providers, report)
         except Exception as error:
             report.check(False, 'opening the new profile failed (%s: %s). It is in place at %s; fix the cause, '
                                 'move that folder aside and run again.' % (type(error).__name__, error, folder))

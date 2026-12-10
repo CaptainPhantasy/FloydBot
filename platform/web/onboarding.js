@@ -41,16 +41,32 @@ const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
 
 async function request(path, data, method) {
   const response = await fetch(path, {method: method || (data === undefined ? 'GET' : 'POST'),
-    headers: data === undefined ? {} : {'Content-Type': 'application/json'}, body: data === undefined ? undefined : JSON.stringify(data)});
+    headers: profileHeaders(data === undefined ? {} : {'Content-Type': 'application/json'}), body: data === undefined ? undefined : JSON.stringify(data)});
   let body = {};
   try { body = await response.json(); } catch { /* an empty or non-JSON reply */ }
   if (!response.ok) {
+    if (profileRefused(response.status, body)) throw Object.assign(new Error('FloydBot is on another profile now. Reloading…'), {status: response.status, body});
     const message = body.error === 'signed_out' ? 'Your session ended. Open FloydBot again to sign in.' : body.error || 'Something went wrong. Try again.';
     throw Object.assign(new Error(message), {status: response.status, body});
   }
   return body;
 }
-const instance = (path, data, method) => request('/api/instance/' + path, data, method);
+/* Other tabs share this browser's session cookie: when this page moves it to another profile (or signs out), they are told at once.
+   The message is the profile now in use ('' when signed out); a tab already on it has nothing to reload for. */
+const SESSION_KEY = 'floydbot-session';
+const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(SESSION_KEY) : null;
+const heardSession = profile => { if (profile !== boundProfile) profileChanged(); };
+if (channel) channel.onmessage = event => heardSession(event.data);
+else addEventListener('storage', event => { if (event.key === SESSION_KEY && event.newValue) heardSession(event.newValue.split('|')[0]); });
+function announceSession() {
+  if (channel) channel.postMessage(boundProfile);
+  else try { localStorage.setItem(SESSION_KEY, boundProfile + '|' + Date.now()); } catch { /* storage unavailable: the server still refuses stale pages */ }
+}
+async function instance(path, data, method) {
+  const body = await request('/api/instance/' + path, data, method);
+  if (path === 'session') { bindProfile(body.session); announceSession(); }   // this page follows its own switch, e.g. a new user's setup
+  return body;
+}
 const api = (path, data) => request('/api/' + path, data);
 
 let account = null, overlay = null, sessionChanged = false;   // once the session changes, the page behind must reload before it is used again
@@ -603,8 +619,15 @@ function setupAccount() {
 /* ----------------------------------------------------------------- gate */
 async function gate() {
   account = describe(await instance('state'));
+  bindProfile(account.session);   // from here on this page only ever acts on the profile it opened
   window.FloydOnboarding.account = account;
-  if (account.session && account.user) { setupAccount(); return; }
+  let moved = false;
+  try { moved = !!sessionStorage.getItem('floydbot-profile-moved'); sessionStorage.removeItem('floydbot-profile-moved'); } catch { /* no storage: no notice */ }
+  if (account.session && account.user) {
+    setupAccount();
+    if (moved) toast('Another tab changed the profile, so this page reloaded. You are now in ' + account.user.name + ' · ' + (account.profile?.name || '') + '.');
+    return;
+  }
   mount(account.first ? 'first' : 'pick');
   return new Promise(() => {});    // a sign-in ends in a reload, so the app never starts signed out
 }

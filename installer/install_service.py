@@ -23,7 +23,8 @@ def setting(name, default):
 
 def service_config(home=None):
     home = Path(home) if home is not None else Path.home()
-    data_dir = Path(setting('FLOYDBOT_DATA', str(REPO / 'data'))).expanduser()
+    # Absolute from the start: launchd runs the service in <repo>/platform, so a relative folder would mean another place there.
+    data_dir = Path(os.path.abspath(Path(setting('FLOYDBOT_DATA', str(REPO / 'data'))).expanduser()))
     agents = home / 'Library' / 'LaunchAgents'
     port = setting('FLOYDBOT_PORT', DEFAULT_PORT)
     return {
