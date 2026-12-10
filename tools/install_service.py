@@ -21,19 +21,26 @@ def service_config(home=None):
     home = Path(home) if home is not None else Path.home()
     data_dir = Path(setting('FLOYDBOT_DATA', str(home / DEFAULT_DATA))).expanduser()
     agents = home / 'Library' / 'LaunchAgents'
+    port = setting('FLOYDBOT_PORT', DEFAULT_PORT)
     return {
         'root': Path(__file__).resolve().parent.parent,
         'label': LABEL,
-        'port': setting('FLOYDBOT_PORT', DEFAULT_PORT),
+        'port': port,
         'data_dir': data_dir,
+        # launchd opens these log files itself, before FloydBot starts. It may not be allowed to
+        # write on an external drive, so service logs live in the user's own Logs folder.
+        'logs_dir': home / 'Library' / 'Logs' / ('FloydBot' if port == DEFAULT_PORT else 'FloydBot-' + port),
         'target': agents / (LABEL + '.plist'),
         'legacy_agent': agents / (LEGACY_LABEL + '.plist'),
         'legacy_data': home / LEGACY_DATA,
     }
 
 
-def desired_settings(label, port, data_dir, root):
-    return {'Label': label, 'Port': port, 'DataDir': str(data_dir), 'WorkingDirectory': str(root)}
+def desired_settings(label, port, data_dir, root, logs_dir=None):
+    settings = {'Label': label, 'Port': port, 'DataDir': str(data_dir), 'WorkingDirectory': str(root)}
+    if logs_dir is not None:
+        settings['LogDir'] = str(logs_dir)
+    return settings
 
 
 def agent_settings(plist):
@@ -46,8 +53,10 @@ def agent_settings(plist):
         except (ValueError, IndexError):
             return None
 
+    stdout = plist.get('StandardOutPath')
     return {'Label': plist.get('Label'), 'Port': value('--port'),
-            'DataDir': value('--data-dir'), 'WorkingDirectory': plist.get('WorkingDirectory')}
+            'DataDir': value('--data-dir'), 'WorkingDirectory': plist.get('WorkingDirectory'),
+            'LogDir': str(Path(stdout).parent) if stdout else None}
 
 
 def migration_advice(legacy_data, data_dir):
@@ -153,17 +162,22 @@ def check_legacy_data(legacy_data, data_dir, custom_data=False):
     )
 
 
-def build_plist(root, label, port, data_dir, python):
+def build_plist(root, label, port, data_dir, python, logs_dir=None):
+    logs = Path(logs_dir) if logs_dir is not None else Path(data_dir)
+    arguments = [python, '-m', 'floydbot.server', '--port', port, '--data-dir', str(data_dir)]
+    if logs_dir is not None:
+        # The server rotates its own logs at startup, so it must know where launchd writes them.
+        arguments += ['--log-dir', str(logs)]
     return {
         'Label': label,
-        'ProgramArguments': [python, '-m', 'floydbot.server', '--port', port, '--data-dir', str(data_dir)],
+        'ProgramArguments': arguments,
         'WorkingDirectory': str(root),
         'RunAtLoad': True,
         'KeepAlive': True,
         'ThrottleInterval': 15,
         'EnvironmentVariables': {'PATH': os.environ.get('PATH', '')},
-        'StandardOutPath': str(data_dir / 'server.log'),
-        'StandardErrorPath': str(data_dir / 'server-error.log'),
+        'StandardOutPath': str(logs / 'server.log'),
+        'StandardErrorPath': str(logs / 'server-error.log'),
     }
 
 
@@ -174,6 +188,7 @@ def python_executable(root):
 
 def install(config, content):
     config['data_dir'].mkdir(parents=True, exist_ok=True, mode=0o700)
+    if config.get('logs_dir'): Path(config['logs_dir']).mkdir(parents=True, exist_ok=True, mode=0o700)
     target = config['target']
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(plistlib.dumps(content))
@@ -259,13 +274,14 @@ def main(argv=None):
     if action == 'uninstall': return uninstall(config, confirmed=('--yes' in argv))
     if action != 'install': raise SystemExit('Choose install, status, restart, stop or uninstall.')
     refuse_legacy_agent(config['legacy_agent'], config['legacy_data'], config['data_dir'])
-    desired = desired_settings(config['label'], config['port'], config['data_dir'], config['root'])
+    desired = desired_settings(config['label'], config['port'], config['data_dir'], config['root'],
+                               config['logs_dir'])
     if refuse_changed_or_report_installed(config['target'], desired):
         return 0
     check_legacy_data(config['legacy_data'], config['data_dir'],
                       custom_data=bool(os.environ.get('FLOYDBOT_DATA')))
     content = build_plist(config['root'], config['label'], config['port'], config['data_dir'],
-                          python_executable(config['root']))
+                          python_executable(config['root']), config['logs_dir'])
     install(config, content)
     print('Installed', config['target'])
     return 0
