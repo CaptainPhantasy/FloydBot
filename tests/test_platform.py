@@ -165,6 +165,14 @@ class InstanceTest(unittest.TestCase):
         for user, profile in (('..', 'main'), ('a-b', '..'), ('a-b/..', 'main'), ('a-b', 'nope')):
             with self.assertRaises(NotFound): self.instance.profile_dir(user, profile)
 
+    def test_a_user_can_be_created_with_a_chosen_id(self):
+        self.assertEqual(self.instance.create_user('Douglas Talley', user_id='douglas')['id'], 'douglas')
+        for bad in ('Douglas', '../x', 'a--b', '', 'x' * 41):
+            with self.assertRaises(ValueError, msg=bad): self.instance.create_user('Someone %s' % len(bad), user_id=bad)
+        with self.assertRaises(ValueError): self.instance.create_user('Someone Else', user_id='douglas')
+        self.assertEqual([u['id'] for u in self.instance.list_users()], ['douglas'])   # a refusal leaves no half-made user
+        self.assertEqual(self.instance.create_user('Bob')['id'], 'bob')
+
     def test_passcode_is_stored_as_a_salted_pbkdf2_hash(self):
         self.instance.create_user('Dana', passcode='open sesame')
         self.instance.create_user('Eli', passcode='open sesame')
@@ -624,6 +632,14 @@ class DataRootTest(unittest.TestCase):
         with self.assertRaises(LegacyDataRoot) as caught: make_platform_server(0, self.root)
         self.assertIn('installer/migrate.py', str(caught.exception))
         self.assertFalse((self.root / 'instance').exists())
+        self.assertFalse((self.root / 'users').exists())
+
+    def test_an_old_store_in_instance_inside_the_data_root_is_refused_too(self):
+        Store(self.root / 'instance').close()   # an old install's parent folder: <root>/instance/floydbot.sqlite3
+        with self.assertRaises(LegacyDataRoot) as caught: make_platform_server(0, self.root)
+        self.assertIn('installer/migrate.py', str(caught.exception))
+        self.assertIn('--from %s' % self.root.resolve(), str(caught.exception))
+        self.assertFalse((self.root / 'instance' / 'instance.sqlite3').exists())   # nothing written into the old Store folder
         self.assertFalse((self.root / 'users').exists())
 
     def test_starting_on_the_old_layout_prints_where_to_migrate_and_exits(self):

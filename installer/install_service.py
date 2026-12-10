@@ -1,15 +1,19 @@
 """Install the user's local launch agent; keep the app alive after this terminal closes."""
 import os
 import plistlib
+import shlex
 import subprocess
 import sys
+import time
+import urllib.request
 from pathlib import Path
 
 LABEL = 'com.floyd.floydbot'
 LEGACY_LABEL = 'com.floyd.floydbot-preview'
 LEGACY_DATA = '.floydbot-preview'
+OLD_DEFAULT_DATA = '.floydbot'   # where the single-profile versions kept their data
 DEFAULT_PORT = '8815'
-DEFAULT_DATA = '.floydbot'
+REPO = Path(__file__).resolve().parent.parent
 
 
 def setting(name, default):
@@ -19,7 +23,7 @@ def setting(name, default):
 
 def service_config(home=None):
     home = Path(home) if home is not None else Path.home()
-    data_dir = Path(setting('FLOYDBOT_DATA', str(home / DEFAULT_DATA))).expanduser()
+    data_dir = Path(setting('FLOYDBOT_DATA', str(REPO / 'data'))).expanduser()
     agents = home / 'Library' / 'LaunchAgents'
     port = setting('FLOYDBOT_PORT', DEFAULT_PORT)
     return {
@@ -34,7 +38,83 @@ def service_config(home=None):
         'target': agents / (LABEL + '.plist'),
         'legacy_agent': agents / (LEGACY_LABEL + '.plist'),
         'legacy_data': home / LEGACY_DATA,
+        'old_default_data': home / OLD_DEFAULT_DATA,
     }
+
+
+def old_layout_store(data_dir):
+    """The old single-profile Store folder in `data_dir` (floydbot.sqlite3 directly in it, or in its instance/), or None."""
+    data_dir = Path(data_dir)
+    for folder in (data_dir, data_dir / 'instance'):
+        if (folder / 'floydbot.sqlite3').exists(): return folder
+    return None
+
+
+def migrate_command(old_data, new_data, python=None):
+    """The exact command that moves an old install into a new data folder."""
+    return '%s %s --from %s --to %s --user-name %s' % (
+        shlex.quote(python or sys.executable), shlex.quote(str(REPO / 'installer' / 'migrate.py')),
+        shlex.quote(str(old_data)), shlex.quote(str(new_data)), shlex.quote('YOUR NAME'))
+
+
+def suggested_new_data(old_data):
+    """Where migrated data should go: this checkout's data folder, unless that is (inside) the old one."""
+    default = REPO / 'data'
+    old = Path(old_data).resolve()
+    if default == old or default in old.parents or old in default.parents:
+        return old.with_name(old.name + '-new')
+    return default
+
+
+def refuse_old_layout(data_dir, python=None):
+    """Stop, with the migrate command, when the data folder still holds an old single-profile install."""
+    store = old_layout_store(data_dir)
+    if not store:
+        return
+    target = suggested_new_data(data_dir)
+    python = python or python_executable(REPO / 'platform')
+    raise SystemExit(
+        f'{data_dir} holds an old single-profile FloydBot install ({store / "floydbot.sqlite3"}).\n'
+        'Nothing was changed. FloydBot now keeps each user\'s profiles in their own folders, so move that data\n'
+        'into a new data folder first (add --dry-run to preview it; your old folder is only read;\n'
+        'replace YOUR NAME with the name the app should show):\n'
+        f'  {migrate_command(data_dir, target, python)}\n'
+        'Then run FloydBot on the new folder:\n'
+        f'  FLOYDBOT_DATA={shlex.quote(str(target))} {shlex.quote(python)} {shlex.quote(str(REPO / "installer" / "install_service.py"))}'
+    )
+
+
+def notice_old_default_data(old_default, data_dir):
+    """Older versions kept data in ~/.floydbot; say so when a different folder is chosen, never act on it."""
+    if old_default.resolve() != Path(data_dir).resolve() and old_layout_store(old_default):
+        print(f'Notice: {old_default} holds data from an older FloydBot, which is not used. To bring it along:\n'
+              f'  {migrate_command(old_default, data_dir)}\n'
+              '(run that before the first start; a data folder that already has profiles needs --profile-name).',
+              file=sys.stderr)
+
+
+def check_data(config):
+    """Exit non-zero, printing the migrate command, if the chosen data folder is an old single-profile install."""
+    refuse_old_layout(config['data_dir'])
+    return 0
+
+
+def open_app(config, attempts=40):
+    """Open FloydBot in the browser once the new service answers; a fresh data folder shows the first-run setup."""
+    url = 'http://127.0.0.1:%s/' % config['port']
+    for _ in range(attempts):
+        try:
+            urllib.request.urlopen(url + 'api/health', timeout=1).close()
+            break
+        except OSError:
+            time.sleep(.5)
+    else:
+        print(f'FLOYDBOT is installed but not answering yet. Open {url} when it is.')
+        return False
+    if os.path.exists('/usr/bin/open'):
+        subprocess.run(['/usr/bin/open', url], check=False)
+    print(f'Opened {url}')
+    return True
 
 
 def desired_settings(label, port, data_dir, root, logs_dir=None):
@@ -66,14 +146,14 @@ def migration_advice(legacy_data, data_dir):
         return ['     No legacy Preview data directory was found, so nothing needs copying.']
     if not data_dir.exists():
         return [
-            '     Copy the old data after the service has stopped:',
-            f'       cp -R {legacy_data} {data_dir}',
+            '     Move the old data into the new layout after the service has stopped',
+            '     (add --dry-run to preview it; the old folder is only read, never changed):',
+            f'       {migrate_command(legacy_data, data_dir)}',
         ]
     return [
-        f'     Both {legacy_data} and {data_dir} already exist; nothing was copied.',
-        '     To keep using the Preview data as-is, install with:',
-        f'       FLOYDBOT_DATA={legacy_data} installer/install_service.py',
-        f'     Otherwise FLOYDBOT will use {data_dir}; back it up and merge manually if needed.',
+        f'     Both {legacy_data} and {data_dir} already exist; nothing was moved.',
+        f'     To bring the Preview data along as a profile in {data_dir} (it is only read, never changed):',
+        f'       {migrate_command(legacy_data, data_dir)} --profile-name Preview',
     ]
 
 
@@ -140,9 +220,8 @@ def check_legacy_data(legacy_data, data_dir, custom_data=False):
         print(
             f'Warning: legacy Preview data exists at {legacy_data}, and the configured data\n'
             f'directory {data_dir} already exists. FLOYDBOT will use {data_dir}; nothing was\n'
-            'copied, merged or deleted. If you intended to migrate the Preview data, install with:\n'
-            f'  FLOYDBOT_DATA={legacy_data} installer/install_service.py\n'
-            'or back up and merge the directories yourself.',
+            'moved, merged or deleted. If you intended to migrate the Preview data, bring it in as a profile:\n'
+            f'  {migrate_command(legacy_data, data_dir)} --profile-name Preview',
             file=sys.stderr,
         )
         return True
@@ -155,8 +234,9 @@ def check_legacy_data(legacy_data, data_dir, custom_data=False):
         return True
     raise SystemExit(
         f'Legacy Preview data exists at {legacy_data}, but {data_dir} does not.\n'
-        'Nothing was changed and no service was installed. Copy the old data first:\n'
-        f'  cp -R {legacy_data} {data_dir}\n'
+        'Nothing was changed and no service was installed. Move the old data into the new layout first\n'
+        '(add --dry-run to preview it; the old folder is only read, never changed):\n'
+        f'  {migrate_command(legacy_data, data_dir)}\n'
         'Then re-run this installer.\n'
         'To start a new empty data directory deliberately, move the legacy directory aside '
         'or set FLOYDBOT_DATA to a different path.'
@@ -267,14 +347,17 @@ def main(argv=None):
     action = 'install'
     if argv and not argv[0].startswith('-'):
         action = argv.pop(0)
-    elif argv and argv[0].lstrip('-') in ('status', 'restart', 'stop', 'uninstall'):
+    elif argv and argv[0].lstrip('-') in ('status', 'restart', 'stop', 'uninstall', 'check-data'):
         action = argv.pop(0).lstrip('-')
     config = service_config()
     if action == 'status': return status(config)
     if action == 'restart': return restart(config)
     if action == 'stop': return stop(config)
     if action == 'uninstall': return uninstall(config, confirmed=('--yes' in argv))
-    if action != 'install': raise SystemExit('Choose install, status, restart, stop or uninstall.')
+    if action == 'check-data': return check_data(config)
+    if action != 'install': raise SystemExit('Choose install, status, restart, stop, uninstall or check-data.')
+    # First, before any "already installed" answer: a server on an old-layout folder would exit and restart forever.
+    refuse_old_layout(config['data_dir'])
     refuse_legacy_agent(config['legacy_agent'], config['legacy_data'], config['data_dir'])
     desired = desired_settings(config['label'], config['port'], config['data_dir'], config['root'],
                                config['logs_dir'])
@@ -282,10 +365,13 @@ def main(argv=None):
         return 0
     check_legacy_data(config['legacy_data'], config['data_dir'],
                       custom_data=bool(os.environ.get('FLOYDBOT_DATA')))
+    notice_old_default_data(config['old_default_data'], config['data_dir'])
     content = build_plist(config['root'], config['label'], config['port'], config['data_dir'],
                           python_executable(config['root']), config['logs_dir'])
     install(config, content)
     print('Installed', config['target'])
+    print('Data folder:', config['data_dir'])
+    open_app(config)
     return 0
 
 

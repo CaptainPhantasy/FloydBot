@@ -45,6 +45,17 @@ class LegacyDataRoot(RuntimeError):
     """The data root still holds the old single-profile database."""
 
 
+def legacy_store(root):
+    """The old single-profile Store directory inside `root`, or None.
+
+    Either the data root is itself the old Store (floydbot.sqlite3 directly in it), or it is
+    the old install's parent folder, whose `instance/` is the Store.
+    """
+    for folder in (Path(root), Path(root) / 'instance'):
+        if (folder / 'floydbot.sqlite3').exists(): return folder
+    return None
+
+
 def slugify(name, fallback='item'):
     """Lowercase a-z, 0-9 and single hyphens only: never empty, never '..' or '/'."""
     text = unicodedata.normalize('NFKD', str(name or '')).encode('ascii', 'ignore').decode().lower()
@@ -73,10 +84,12 @@ def _unique(base, taken):
 class Instance:
     def __init__(self, root):
         self.root = Path(root).expanduser().resolve()
-        if (self.root / 'floydbot.sqlite3').exists():
+        old = legacy_store(self.root)
+        if old:
             raise LegacyDataRoot(
-                '%s holds a floydbot.sqlite3 from the old single-profile layout. '
-                'Migrate that data with installer/migrate.py before starting FloydBot on this folder.' % self.root)
+                '%s holds a floydbot.sqlite3 from the old single-profile layout. Migrate that data into a new data '
+                'folder with installer/migrate.py (--from %s --to <new folder> --user-name <your name>) '
+                'before starting FloydBot on it.' % (old, self.root))
         for folder in (self.root, self.root / 'instance', self.root / 'users'):
             folder.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.lock = threading.RLock()
@@ -128,15 +141,20 @@ class Instance:
     def get_user(self, user_id):
         return self._public(self._user_row(user_id))
 
-    def create_user(self, name, passcode=None, first_profile='Main'):
+    def create_user(self, name, passcode=None, first_profile='Main', user_id=None):
+        """Add a user. `user_id` picks the id (lowercase letters, digits, single hyphens); otherwise it comes from the name."""
         name = clean_name(name, 'user')
         passcode = str(passcode) if passcode else None
         if passcode is not None and len(passcode) > 200: raise ValueError('That passcode is too long.')
+        if user_id is not None and not (ID_PATTERN.fullmatch(str(user_id)) and len(str(user_id)) <= 40):
+            raise ValueError('A user id uses lowercase letters, digits and single hyphens, up to 40 characters.')
         with self.lock:
             existing = self.db.execute('SELECT id, name FROM users').fetchall()
             if any(r['name'].casefold() == name.casefold() for r in existing):
                 raise ValueError('A user with that name already exists.')
-            identity = _unique(slugify(name, 'user'), {r['id'] for r in existing})
+            if user_id is not None and user_id in {r['id'] for r in existing}:
+                raise ValueError('A user with that id already exists.')
+            identity = user_id or _unique(slugify(name, 'user'), {r['id'] for r in existing})
             salt = secrets.token_bytes(16)
             digest = (None if passcode is None else
                       'pbkdf2_sha256$%d$%s' % (PBKDF2_ITERATIONS, _hash_passcode(passcode, salt, PBKDF2_ITERATIONS)))
