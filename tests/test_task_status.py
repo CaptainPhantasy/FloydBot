@@ -21,7 +21,7 @@ class TaskStatusTest(unittest.TestCase):
                                              'workspace': '', 'provider_id': '', 'model': ''})
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_task_sync_maps_terminal_run_status_and_result(self):

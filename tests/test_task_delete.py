@@ -17,7 +17,7 @@ class TaskDeleteTest(unittest.TestCase):
         self.store = Store(Path(self.tmp.name))
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_task_delete_removes_only_the_named_task(self):
@@ -91,7 +91,7 @@ class TaskDeleteTest(unittest.TestCase):
             self.assertIsNone(server.store.task(done['id']))
             server.shutdown()
             server.server_close()
-            server.store.db.close()
+            server.store.close()
 
 
 if __name__ == '__main__':

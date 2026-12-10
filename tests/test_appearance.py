@@ -28,7 +28,7 @@ class AppearanceTests(unittest.TestCase):
         self.server.shutdown()
         self.server.server_close()
         self.thread.join()
-        self.server.store.db.close()
+        self.server.store.close()
 
     def tearDown(self):
         self.stop()

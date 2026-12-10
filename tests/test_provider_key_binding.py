@@ -38,7 +38,7 @@ class ProviderKeyBindingTest(unittest.TestCase):
             self.assertEqual(saved['base_url'], 'https://new.example/v1')
             server.shutdown()
             server.server_close()
-            server.store.db.close()
+            server.store.close()
 
 
 if __name__ == '__main__':

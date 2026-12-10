@@ -27,7 +27,7 @@ class EditRetryTest(unittest.TestCase):
             'role': 'assistant', 'content': 'Original answer', 'run_id': 'original-run'})
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def messages(self):

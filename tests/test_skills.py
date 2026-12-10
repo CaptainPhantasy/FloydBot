@@ -35,4 +35,4 @@ class SkillsTest(unittest.TestCase):
                 (source/'SKILL.md').write_text('invalid metadata')
                 with self.assertRaises(ValueError): skills.install(store, {'id': installed['id']})
                 self.assertIn('New instructions', Path(installed['path']).read_text())
-            finally: store.db.close()
+            finally: store.close()

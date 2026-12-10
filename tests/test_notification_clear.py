@@ -15,7 +15,7 @@ class NotificationClearTest(unittest.TestCase):
         self.store.mark_notification(self.read['id'])
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_clear_read_keeps_unread_and_clear_all_removes_the_rest(self):

@@ -16,7 +16,7 @@ class IntegrationDeleteTest(unittest.TestCase):
         self.store.put('bots', self.bot)
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def bot_field(self, field):

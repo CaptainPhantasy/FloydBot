@@ -16,7 +16,7 @@ class BackupRestoreTest(unittest.TestCase):
         self.store = Store(Path(self.tmp.name))
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def names(self, store):

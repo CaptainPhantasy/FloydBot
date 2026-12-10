@@ -13,7 +13,7 @@ class KnowledgeImportTest(unittest.TestCase):
         self.store = Store(Path(self.tmp.name) / 'data')
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def test_a_file_without_readable_text_is_reported_not_silently_accepted(self):

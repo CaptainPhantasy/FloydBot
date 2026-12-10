@@ -29,7 +29,7 @@ class ToolListTest(unittest.TestCase):
         end = time.monotonic() + 5
         while self.engine.active and time.monotonic() < end: time.sleep(.01)
         agent.TOOLS[:] = self.base_tools
-        self.store.db.close(); self.tmp.cleanup()
+        self.store.close(); self.tmp.cleanup()
 
     def wait(self, run):
         end = time.monotonic() + 5
@@ -88,7 +88,7 @@ class BootstrapResetTest(unittest.TestCase):
         end = time.monotonic() + 5
         while self.engine.active and time.monotonic() < end: time.sleep(.01)
         self.browser.stop()
-        self.store.db.close(); self.tmp.cleanup()
+        self.store.close(); self.tmp.cleanup()
 
     def wait(self, run):
         end = time.monotonic() + 5
@@ -150,7 +150,7 @@ class CancelledUsageTest(unittest.TestCase):
 
     def tearDown(self):
         self.http.shutdown(); self.http.server_close()
-        self.store.db.close(); self.tmp.cleanup()
+        self.store.close(); self.tmp.cleanup()
 
     def test_cancelled_stream_keeps_uncertain_reservation(self):
         profile = dict(self.profile)
