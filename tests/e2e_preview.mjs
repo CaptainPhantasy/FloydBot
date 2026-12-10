@@ -1,5 +1,5 @@
 import http from 'node:http';
-import {spawn} from 'node:child_process';
+import {spawn, execFileSync} from 'node:child_process';
 import {mkdtemp, readFile, mkdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -59,6 +59,7 @@ await new Promise(r => fixture.listen(0, '127.0.0.1', r));
 const fixturePort = fixture.address().port;
 const dataDir = await mkdtemp(path.join(tmpdir(), 'floydbot-e2e-data-'));
 const workspace = await mkdtemp(path.join(tmpdir(), 'floydbot-e2e-work-'));
+execFileSync(path.join(repo, '.venv/bin/python'), ['-m','floydbot.server','--data-dir',dataDir,'--create-profile','owner/main'], {env:{...process.env, PYTHONPATH:path.join(repo,'platform')}, stdio:'ignore'});
 const server = spawn(path.join(repo, '.venv/bin/python'), ['-m','floydbot.server','--port','0','--data-dir',dataDir], {cwd:path.join(repo,'platform'), stdio:['ignore','pipe','pipe']});
 let base = '';
 await new Promise((resolve, reject) => {

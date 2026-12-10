@@ -7,7 +7,6 @@ import signal
 import os
 import re
 import shutil
-import subprocess
 import sys
 import threading
 import time
@@ -20,7 +19,8 @@ from .store import Store, uid
 from .agent import Engine, execute
 from .instance import Instance, AccessDenied, NotFound, Throttled, LegacyDataRoot, SESSION_SECONDS
 from . import (providers, coding, safari, logins, bots, context, autonomy, spending, cache, zapier,
-               local_models, mcp_connections, skills, mcp_oauth, plugins, tools, media, backup, notifier, branches)
+               local_models, mcp_connections, skills, mcp_oauth, plugins, tools, media, backup, notifier, branches,
+               tailscale)
 
 mimetypes.add_type('font/woff2', '.woff2')
 
@@ -54,21 +54,7 @@ def _origin(value, *, referer=False):
 def browser_origins(port):
     """Use this instance's local URLs and its actual Tailscale Serve route."""
     origins = {_origin('http://%s:%s' % (host, port)) for host in ('localhost', '127.0.0.1', '[::1]')}
-    command = shutil.which('tailscale')
-    if not command: return origins
-    try:
-        config = json.loads(subprocess.check_output(
-            [command, 'serve', 'status', '--json'], timeout=3, stderr=subprocess.DEVNULL))
-        for authority, site in config.get('Web', {}).items():
-            proxy = urllib.parse.urlsplit(site.get('Handlers', {}).get('/', {}).get('Proxy', ''))
-            if proxy.scheme != 'http' or proxy.hostname not in ('127.0.0.1', 'localhost', '::1'): continue
-            if proxy.port != port or proxy.path not in ('', '/'): continue
-            target = _origin('https://' + authority)
-            if target and config.get('TCP', {}).get(str(target[2]), {}).get('HTTPS'):
-                origins.add(target)
-    except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
-        pass
-    return origins
+    return origins | tailscale.serve_origins(port)
 
 
 def browser_request_allowed(headers, origins):
@@ -1351,6 +1337,7 @@ class PlatformHandler(Responder):
                 return self.signed_out()
             target = runtime.handler.__new__(runtime.handler)
             target.__dict__.update(self.__dict__)
+            target._headers_buffer = []   # never share the front handler's list: stale headers would be sent again on a kept-alive connection
             try: getattr(target, 'do_' + method)()
             finally: self.close_connection = target.close_connection
         except (BrokenPipeError, ConnectionResetError): pass
@@ -1412,6 +1399,16 @@ class PlatformHandler(Responder):
             instance.close_session(self.read_token())
             self.set_cookies.append(session_cookie(''))
             return self.send_json({'session': None})
+        if parts == ['tailscale'] and method in ('GET', 'POST'):
+            if not self.session(): return self.signed_out()
+            port = self.server.server_port
+            try: state = tailscale.enable(port, body.get('https_port')) if method == 'POST' else tailscale.status(port)
+            except tailscale.TailscaleError as error:
+                return self.send_json({'error': str(error), 'url': error.url}, 400)
+            # A route made now, or by someone else since start, must be accepted as this instance's own address.
+            routes = {('https', route['host'], route['port']) for route in state['routes']}
+            if not routes <= self.server.browser_origins: self.server.browser_origins = self.server.browser_origins | routes
+            return self.send_json(state)
         if parts == ['sharing'] and method in ('GET', 'POST'):
             info = self.session()
             if not info: return self.signed_out()

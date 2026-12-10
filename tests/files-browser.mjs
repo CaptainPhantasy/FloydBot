@@ -2,7 +2,7 @@
 import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
-import {spawn} from 'node:child_process';
+import {spawn, execFileSync} from 'node:child_process';
 import net from 'node:net';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -10,6 +10,7 @@ import {fileURLToPath} from 'node:url';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const data=await mkdtemp(path.join(tmpdir(),'floydbot-files-'));
 const port=await new Promise(resolve=>{const probe=net.createServer();probe.listen(0,'127.0.0.1',()=>{const value=probe.address().port;probe.close(()=>resolve(value));});});
+execFileSync(path.join(root,'.venv/bin/python'), ['-m','floydbot.server','--data-dir',data,'--create-profile','owner/main'], {env:{...process.env, PYTHONPATH:path.join(root,'platform')}, stdio:'ignore'});
 const server=spawn(path.join(root,'.venv/bin/python'),['-m','floydbot.server','--port',String(port),'--data-dir',data],{cwd:path.join(root,'platform'),stdio:['ignore','pipe','pipe']});
 let logs='';server.stdout.on('data',chunk=>{logs+=chunk;});server.stderr.on('data',chunk=>{logs+=chunk;});
 let ready=false;

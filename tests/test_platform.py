@@ -69,6 +69,7 @@ class PlatformCase(unittest.TestCase):
         self.root = Path(self.tmp.name) / 'data'
         self.keychain, self.server = {}, None
         for patcher in (patch.object(instance_module, 'PBKDF2_ITERATIONS', 1000),
+                        patch.dict(os.environ, {'FLOYDBOT_TAILSCALE_CLI': ''}),   # never the real Tailscale
                         patch.object(providers, 'secret_save', lambda identity, value: self.keychain.__setitem__(identity, value)),
                         patch.object(providers, 'secret_delete', lambda identity: self.keychain.pop(identity, None)),
                         patch.object(providers, 'secret_get', self.secret_get)):
@@ -304,6 +305,20 @@ class SignInTest(PlatformCase):
         self.assertEqual(eli.call('POST', '/api/instance/session', {'user_id': 'dana', 'profile_id': 'play'})[0], 403)
         self.assertEqual(self.client().call('POST', '/api/instance/session', {'user_id': 'dana'})[0], 403)   # still gated
         self.assertEqual(self.client().call('POST', '/api/instance/users/nobody/profiles', {'name': 'x'})[0], 404)
+
+    def test_a_kept_alive_connection_never_repeats_earlier_headers(self):
+        """A browser reuses one connection for the app's files and then its profile's API calls."""
+        self.add_user('Alice')
+        parsed = urllib.parse.urlsplit(self.base)
+        connection = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=20)
+        self.addCleanup(connection.close)
+        for path in ('/app.js', '/api/state', '/api/health', '/api/state', '/api/instance/state', '/api/state', '/boot.js'):
+            connection.request('GET', path)
+            response = connection.getresponse()
+            payload = response.read()
+            self.assertEqual(response.status, 200, path)
+            self.assertEqual(int(response.getheader('Content-Length')), len(payload), path)
+            if path.startswith('/api/'): json.loads(payload)
 
     def test_wrong_passcodes_are_throttled(self):
         self.add_user('Dana', passcode='right')

@@ -1,7 +1,7 @@
 /* Isolated live-tool check: its own server and data directory, so a run never writes to the owner's instance. */
 import { chromium } from '@playwright/test';
 import { mkdir, writeFile, readFile, mkdtemp, rm } from 'node:fs/promises';
-import { spawn } from 'node:child_process';
+import {spawn, execFileSync} from 'node:child_process';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
@@ -14,6 +14,7 @@ const port=await new Promise(resolve=>{
   const probe=net.createServer();
   probe.listen(0,'127.0.0.1',()=>{const value=probe.address().port;probe.close(()=>resolve(value));});
 });
+execFileSync(path.join(root,'.venv/bin/python'), ['-m','floydbot.server','--data-dir',data,'--create-profile','owner/main'], {env:{...process.env, PYTHONPATH:path.join(root,'platform')}, stdio:'ignore'});
 const server=spawn(path.join(root,'.venv/bin/python'),['-m','floydbot.server','--port',String(port),'--data-dir',data],
   {cwd:path.join(root,'platform'),stdio:['ignore','pipe','pipe']});
 let logs='';

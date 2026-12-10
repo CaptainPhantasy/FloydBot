@@ -1,7 +1,7 @@
 /* Isolated regression: closing the file editor keeps unsaved text, and reopening restores it. */
 import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {spawn, execFileSync} from 'node:child_process';
 import {mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promises';
 import net from 'node:net';
 import {tmpdir} from 'node:os';
@@ -18,6 +18,7 @@ const port = await new Promise(resolve => {
 });
 const python = path.join(repo, '.venv/bin/python');
 let logs = '';
+execFileSync(python, ['-m','floydbot.server','--data-dir',data,'--create-profile','owner/main'], {env:{...process.env, PYTHONPATH:path.join(repo,'platform')}, stdio:'ignore'});
 const server = spawn(python, ['-m', 'floydbot.server', '--port', String(port), '--data-dir', data],
   {cwd: path.join(repo, 'platform'), stdio: ['ignore', 'pipe', 'pipe']});
 server.stdout.on('data', chunk => { logs += chunk; });
