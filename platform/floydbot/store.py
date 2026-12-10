@@ -38,7 +38,11 @@ def _text(value, limit=None):
 
 
 class Store:
-    def __init__(self, directory):
+    def __init__(self, directory, instance=None, user_id=None):
+        """One profile's data. With an `instance`, model connections ('providers') live there, owned by `user_id`."""
+        if (instance is None) != (user_id is None): raise ValueError('An instance and its user go together.')
+        self.instance, self.user_id = instance, user_id
+        self.peers = None  # the platform sets this to list every profile's Store
         self.directory = Path(directory).expanduser().resolve()
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.lock = threading.RLock()
@@ -51,6 +55,7 @@ class Store:
         self._base_tables()
         self._migrate()
         os.chmod(self.directory / 'floydbot.sqlite3', 0o600)
+        self._adopt_providers()
         if not self.get('settings', 'main'):
             self.put('settings', {'id': 'main', 'provider_id': '', 'coding': {}, 'workspace': str(Path.home()), 'theme': 'dark'})
         if not self.all('bots'):
@@ -61,6 +66,43 @@ class Store:
         self.interrupted_at_startup = self.recover_runs()
         self.retention()
         self.sweep_artifacts()
+
+    def _adopt_providers(self):
+        """Move connections saved in this profile's own database up to the instance, keeping their ids.
+
+        Ids go to the instance first and leave the profile afterwards, so a crash in between
+        only repeats work. Read with raw SQL: `all('providers')` is already routed to the instance.
+        """
+        if self.instance is None: return
+        with self.lock:
+            rows = self.db.execute("SELECT id, body FROM documents WHERE kind='providers'").fetchall()
+            found = []
+            for row in rows:
+                body = _json(row['body'])
+                if isinstance(body, dict): found.append({**body, 'id': row['id']})
+            for identity in self.instance.adopt_connections(self.user_id, found):
+                self.db.execute("DELETE FROM documents WHERE kind='providers' AND id=?", (identity,))
+            self.db.commit()
+
+    def _shared(self, kind):
+        return self.instance is not None and kind == 'providers'
+
+    def provider_assert_editable(self, identity):
+        """Raise AccessDenied unless this user owns the connection (or it does not exist yet)."""
+        if self.instance is not None: self.instance.connection_assert_editable(self.user_id, identity)
+
+    def provider_mine(self, identity):
+        return self.instance is None or self.instance.connection_owner(identity) == self.user_id
+
+    def provider_view(self, profile):
+        """A connection as shown to this user. Internal callers use get/all, which keep what a request needs."""
+        return profile if self.instance is None else self.instance.connection_view(self.user_id, profile)
+
+    def lock_for(self, kind):
+        return self.instance.lock if self._shared(kind) else self.lock
+
+    def peer_stores(self):
+        return self.peers() if self.peers else [self]
 
     def recover_runs(self):
         """Convert process-owned running runs into resumable interrupted work."""
@@ -248,6 +290,7 @@ class Store:
     # ------------------------------------------------------------- documents
     def put(self, kind, obj):
         if kind == 'runs': return self._put_run(obj)
+        if self._shared(kind): return self.instance.connection_put(self.user_id, obj)
         with self.lock:
             self.db.execute('INSERT OR REPLACE INTO documents VALUES (?,?,?)', (kind, obj['id'], json.dumps(obj)))
             self.db.commit()
@@ -256,12 +299,14 @@ class Store:
 
     def get(self, kind, identity):
         if kind == 'runs': return self._get_run(identity)
+        if self._shared(kind): return self.instance.connection_get(self.user_id, identity)
         with self.lock:
             row = self.db.execute('SELECT body FROM documents WHERE kind=? AND id=?', (kind, identity)).fetchone()
         return _json(row[0]) if row else None
 
     def all(self, kind):
         if kind == 'runs': return self._all_runs()
+        if self._shared(kind): return self.instance.connections_for(self.user_id)
         with self.lock:
             rows = self.db.execute('SELECT body FROM documents WHERE kind=? ORDER BY rowid DESC', (kind,)).fetchall()
         return [_json(r[0]) for r in rows]
@@ -291,10 +336,12 @@ class Store:
         return [{'id': c['id'], **{k: v for k, v in c.items() if k != 'prompt_snapshot'}} for c in (_json(r[0], {}) for r in rows)]
 
     def clear(self, kind):
+        if self._shared(kind): raise ValueError('Connections are shared across profiles and cannot be cleared here.')
         with self.lock, self.db:
             return self.db.execute('DELETE FROM documents WHERE kind=?', (kind,)).rowcount
 
     def count(self, kind):
+        if self._shared(kind): return len(self.instance.connections_for(self.user_id))
         with self.lock:
             return self.db.execute('SELECT COUNT(*) FROM documents WHERE kind=?', (kind,)).fetchone()[0]
 
@@ -308,7 +355,7 @@ class Store:
 
     def update_document(self, kind, identity, apply):
         """Read, update and write one document while holding the store lock."""
-        with self.lock:
+        with self.lock_for(kind):
             current = self.get(kind, identity)
             if current is None:
                 return None
@@ -318,6 +365,9 @@ class Store:
             return self.put(kind, updated)
 
     def delete_document(self, kind, identity):
+        if self._shared(kind):
+            self.instance.connection_delete(self.user_id, identity)
+            return identity
         with self.lock:
             row = self.db.execute('SELECT 1 FROM documents WHERE kind=? AND id=?', (kind, identity)).fetchone()
             if not row:
@@ -1446,6 +1496,7 @@ class Store:
         with self.lock:
             counts = {kind: self.db.execute('SELECT COUNT(*) FROM documents WHERE kind=?', (kind,)).fetchone()[0]
                       for kind in ('chats', 'bots', 'providers', 'schedules', 'heartbeats', 'usage_records')}
+            counts['providers'] = self.count('providers')
             counts.update(messages=self.db.execute('SELECT COUNT(*) FROM messages').fetchone()[0],
                           events=self.db.execute('SELECT COUNT(*) FROM events').fetchone()[0],
                           runs=self.db.execute('SELECT COUNT(*) FROM runs').fetchone()[0],

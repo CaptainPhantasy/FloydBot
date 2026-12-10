@@ -1,5 +1,6 @@
 import argparse
 import base64
+import http.cookies
 import json
 import mimetypes
 import signal
@@ -7,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -16,12 +18,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from .store import Store, uid
 from .agent import Engine, execute
+from .instance import Instance, AccessDenied, NotFound, Throttled, LegacyDataRoot, SESSION_SECONDS
 from . import (providers, coding, safari, logins, bots, context, autonomy, spending, cache, zapier,
                local_models, mcp_connections, skills, mcp_oauth, plugins, tools, media, backup, notifier, branches)
 
 mimetypes.add_type('font/woff2', '.woff2')
 
 WEB = Path(__file__).resolve().parent.parent / 'web'
+REPO = Path(__file__).resolve().parents[2]
+SESSION_COOKIE = 'floydbot_session'
 VERSION = '1.1.0'
 JSON_LIMIT = 32 * 1024 * 1024
 UPLOAD_LIMIT = 100 * 1024 * 1024
@@ -153,10 +158,12 @@ def trash_path(store, value, confirm=False):
         raise ValueError('File or folder not found.')
     resolved = target.resolve()
     data = store.directory.resolve()
-    for protected in (Path('/'), Path.home().resolve(), data):
+    # With several users the whole data root is FloydBot's own: other profiles and the instance database too.
+    own = (data, store.instance.root) if store.instance is not None else (data,)
+    for protected in (Path('/'), Path.home().resolve(), *own):
         if resolved == protected or protected.is_relative_to(resolved):
             raise ValueError('This location cannot be moved to the Trash from FLOYDBOT.')
-    if resolved.is_relative_to(data):
+    if any(resolved.is_relative_to(folder) for folder in own):
         raise ValueError('FloydBot’s own data folder is managed from its own controls.')
     plan = {'confirm': bool(confirm), 'path': str(target), 'name': target.name,
             'directory': target.is_dir(), 'symlink': target.is_symlink()}
@@ -347,8 +354,62 @@ def rotate_logs(directory):
             pass
 
 
-def make_server(port, directory):
-    store = Store(directory)
+class Responder(BaseHTTPRequestHandler):
+    """Response helpers shared by a profile's handler and the platform's front handler."""
+    protocol_version = 'HTTP/1.1'
+    set_cookies = ()
+
+    def log_message(self, *args): pass
+
+    def end_headers(self):
+        for cookie in self.set_cookies: self.send_header('Set-Cookie', cookie)
+        super().end_headers()
+
+    def response_headers(self, code, typ='application/json', length=None, cache=False):
+        self.send_response(code)
+        self.send_header('Content-Type', typ)
+        self.send_header('Cache-Control', 'public, max-age=31536000, immutable' if cache else 'no-store')
+        if length is not None: self.send_header('Content-Length', str(length))
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('X-Frame-Options', 'DENY')
+        self.send_header('Content-Security-Policy', CONTENT_SECURITY_POLICY)
+        self.end_headers()
+
+    def send_json(self, data, code=200):
+        body = json.dumps(data, ensure_ascii=False).encode()
+        self.response_headers(code, length=len(body))
+        self.wfile.write(body)
+
+    def send_bytes(self, data, typ, download=None, cache=False):
+        self.send_response(200)
+        self.send_header('Content-Type', typ)
+        self.send_header('Content-Length', str(len(data)))
+        self.send_header('Cache-Control', 'public, max-age=86400' if cache else 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('X-Frame-Options', 'DENY')
+        self.send_header('Content-Security-Policy', CONTENT_SECURITY_POLICY)
+        if download:
+            self.send_header('Content-Disposition', "attachment; filename*=UTF-8''" + urllib.parse.quote(download))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def send_web_file(self, path):
+        name = 'index.html' if path == '/' else path.lstrip('/')
+        p = (WEB / name).resolve()
+        if not p.is_relative_to(WEB) or not p.is_file(): return self.send_json({'error': 'Not found'}, 404)
+        mime = 'application/manifest+json' if name.endswith('.webmanifest') else (mimetypes.guess_type(str(p))[0] or 'text/plain')
+        cache = name.startswith(('assets/', 'vendor/')) or name.endswith('.css')
+        return self.send_bytes(p.read_bytes(), mime, cache=cache)
+
+    def send_oauth_return(self, query):
+        mcp_oauth.complete(query)
+        body = b'<html><head><meta name="viewport" content="width=device-width"></head><body><h1>Sign-in returned to FloydBot.</h1><p>Return to your FloydBot tab to finish connecting. You can close this tab.</p></body></html>'
+        self.response_headers(200, 'text/html', length=len(body))
+        self.wfile.write(body)
+
+
+def boot_engine(store):
+    """The Engine for one profile's Store, after settling work a previous process left running."""
     local_models.recover(store)
     engine = Engine(store)
     for run in getattr(store, 'interrupted_at_startup', []):
@@ -358,46 +419,29 @@ def make_server(port, directory):
             if chat and bot: notifier.run_finished(store, run, chat, bot)
         except Exception:
             pass
+    return engine
 
-    class Handler(BaseHTTPRequestHandler):
-        protocol_version = 'HTTP/1.1'
 
-        def log_message(self, *args): pass
+class WorkspaceServer(ThreadingHTTPServer):
+    request_queue_size = 128
 
-        def response_headers(self, code, typ='application/json', length=None, cache=False):
-            self.send_response(code)
-            self.send_header('Content-Type', typ)
-            self.send_header('Cache-Control', 'public, max-age=31536000, immutable' if cache else 'no-store')
-            if length is not None: self.send_header('Content-Length', str(length))
-            self.send_header('X-Content-Type-Options', 'nosniff')
-            self.send_header('X-Frame-Options', 'DENY')
-            self.send_header('Content-Security-Policy', CONTENT_SECURITY_POLICY)
-            self.end_headers()
+    def handle_error(self, request, client_address):
+        if isinstance(sys.exc_info()[1], (ConnectionResetError, BrokenPipeError)):
+            return
+        super().handle_error(request, client_address)
 
-        def send_json(self, data, code=200):
-            body = json.dumps(data, ensure_ascii=False).encode()
-            self.response_headers(code, length=len(body))
-            self.wfile.write(body)
 
-        def send_bytes(self, data, typ, download=None, cache=False):
-            self.send_response(200)
-            self.send_header('Content-Type', typ)
-            self.send_header('Content-Length', str(len(data)))
-            self.send_header('Cache-Control', 'public, max-age=86400' if cache else 'no-store')
-            self.send_header('X-Content-Type-Options', 'nosniff')
-            self.send_header('X-Frame-Options', 'DENY')
-            self.send_header('Content-Security-Policy', CONTENT_SECURITY_POLICY)
-            if download:
-                self.send_header('Content-Disposition', "attachment; filename*=UTF-8''" + urllib.parse.quote(download))
-            self.end_headers()
-            self.wfile.write(data)
+def make_profile_handler(store, engine):
+    """The request handler class for one profile: every route works on this Store and Engine."""
 
+    class Handler(Responder):
         def do_GET(self):
             if not browser_host_allowed(self.headers, self.server.browser_origins):
                 self.close_connection = True
                 return self.send_json({'error': 'Open FloydBot from its own address.'}, 403)
             try: self.get()
             except (BrokenPipeError, ConnectionResetError): pass
+            except AccessDenied as e: self.send_json({'error': str(e)}, 403)
             except Exception as e: self.send_json({'error': str(e)}, 400)
 
         def get(self):
@@ -407,10 +451,7 @@ def make_server(port, directory):
             if path == '/api/mcp-oauth-status':
                 return self.send_json(mcp_oauth.status(query.get('id', [''])[0]))
             if path == '/api/mcp-oauth-callback':
-                mcp_oauth.complete(query)
-                body = b'<html><head><meta name="viewport" content="width=device-width"></head><body><h1>Sign-in returned to FloydBot.</h1><p>Return to your FloydBot tab to finish connecting. You can close this tab.</p></body></html>'
-                self.response_headers(200, 'text/html', length=len(body))
-                self.wfile.write(body); return
+                return self.send_oauth_return(query)
             if path.startswith('/backgrounds/'):
                 name = path.removeprefix('/backgrounds/')
                 record = next((b for b in store.all('backgrounds') if b['filename'] == name), None)
@@ -423,12 +464,7 @@ def make_server(port, directory):
             if path.startswith('/api/runs/') and path.endswith('/stream'):
                 return self.stream(path.split('/')[3], query)
             if not path.startswith('/api/'):
-                name = 'index.html' if path == '/' else path.lstrip('/')
-                p = (WEB / name).resolve()
-                if not p.is_relative_to(WEB) or not p.is_file(): return self.send_json({'error': 'Not found'}, 404)
-                mime = 'application/manifest+json' if name.endswith('.webmanifest') else (mimetypes.guess_type(str(p))[0] or 'text/plain')
-                cache = name.startswith(('assets/', 'vendor/')) or name.endswith('.css')
-                return self.send_bytes(p.read_bytes(), mime, cache=cache)
+                return self.send_web_file(path)
             if path == '/api/state':
                 chats = store.all('chats')
                 runs = store.runs_page(limit=60)
@@ -436,7 +472,7 @@ def make_server(port, directory):
                     'version': VERSION, 'skills': store.all('skills'),
                     'mcp_connections': [mcp_connections.public(r) for r in store.all('mcp_connections')],
                     'settings': store.get('settings', 'main'),
-                    'providers': [{**p, 'models': providers.saved_models(p)} for p in store.all('providers')],
+                    'providers': [{**store.provider_view(p), 'models': providers.saved_models(p)} for p in store.all('providers')],
                     'bots': [bots.public(store, b) for b in store.all('bots')],
                     'zapier': [zapier.public(r) for r in store.all('zapier')],
                     'browser_logins': store.all('browser_logins'),
@@ -695,6 +731,7 @@ def make_server(port, directory):
             if path == '/api/upload':
                 try: self.upload()
                 except (BrokenPipeError, ConnectionResetError): pass
+                except AccessDenied as e: self.send_json({'error': str(e)}, 403)
                 except Exception as e: self.send_json({'error': str(e)}, 400)
                 return
             try:
@@ -706,6 +743,7 @@ def make_server(port, directory):
                 data = json.loads(self.rfile.read(length) or b'{}')
                 self.post(data)
             except (BrokenPipeError, ConnectionResetError): pass
+            except AccessDenied as e: self.send_json({'error': str(e)}, 403)
             except Exception as e: self.send_json({'error': str(e)}, 400)
 
         def upload(self):
@@ -750,7 +788,7 @@ def make_server(port, directory):
             if path == '/api/plugin-connect':
                 return self.send_json(plugins.connect(store, d))
             if path == '/api/mcp-oauth-start':
-                origin = self.headers.get('Origin') or 'http://' + self.headers.get('Host', '127.0.0.1:' + str(port))
+                origin = self.headers.get('Origin') or 'http://' + self.headers.get('Host', '127.0.0.1:' + str(self.server.server_port))
                 return self.send_json(mcp_oauth.begin(store, d, origin))
             if path == '/api/mcp-oauth-cancel':
                 mcp_oauth.cancel(d['id']); return self.send_json({'cancelled': True})
@@ -859,7 +897,9 @@ def make_server(port, directory):
             if path == '/api/browser-logins':
                 return self.send_json(logins.save(store, d))
             if path == '/api/providers':
-                identity = d.get('id') or uid(); old = store.get('providers', identity) or {}
+                identity = d.get('id') or uid()
+                store.provider_assert_editable(identity)  # before any Keychain write: ids are Keychain account names
+                old = store.get('providers', identity) or {}
                 profile = {**old, **{k: d[k] for k in ('name', 'kind', 'base_url', 'model', 'models', 'key_env', 'max_tokens', 'timeout', 'model_options', 'include_cloud', 'context_window') if k in d}}
                 profile.update(id=identity, has_key=old.get('has_key', False))
                 if profile.get('kind') not in providers.KINDS: raise ValueError('Choose OpenAI-compatible, Anthropic, or Ollama.')
@@ -873,12 +913,14 @@ def make_server(port, directory):
                     profile['has_key'] = False
                 store.put('providers', profile)
                 changed = not old or d.get('api_key') or any(profile.get(k) != old.get(k) for k in ('kind', 'base_url', 'key_env', 'include_cloud'))
-                return self.send_json(providers.sync(store, identity, force=True) if changed else profile)
+                return self.send_json(store.provider_view(providers.sync(store, identity, force=True) if changed else profile))
             if path == '/api/provider-delete':
                 return self.send_json(providers.delete(store, d.get('id', ''), confirm=d.get('confirm') is True))
             if path == '/api/provider-sync':
-                ids = [d['id']] if d.get('id') else [p['id'] for p in store.all('providers')]
-                return self.send_json({'providers': [providers.sync(store, i, d.get('force', False)) for i in ids]})
+                if d.get('id'): store.provider_assert_editable(d['id'])
+                # Only an owner refreshes a connection's catalog; shared users just use it.
+                ids = [d['id']] if d.get('id') else [p['id'] for p in store.all('providers') if store.provider_mine(p['id'])]
+                return self.send_json({'providers': [store.provider_view(providers.sync(store, i, d.get('force', False))) for i in ids]})
             if path == '/api/worktrees':
                 return self.send_json({'worktrees': coding.worktrees(store)})
             if path == '/api/model-import':
@@ -1158,24 +1200,251 @@ def make_server(port, directory):
                 data['native'] = {'available': False, 'error': str(error)}
             return data
 
-    class WorkspaceServer(ThreadingHTTPServer):
-        request_queue_size = 128
+    return Handler
 
-        def handle_error(self, request, client_address):
-            import sys
-            if isinstance(sys.exc_info()[1], (ConnectionResetError, BrokenPipeError)):
-                return
-            super().handle_error(request, client_address)
 
-    server = WorkspaceServer(('127.0.0.1', port), Handler)
+def make_server(port, directory):
+    """One profile in one folder, no sign-in. The platform server below is the multi-user entry."""
+    store = Store(directory)
+    engine = boot_engine(store)
+    server = WorkspaceServer(('127.0.0.1', port), make_profile_handler(store, engine))
     server.daemon_threads = True
     server.store, server.engine = store, engine
     server.browser_origins = browser_origins(server.server_port)
     return server
 
 
+# ------------------------------------------------------------------ platform
+class ProfileRuntime:
+    def __init__(self, user_id, profile_id, store, engine, handler, thread):
+        self.user_id, self.profile_id = user_id, profile_id
+        self.store, self.engine, self.handler, self.thread = store, engine, handler, thread
+
+
+class Platform:
+    """The Instance plus a Store, Engine and scheduler thread for every profile.
+
+    Every profile is opened at start and when it is added, so each user's scheduled
+    bots run whoever is signed in.
+    """
+
+    def __init__(self, root):
+        self.instance = Instance(root)
+        self.lock = threading.RLock()
+        self.runtimes = {}
+        try:
+            for user in self.instance.list_users():
+                for profile in user['profiles']: self.open(user['id'], profile['id'])
+        except Exception:
+            self.close()
+            raise
+
+    def open(self, user_id, profile_id):
+        with self.lock:
+            key = (user_id, profile_id)
+            if key in self.runtimes: return self.runtimes[key]
+            store = Store(self.instance.profile_dir(user_id, profile_id), instance=self.instance, user_id=user_id)
+            try:
+                store.peers = self.stores
+                engine = boot_engine(store)
+            except Exception:
+                store.close()
+                raise
+            thread = threading.Thread(target=engine.scheduler, name='scheduler-%s-%s' % key, daemon=True)
+            thread.start()
+            self.runtimes[key] = ProfileRuntime(user_id, profile_id, store, engine, make_profile_handler(store, engine), thread)
+            return self.runtimes[key]
+
+    def runtime(self, user_id, profile_id):
+        return self.runtimes.get((user_id, profile_id))
+
+    def stores(self):
+        with self.lock:
+            return [runtime.store for runtime in self.runtimes.values()]
+
+    def create_user(self, name, passcode=None, first_profile='Main'):
+        with self.lock:
+            user = self.instance.create_user(name, passcode, first_profile)
+            for profile in user['profiles']: self.open(user['id'], profile['id'])
+            return user
+
+    def add_profile(self, user_id, name):
+        with self.lock:
+            profile = self.instance.add_profile(user_id, name)
+            self.open(user_id, profile['id'])
+            return profile
+
+    def shutdown(self, timeout=15):
+        """Stop every profile's runs and scheduler, close managed clients, wait briefly for workers."""
+        runtimes = list(self.runtimes.values())
+        for runtime in runtimes: runtime.engine.shutdown.set()
+        for runtime in runtimes: runtime.engine.stop_all()
+        local_models.shutdown()
+        mcp_connections.shutdown()
+        deadline = time.monotonic() + max(0, float(timeout))
+        while any(runtime.engine.active for runtime in runtimes) and time.monotonic() < deadline:
+            time.sleep(.05)
+        for runtime in runtimes: runtime.thread.join(max(0, deadline - time.monotonic()))
+
+    def close(self):
+        """Close every store and the instance, once nothing can use them (call after shutdown)."""
+        with self.lock:
+            runtimes = list(self.runtimes.values())
+            for runtime in runtimes: runtime.engine.shutdown.set()
+            for runtime in runtimes: runtime.thread.join(2)
+            for runtime in runtimes: runtime.store.close()
+            self.instance.close()
+
+
+def session_cookie(token):
+    return '%s=%s; HttpOnly; SameSite=Strict; Path=/; Max-Age=%d' % (SESSION_COOKIE, token, SESSION_SECONDS if token else 0)
+
+
+class PlatformHandler(Responder):
+    """Signs a browser in to one profile, then hands the request to that profile's own handler."""
+
+    def do_GET(self): self.route('GET')
+    def do_POST(self): self.route('POST')
+    def do_DELETE(self): self.route('DELETE')
+
+    @property
+    def platform(self):
+        return self.server.platform
+
+    def read_token(self):
+        cookies = http.cookies.SimpleCookie()
+        try: cookies.load(self.headers.get('Cookie', ''))
+        except http.cookies.CookieError: return None
+        morsel = cookies.get(SESSION_COOKIE)
+        return morsel.value if morsel else None
+
+    def session(self, auto=True):
+        """The signed-in {user_id, profile_id}, or None. A lone user without a passcode is signed in here."""
+        instance = self.platform.instance
+        info = instance.verify_session(self.read_token())
+        if info and self.platform.runtime(info['user_id'], info['profile_id']): return info
+        sole = instance.sole_profile() if auto else None
+        if not sole: return None
+        self.set_cookies.append(session_cookie(instance.open_session(*sole, trusted=True)))
+        return {'user_id': sole[0], 'profile_id': sole[1]}
+
+    def route(self, method):
+        self.set_cookies = []
+        if not browser_host_allowed(self.headers, self.server.browser_origins):
+            self.close_connection = True
+            return self.send_json({'error': 'Open FloydBot from its own address.'}, 403)
+        parsed = urllib.parse.urlsplit(self.path)
+        path = parsed.path
+        try:
+            if path == '/api/instance' or path.startswith('/api/instance/'):
+                return self.instance_api(method, path)
+            if method == 'GET':
+                if path == '/api/health': return self.health()
+                # The sign-in redirect from a provider is cross-site, so a Strict cookie never arrives with it.
+                if path == '/api/mcp-oauth-callback': return self.send_oauth_return(urllib.parse.parse_qs(parsed.query))
+                if not path.startswith(('/api/', '/media/', '/backgrounds/')): return self.send_web_file(path)
+            info = self.session()
+            runtime = info and self.platform.runtime(info['user_id'], info['profile_id'])
+            if not runtime or method == 'DELETE':
+                if int(self.headers.get('Content-Length') or 0): self.close_connection = True  # body left unread
+                if runtime: return self.send_json({'error': 'Not found'}, 404)
+                return self.signed_out()
+            target = runtime.handler.__new__(runtime.handler)
+            target.__dict__.update(self.__dict__)
+            try: getattr(target, 'do_' + method)()
+            finally: self.close_connection = target.close_connection
+        except (BrokenPipeError, ConnectionResetError): pass
+        except Exception as error: self.fail(error)
+
+    def fail(self, error):
+        code = (403 if isinstance(error, AccessDenied) else 404 if isinstance(error, NotFound)
+                else 429 if isinstance(error, Throttled) else 400)
+        self.send_json({'error': str(error)}, code)
+
+    def signed_out(self):
+        self.send_json({'error': 'signed_out', 'onboarding_needed': not self.platform.instance.has_users()}, 401)
+
+    def health(self):
+        runtimes = list(self.platform.runtimes.values())
+        ticks = [runtime.engine.scheduler_last_tick for runtime in runtimes]
+        self.send_json({'app': 'FLOYDBOT', 'version': VERSION, 'status': 'running', 'pid': os.getpid(),
+                        'profiles': len(runtimes),
+                        'scheduler_last_tick': None if not ticks or None in ticks else min(ticks),
+                        'active_runs': sum(len(runtime.engine.active) for runtime in runtimes),
+                        'autonomous_bots': sum(bool(job.get('enabled')) for runtime in runtimes
+                                               for job in runtime.store.all('heartbeats'))})
+
+    def instance_api(self, method, path):
+        parts = [part for part in path[len('/api/instance'):].split('/') if part]
+        body = {}
+        if method != 'GET':
+            if not browser_request_allowed(self.headers, self.server.browser_origins):
+                self.close_connection = True
+                return self.send_json({'error': 'Open FloydBot and try this action from its own page.'}, 403)
+            length = int(self.headers.get('Content-Length') or 0)
+            if length > 65536:
+                self.close_connection = True
+                return self.send_json({'error': 'This request is too large.'}, 413)
+            body = json.loads((self.rfile.read(length) if length else b'') or b'{}')
+            if not isinstance(body, dict): raise ValueError('Send a JSON object.')
+        instance = self.platform.instance
+        if method == 'GET' and parts in ([], ['state']):
+            info = self.session()
+            return self.send_json({'onboarding_needed': not instance.has_users(), 'users': instance.list_users(), 'session': info})
+        if method == 'POST' and parts == ['users']:
+            return self.send_json(self.platform.create_user(body.get('name'), body.get('passcode'), body.get('profile') or 'Main'))
+        if method == 'POST' and len(parts) == 3 and parts[0] == 'users' and parts[2] == 'profiles':
+            user = instance.get_user(parts[1])
+            if user['has_passcode']:
+                info = self.session(auto=False)
+                if not (info and info['user_id'] == user['id']) and not instance.verify_passcode(user['id'], body.get('passcode')):
+                    raise AccessDenied('This user has a passcode. Enter it, or sign in as this user, to add a profile.')
+            profile = self.platform.add_profile(user['id'], body.get('name'))
+            return self.send_json({**profile, 'user': instance.get_user(user['id'])})
+        if method == 'POST' and parts == ['session']:
+            user_id, current = str(body.get('user_id') or ''), self.session(auto=False)
+            token = instance.open_session(user_id, body.get('profile_id'), body.get('passcode'),
+                                          trusted=bool(current and current['user_id'] == user_id))
+            instance.close_session(self.read_token())
+            self.set_cookies.append(session_cookie(token))
+            return self.send_json({'session': instance.verify_session(token)})
+        if method == 'DELETE' and parts == ['session']:
+            instance.close_session(self.read_token())
+            self.set_cookies.append(session_cookie(''))
+            return self.send_json({'session': None})
+        if parts == ['sharing'] and method in ('GET', 'POST'):
+            info = self.session()
+            if not info: return self.signed_out()
+            if method == 'POST':
+                if 'share_all' in body: instance.set_share_all(info['user_id'], body['share_all'] is True)
+                if body.get('connection_id'):
+                    instance.connection_share(info['user_id'], body['connection_id'], body.get('shared_with', []))
+            return self.send_json(instance.sharing(info['user_id']))
+        return self.send_json({'error': 'Not found'}, 404)
+
+
+def make_platform_server(port, data_root):
+    """Many users, each with profiles, one folder of data per profile. Refuses an old single-profile root."""
+    platform = Platform(data_root)
+    try:
+        server = WorkspaceServer(('127.0.0.1', port), PlatformHandler)
+    except Exception:
+        platform.close()
+        raise
+    server.daemon_threads = True
+    server.platform = platform
+    server.browser_origins = browser_origins(server.server_port)
+    return server
+
+
 def shutdown_server(server, timeout=15):
     """Stop runs, close managed clients and wait briefly for their workers."""
+    platform = getattr(server, 'platform', None)
+    if platform:
+        platform.shutdown(timeout)
+        server.server_close()
+        platform.close()
+        return
     engine = server.engine
     engine.shutdown.set()
     engine.stop_all()
@@ -1190,12 +1459,26 @@ def shutdown_server(server, timeout=15):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', type=int, default=8815)
-    parser.add_argument('--data-dir', default=os.environ.get('FLOYDBOT_DATA', str(Path.home() / '.floydbot')))
+    parser.add_argument('--data-dir', default=os.environ.get('FLOYDBOT_DATA') or str(REPO / 'data'),
+                        help='The data root: instance/ and users/<user>/profiles/<profile>/ live under it.')
     parser.add_argument('--log-dir', default=None, help='Where the service logs live (default: the data directory).')
+    parser.add_argument('--create-profile', metavar='USER/PROFILE',
+                        help='Create this user and/or profile if missing, then exit (headless installs).')
     args = parser.parse_args()
-    rotate_logs(args.log_dir or args.data_dir)
-    server = make_server(args.port, args.data_dir)
-    threading.Thread(target=server.engine.scheduler, daemon=True).start()
+    try:
+        if args.create_profile:
+            user, _, profile = args.create_profile.partition('/')
+            instance = Instance(args.data_dir)
+            try: user_id, profile_id, created = instance.ensure_profile(user, profile)
+            except ValueError as error: sys.exit('--create-profile needs USER/PROFILE: %s' % error)
+            finally: instance.close()
+            print('%s %s/%s' % ('Created' if created else 'Already exists:', user_id, profile_id), flush=True)
+            return
+        rotate_logs(args.log_dir or args.data_dir)
+        server = make_platform_server(args.port, args.data_dir)
+    except LegacyDataRoot as error:
+        print(error, file=sys.stderr)
+        sys.exit(2)
     print(f'FLOYDBOT http://127.0.0.1:{server.server_port}', flush=True)
     def terminate(signum, frame): raise KeyboardInterrupt
     signal.signal(signal.SIGTERM, terminate)

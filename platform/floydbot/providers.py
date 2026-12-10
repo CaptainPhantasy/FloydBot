@@ -126,27 +126,40 @@ def secret_delete(identity):
         raise ValueError('The saved API key could not be removed from macOS Keychain.')
 
 
+def _usage(store, identity):
+    """What in one profile still points at this provider."""
+    settings = store.get('settings', 'main') or {}
+    return {'bots': [bot.get('name', '') for bot in store.all('bots') if bot.get('provider_id') == identity],
+            'default': settings.get('provider_id') == identity,
+            'chats': [chat.get('title', '') for chat in store.all('chats') if chat.get('provider_id') == identity],
+            'schedules': [job.get('name', '') for job in store.all('schedules') if job.get('provider_id') == identity],
+            'active_runs': len([run for run in store.active_runs() if run.get('provider_id') == identity])}
+
+
 def delete(store, identity, confirm=False):
     """Report, then remove, a provider and its saved key."""
     profile = store.get('providers', identity)
     if not profile:
         raise ValueError('Provider not found.')
-    bots = [bot for bot in store.all('bots') if bot.get('provider_id') == identity]
-    settings = store.get('settings', 'main') or {}
-    chats = [chat for chat in store.all('chats') if chat.get('provider_id') == identity]
-    schedules = [job for job in store.all('schedules') if job.get('provider_id') == identity]
-    active = [run for run in store.active_runs() if run.get('provider_id') == identity]
-    blockers = {'bots': [bot.get('name', '') for bot in bots],
-                'default': settings.get('provider_id') == identity,
-                'chats': [chat.get('title', '') for chat in chats],
-                'schedules': [job.get('name', '') for job in schedules],
-                'active_runs': len(active)}
+    store.provider_assert_editable(identity)  # before any Keychain change: only the owner may remove a key
+    blockers = _usage(store, identity)
+    others = 0
+    for peer in store.peer_stores():
+        if peer is store: continue
+        use = _usage(peer, identity)
+        if peer.user_id == store.user_id:  # the owner's other profiles can be fixed by the owner: they block
+            for field in ('bots', 'chats', 'schedules'): blockers[field] += use[field]
+            blockers['default'] = blockers['default'] or use['default']
+            blockers['active_runs'] += use['active_runs']
+        else:  # other users' work is reported by count only, never by name
+            others += len(use['bots']) + len(use['chats']) + len(use['schedules']) + use['active_runs'] + use['default']
     blocked = any((blockers['bots'], blockers['default'], blockers['chats'],
                    blockers['schedules'], blockers['active_runs']))
     plan = {'provider': {'id': identity, 'name': profile.get('name', '')},
             'models': list(profile.get('models') or []),
             'key_stored': bool(profile.get('has_key')),
             'blockers': blockers}
+    if store.instance is not None: plan['used_by_others'] = others
     if not confirm:
         return plan
     if blocked:
@@ -247,7 +260,7 @@ def sync(store, identity, force=False):
     except Exception as e:
         update = {'catalog_error': str(e), 'catalog_checked': time.time()}
         found = []
-    with store.lock:
+    with store.lock_for('providers'):  # the instance lock when connections are shared across profiles
         current = store.get('providers', identity)
         if not current: raise ValueError('Provider not found.')
         if connection != tuple(current.get(k) for k in ('kind', 'base_url', 'key_env', 'has_key', 'include_cloud')):
