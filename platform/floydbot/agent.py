@@ -7,7 +7,7 @@ import threading
 import time
 import urllib.request
 from pathlib import Path
-from . import (providers, coding, safari, logins, orchestration, context, autonomy,
+from . import (access, providers, coding, safari, logins, orchestration, context, autonomy,
                spending, zapier, mcp_connections, tools, context_builder, native, notifier, branches, cache)
 from .store import uid
 
@@ -33,11 +33,6 @@ SPECIAL_TOOLS = [
     tool('list_schedules', 'List this instance’s scheduled tasks.', {}, []),
 ]
 TOOLS = TOOLS + SPECIAL_TOOLS
-
-
-def resolve(workspace, path):
-    p = Path(path).expanduser()
-    return (Path(workspace) / p).resolve() if not p.is_absolute() else p.resolve()
 
 
 def execute(name, args, workspace, cancel):
@@ -117,13 +112,14 @@ class Engine:
             bot = self.store.get('bots', chat.get('bot_id') or 'floyd')
             if not bot: raise ValueError('This conversation’s bot no longer exists. Choose a bot for the conversation.')
             settings = self.store.get('settings', 'main')
+            # The run's folder is where its tools and shell start: not another profile's data (access.py).
+            workspace = str(access.check(self.store, chat.get('workspace') or settings['workspace']))
             coding_config = settings.get('coding') or {}
             if mode == 'code' and not coding_config.get('id'):
                 raise ValueError('Choose your coding platform in Settings.')
             provider, selection_source = (None, 'coding_program')
             if mode != 'code' or coding_config.get('id') == 'builtin':
                 provider, selection_source = providers.selection(self.store, chat)
-            workspace = str(Path(chat.get('workspace') or settings['workspace']).expanduser().resolve())
             if not Path(workspace).is_dir(): raise ValueError('Workspace folder does not exist: ' + workspace)
             def touch(current):
                 if current.get('title') == 'New chat':
@@ -745,6 +741,10 @@ class Engine:
             return orchestration.execute(self, ctx.run, ctx.bot, name, args, ctx.cancel)
         if name in ('safari_saved_logins', 'safari_use_login'):
             return logins.execute(name, args, self.store, browser)
+        if name == 'safari_screenshot' and args.get('savePath'):
+            # FloydBot copies the capture to this path itself, so the path is judged here, not by Safari.
+            try: args = {**args, 'savePath': str(access.check(self.store, args['savePath']))}
+            except access.PathDenied as error: return tools._result(False, error=str(error), kind='denied')
         if name.startswith('safari_'): return browser.call(name, args)
         if name.startswith('zapier_'): return apps.call(name, args)
         if name.startswith('mcp_'): return connections.call(name, args)

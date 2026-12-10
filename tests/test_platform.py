@@ -105,6 +105,10 @@ class PlatformCase(unittest.TestCase):
         return Client(self.base)
 
     def add_user(self, name, passcode=None, profile=None):
+        """The first user is created through the first-run request; later ones are seeded on the platform,
+        because over HTTP adding a user needs a signed-in user (see test_user_creation.py)."""
+        if self.platform.instance.has_users():
+            return self.platform.create_user(name, passcode, profile or 'Main')
         status, user = self.client().call('POST', '/api/instance/users',
                                           {'name': name, 'passcode': passcode, 'profile': profile})
         self.assertEqual(status, 200, user)
@@ -428,7 +432,9 @@ class ProfileDataTest(PlatformCase):
         for target in (self.root / 'instance', self.root / 'users', self.root / 'users' / 'bob',
                        self.root / 'users' / 'bob' / 'profiles' / 'main', self.root / 'users' / 'alice' / 'profiles' / 'main'):
             status, body = alice.call('POST', '/api/file-delete', {'path': str(target), 'confirm': True})
-            self.assertEqual(status, 400, (target, body))
+            # Other people's data and the instance are out of reach (403); her own profile folder is hers to see
+            # but is managed from FloydBot's own controls (400). Both stay where they are.
+            self.assertEqual(status, 400 if target == self.root / 'users' / 'alice' / 'profiles' / 'main' else 403, (target, body))
             self.assertTrue(target.is_dir(), target)
 
     def test_profiles_and_users_survive_a_restart(self):

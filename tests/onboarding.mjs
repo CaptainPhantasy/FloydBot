@@ -135,7 +135,7 @@ async function createUserThrough(page, { name, passcode, profile, connection }) 
     // No key: keys go to the operating system's keychain, which a test must not touch, and the fixture needs none.
     await expect(next(page)).toHaveText('Save connection and continue');
   } else {
-    await page.getByRole('radio', { name: /Skip for now/ }).check();
+    await page.getByRole('radio', { name: /Skip for now|Keep what I have/ }).check();   // a connection shared with the new user is kept
     await expect(next(page)).toHaveText('Continue');
   }
   await next(page).click();
@@ -378,6 +378,34 @@ async function run(vp, browser) {
     await signedInAs(page, 'Ada', 'Work');
     check(tag + 'the picker signed Ada back in on the profile she chose', (await botNames(page)).includes('Work Bot'));
 
+    /* ------------------------------------------------ 9b. adding a user needs someone who is signed in */
+    await chooseFromMenu(page, vp, 'Sign out');
+    await expect(heading(page)).toHaveText(/Who.s using FloydBot\?/);
+    const usersBefore = (await api(page, '/api/instance/state')).users.length;
+    const signedOutAdd = await page.evaluate(() => fetch('/api/instance/users', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Mallory', passcode: 'mine' }) }).then(r => r.status));
+    check(tag + 'with nobody signed in, the server refuses to add a user', signedOutAdd === 401 && (await api(page, '/api/instance/state')).users.length === usersBefore);
+    await page.getByRole('button', { name: 'Add a new user' }).click();
+    await expect(heading(page)).toHaveText('Sign in to add a user.');
+    check(tag + '“Add a new user” on the signed-out picker asks someone to sign in first and shows no form yet', await page.getByLabel('Your name').count() === 0 && await page.getByRole('button', { name: /^Add a/ }).count() === 0 && await page.locator('.onb-person').count() === usersBefore);
+    await page.locator('.onb-person', { hasText: 'Ada' }).click();
+    await expect(heading(page)).toHaveText('Which profile, Ada?');
+    await page.locator('.onb-person', { hasText: 'Home' }).click();
+    await expect(heading(page)).toHaveText('Enter Ada’s passcode.');
+    await page.locator('#onb-signin-passcode').fill('wrong');
+    await next(page).click();
+    await expect(error(page)).toBeVisible();
+    check(tag + 'a wrong passcode does not open the add-user form', await heading(page).textContent() === 'Enter Ada’s passcode.' && (await api(page, '/api/instance/state')).session === null);
+    await page.locator('#onb-signin-passcode').fill(PASSCODE);
+    await next(page).click();
+    await expect(heading(page)).toHaveText('Add a new user.');
+    check(tag + 'after signing in the add-user form follows, as Ada, and can be closed', (await api(page, '/api/instance/state')).session?.user_id === 'ada' && await page.locator('.onb-close').count() === 1);
+    await noSideScroll(page, tag + 'the sign-in-first screen and the add-user form');
+    await next(page).click();
+    await createUserThrough(page, { name: 'Linus', passcode: '', profile: 'Main', connection: '' });
+    await next(page).click();
+    await openApp(page, 'Linus', 'Main');
+    check(tag + 'the new user exists and the app is theirs', (await api(page, '/api/instance/state')).users.length === usersBefore + 1 && !(await botNames(page)).includes('Work Bot'));
+
     /* ------------------------------------------------ 10. what Grace sees of a shared connection */
     await chooseFromMenu(page, vp, 'Sign out');
     await page.locator('.onb-person', { hasText: 'Grace' }).click();   // no passcode, one profile: straight in
@@ -416,8 +444,9 @@ async function run(vp, browser) {
     await page.getByRole('button', { name: 'Close', exact: true }).click();
 
     check(tag + 'no page errors or console errors', problems.length === 0 && (console.log(problems.join('\n')) || true));
-    // exactly the three requests this test refuses on purpose: a wrong passcode to add a profile, a request with no session, a wrong passcode to sign in
-    check(tag + 'the only refused requests were the ones the test provoked', JSON.stringify(refusals) === JSON.stringify(['403', '401', '403']));
+    // exactly the requests this test refuses on purpose: a wrong passcode to add a profile, a request with no session, a wrong passcode to sign in,
+    // adding a user with no session, and a wrong passcode when signing in to add a user
+    check(tag + 'the only refused requests were the ones the test provoked', JSON.stringify(refusals) === JSON.stringify(['403', '401', '403', '401', '403']));
   } catch (failure) {
     await page.screenshot({ path: `${SHOTS}/${vp.name}-failure.png`, animations: 'disabled' }).catch(() => {});
     console.log(tag + 'FAILED on ' + page.url() + '\n' + problems.join('\n') + '\n--- server log ---\n' + instance.logs().slice(-2000));

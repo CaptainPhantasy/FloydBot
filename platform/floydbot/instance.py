@@ -37,6 +37,10 @@ class NotFound(ValueError):
     """The user, profile or connection does not exist (or is not visible to the caller)."""
 
 
+class SignInRequired(AccessDenied):
+    """Only the first user may be created without a session; every later user is added by someone signed in."""
+
+
 class Throttled(Exception):
     """Too many wrong passcodes in a short time."""
 
@@ -141,8 +145,12 @@ class Instance:
     def get_user(self, user_id):
         return self._public(self._user_row(user_id))
 
-    def create_user(self, name, passcode=None, first_profile='Main', user_id=None):
-        """Add a user. `user_id` picks the id (lowercase letters, digits, single hyphens); otherwise it comes from the name."""
+    def create_user(self, name, passcode=None, first_profile='Main', user_id=None, first_only=False):
+        """Add a user. `user_id` picks the id (lowercase letters, digits, single hyphens); otherwise it comes from the name.
+
+        `first_only` is for a caller who holds no session: it creates the user only while there is none (first run).
+        The check and the insert are one statement under the lock, so racing requests create at most one user.
+        """
         name = clean_name(name, 'user')
         passcode = str(passcode) if passcode else None
         if passcode is not None and len(passcode) > 200: raise ValueError('That passcode is too long.')
@@ -150,6 +158,7 @@ class Instance:
             raise ValueError('A user id uses lowercase letters, digits and single hyphens, up to 40 characters.')
         with self.lock:
             existing = self.db.execute('SELECT id, name FROM users').fetchall()
+            if first_only and existing: raise SignInRequired('Sign in as an existing user to add a new user.')
             if any(r['name'].casefold() == name.casefold() for r in existing):
                 raise ValueError('A user with that name already exists.')
             if user_id is not None and user_id in {r['id'] for r in existing}:
@@ -158,16 +167,23 @@ class Instance:
             salt = secrets.token_bytes(16)
             digest = (None if passcode is None else
                       'pbkdf2_sha256$%d$%s' % (PBKDF2_ITERATIONS, _hash_passcode(passcode, salt, PBKDF2_ITERATIONS)))
-            self.db.execute('INSERT INTO users(id, name, passcode_hash, salt, share_all, created) VALUES (?,?,?,?,0,?)',
-                            (identity, name, digest, None if digest is None else salt.hex(), time.time()))
+            values = (identity, name, digest, None if digest is None else salt.hex(), time.time())
+            if first_only:
+                # One statement, so even another process on this database cannot slip a user in between check and insert.
+                inserted = self.db.execute('INSERT INTO users(id, name, passcode_hash, salt, share_all, created) '
+                                           'SELECT ?,?,?,?,0,? WHERE NOT EXISTS (SELECT 1 FROM users)', values).rowcount
+                if inserted != 1:
+                    self.db.rollback()
+                    raise SignInRequired('Sign in as an existing user to add a new user.')
+            else:
+                self.db.execute('INSERT INTO users(id, name, passcode_hash, salt, share_all, created) VALUES (?,?,?,?,0,?)', values)
             self.db.commit()
-        try:
-            self.add_profile(identity, first_profile or 'Main')
-        except Exception:
-            with self.lock:
+            try:
+                self.add_profile(identity, first_profile or 'Main')
+            except Exception:
                 self.db.execute('DELETE FROM users WHERE id=?', (identity,))
                 self.db.commit()
-            raise
+                raise
         return self.get_user(identity)
 
     def add_profile(self, user_id, name):

@@ -6,7 +6,7 @@ import re
 import time
 from datetime import datetime
 from pathlib import Path
-from . import skills
+from . import access, skills
 
 FILES = {'agent': 'AGENT.md', 'instructions': 'AGENTS.md', 'identity': 'IDENTITY.md', 'soul': 'SOUL.md', 'user': 'USER.md',
          'tools': 'TOOLS.md', 'bootstrap': 'BOOTSTRAP.md', 'boot': 'BOOT.md',
@@ -106,8 +106,9 @@ def skill_catalog(store, bot):
     roots = [ensure(store, bot) / 'skills'] + [Path(p).expanduser() for p in bot.get('skill_paths', [])]
     result = [{'name': r['name'], 'description': r['description'], 'path': r['path']} for r in skills.assigned(store, bot)]
     for root in roots:
-        if not root.is_dir(): continue
+        if not root.is_dir() or not access.allowed(store, root): continue
         for p in sorted(set(root.glob('*/SKILL.md')) | set(root.glob('*.md'))):
+            if not access.allowed(store, p): continue   # a link inside a skill folder may lead into another profile
             if p.name == 'SKILL.md':
                 try:
                     result.append({**skills.metadata(p), 'path': str(p)})

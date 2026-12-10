@@ -419,9 +419,15 @@ const STEPS = {
         h('span', {class: 'onb-person-text'}, h('strong', {text: u.name}), h('small', {text: plural(u.profiles.length, 'profile', 'profiles') + (u.has_passcode ? ' · passcode' : '') + (current ? ' · you are here' : '')})),
         icon('caret', 16)));
     }));
-    const more = h('div', {class: 'onb-more'},
-      h('button', {type: 'button', class: 'onb-btn', onclick: () => mount('add-user', {...f.options, backTo: () => mount('pick', f.options)})}, 'Add a new user'),
-      h('button', {type: 'button', class: 'onb-btn', onclick: () => mount('add-profile', {...f.options, backTo: () => mount('pick', f.options)})}, 'Add a profile for an existing user'));
+    // Only someone already signed in may add a user, so from the signed-out picker "Add a new user" first signs in (then: 'add-user').
+    const adding = f.options.then === 'add-user';
+    const back = () => mount('pick', f.options);
+    const more = adding ? null : h('div', {class: 'onb-more'},
+      h('button', {type: 'button', class: 'onb-btn', onclick: () => account.session
+        ? mount('add-user', {...f.options, backTo: back})
+        : mount('pick', {...f.options, then: 'add-user', backTo: back})}, 'Add a new user'),
+      h('button', {type: 'button', class: 'onb-btn', onclick: () => mount('add-profile', {...f.options, backTo: back})}, 'Add a profile for an existing user'));
+    if (adding) return {eyebrow: 'ADD A USER', title: 'Sign in to add a user.', lead: 'Only someone who is already here can add a new user. Choose yourself, and enter your passcode if you have one.', body: list, wide: true};
     return {eyebrow: f.options.closable ? 'SWITCH' : 'WELCOME BACK', title: 'Who’s using FloydBot?', lead: 'Choose your user. Each person has their own bots, chats and files.', body: h('div', {}, list, more), wide: true};
   },
 
@@ -437,20 +443,25 @@ const STEPS = {
   passcode(f) {
     const {user, profile} = f.data.target;
     const input = field('Passcode', 'signin-passcode', '', {type: 'password', autocomplete: 'current-password', required: true});
-    return {eyebrow: 'SIGN IN', title: 'Enter ' + user.name + '’s passcode.', lead: 'To open ' + profile.name + '.', body: submitOnEnter(h('form', {class: 'onb-form', novalidate: true}, input), f),
+    return {eyebrow: 'SIGN IN', title: 'Enter ' + user.name + '’s passcode.', lead: f.options.then ? 'This confirms it is you before a new user is added.' : 'To open ' + profile.name + '.', body: submitOnEnter(h('form', {class: 'onb-form', novalidate: true}, input), f),
       after: () => { inputOf(input).focus(); },
       primary: {label: 'Sign in', run: async () => {
         const value = inputOf(input).value;
         if (!value) { inputOf(input).focus(); throw new Error('Enter the passcode.'); }
-        try { await signIn(user, profile, value); } catch (error) { inputOf(input).select(); throw error; }
+        try { await signIn(f, user, profile, value); } catch (error) { inputOf(input).select(); throw error; }
       }}};
   }
 };
 FLOWS.pick = ['pick', 'pick-profile', 'passcode'];
 Object.assign(NAMES, {pick: 'Choose a user', 'pick-profile': 'Choose a profile', passcode: 'Passcode'});
 
-async function signIn(user, profile, passcode) {
+async function signIn(f, user, profile, passcode) {
   await instance('session', {user_id: user.id, profile_id: profile.id, passcode: passcode || undefined});
+  if (f.options.then) {   // signed in only to be allowed to go on (adding a user): carry on, without a reload
+    sessionChanged = true;
+    account = describe(await instance('state'));
+    return mount(f.options.then, {closable: true});   // closing it opens the app as the user who just signed in
+  }
   location.reload();
   return new Promise(() => {});
 }
@@ -463,7 +474,7 @@ async function enter(f, user, profile) {
   f.data.target = {user, profile};
   if (user.has_passcode && account.user?.id !== user.id) return f.go('passcode');
   f.say('Signing in…');
-  try { await signIn(user, profile); } catch (error) { f.fail(error.message); }
+  try { await signIn(f, user, profile); } catch (error) { f.fail(error.message); }
 }
 
 /* ----------------------------------------------------------- phone step */

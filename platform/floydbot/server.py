@@ -17,8 +17,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from .store import Store, uid
 from .agent import Engine, execute
-from .instance import Instance, AccessDenied, NotFound, Throttled, LegacyDataRoot, SESSION_SECONDS
-from . import (providers, coding, safari, logins, bots, context, autonomy, spending, cache, zapier,
+from .instance import Instance, AccessDenied, NotFound, SignInRequired, Throttled, LegacyDataRoot, SESSION_SECONDS
+from . import (access, providers, coding, safari, logins, bots, context, autonomy, spending, cache, zapier,
                local_models, mcp_connections, skills, mcp_oauth, plugins, tools, media, backup, notifier, branches,
                tailscale)
 
@@ -139,6 +139,7 @@ def trash_folder():
 def trash_path(store, value, confirm=False):
     """Report, then move an owner-selected file or folder to the macOS Trash."""
     raw = Path(str(value or '')).expanduser()
+    access.check(store, raw)
     target = raw.absolute()
     if not target.exists() and not target.is_symlink():
         raise ValueError('File or folder not found.')
@@ -184,9 +185,11 @@ def _chat_attachments(store, chat_id):
 
 def import_knowledge(store, bot_id, path, scope='bot'):
     """Import readable text from a file or folder, reporting what was skipped."""
-    target = Path(str(path or '')).expanduser().resolve()
+    target = access.check(store, str(path or ''))
     if not target.exists(): raise ValueError('Choose a file or folder that exists.')
-    files = [target] if target.is_file() else [item for item in target.rglob('*') if item.is_file()][:200]
+    # A folder can hold links into places this profile may not read: each file is judged where it really is.
+    files = [target] if target.is_file() else [item for item in target.rglob('*')
+                                                if item.is_file() and access.allowed(store, item)][:200]
     documents, skipped = [], []
     for file in files:
         extracted = media.extract(file)
@@ -442,11 +445,11 @@ def make_profile_handler(store, engine):
                 name = path.removeprefix('/backgrounds/')
                 record = next((b for b in store.all('backgrounds') if b['filename'] == name), None)
                 if not record: return self.send_json({'error': 'Background not found'}, 404)
-                return self.send_bytes((store.directory / 'backgrounds' / record['filename']).read_bytes(), record['mime'], cache=True)
+                return self.send_bytes(access.check(store, store.directory / 'backgrounds' / record['filename']).read_bytes(), record['mime'], cache=True)
             if path.startswith('/media/'):
                 record = store.media(path.removeprefix('/media/'))
                 if not record or not record['path'].is_file(): return self.send_json({'error': 'Media not found'}, 404)
-                return self.send_bytes(record['path'].read_bytes(), record['mime'], cache=True)
+                return self.send_bytes(access.check(store, record['path']).read_bytes(), record['mime'], cache=True)
             if path.startswith('/api/runs/') and path.endswith('/stream'):
                 return self.stream(path.split('/')[3], query)
             if not path.startswith('/api/'):
@@ -504,7 +507,7 @@ def make_profile_handler(store, engine):
                                        'stop': (store.directory / 'COMPUTER_STOP').exists(),
                                        'permissions': native.status().get('permissions', {})})
             if path == '/api/local-models':
-                return self.send_json(local_models.find(query.get('path', [''])[0]))
+                return self.send_json(local_models.find(query.get('path', [''])[0], store=store))
             if path == '/api/skill-catalog':
                 return self.send_json(skills.catalog(query.get('repo', ['anthropics/skills'])[0], query.get('folder', ['skills'])[0]))
             if path == '/api/plugin-catalog':
@@ -534,10 +537,12 @@ def make_profile_handler(store, engine):
                                              for model in providers.saved_models(profile)}
                 return self.send_json(result)
             if path == '/api/files':
-                p = Path(query.get('path', [store.get('settings', 'main')['workspace']])[0]).expanduser().resolve()
+                p = access.check(store, query.get('path', [store.get('settings', 'main')['workspace']])[0])
                 entries = []
-                for child in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower()))[:3000]:
+                for child in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
                     if child.name.startswith('.floydbot-backup-') or '.backup-' in child.name: continue
+                    if not access.allowed(store, child): continue   # a place this profile may not see is not offered
+                    if len(entries) >= 3000: break
                     try:
                         stat = child.stat()
                         entries.append({'name': child.name, 'path': str(child), 'directory': child.is_dir(),
@@ -547,9 +552,10 @@ def make_profile_handler(store, engine):
                         entries.append({'name': child.name, 'path': str(child), 'directory': False, 'bytes': None})
                 return self.send_json({'path': str(p), 'parent': str(p.parent), 'home': str(Path.home()),
                                        'entries': entries,
-                                       'drives': [{'name': x.name, 'path': str(x)} for x in Path('/Volumes').iterdir() if x.is_dir()]})
+                                       'drives': [{'name': x.name, 'path': str(x)} for x in Path('/Volumes').iterdir() if x.is_dir()]
+                                                 if Path('/Volumes').is_dir() else []})
             if path == '/api/file':
-                p = Path(query['path'][0]).expanduser().resolve()
+                p = access.check(store, query['path'][0])
                 data = p.read_bytes()
                 mime = mimetypes.guess_type(str(p))[0] or 'application/octet-stream'
                 binary = media.kind_for(p, mime) != 'text' and not mime.startswith('text/')
@@ -563,7 +569,7 @@ def make_profile_handler(store, engine):
                                            'too_large': True, 'download': '/api/file-download?path=' + urllib.parse.quote(str(p))})
                 return self.send_json({'path': str(p), 'content': content, 'bytes': len(data), 'mime': mime, 'binary': False})
             if path == '/api/file-download':
-                p = Path(query['path'][0]).expanduser().resolve()
+                p = access.check(store, query['path'][0])
                 mime = mimetypes.guess_type(str(p))[0] or 'application/octet-stream'
                 self.send_response(200)
                 self.send_header('Content-Type', mime)
@@ -581,6 +587,7 @@ def make_profile_handler(store, engine):
                 record = store.artifact_get(query.get('id', [''])[0])
                 if not record: return self.send_json({'error': 'Artifact not found'}, 404)
                 source = record.get('thumbnail') or record.get('path')
+                if source: access.check(store, source)
                 target = store.directory / 'thumbs' / (record['id'] + '.png')
                 if not target.is_file():
                     made = media.thumbnail(source, target)
@@ -814,6 +821,7 @@ def make_profile_handler(store, engine):
             if path == '/api/file-save':
                 ctx = tools.ToolContext(store, workspace=store.get('settings', 'main')['workspace'], cancel=threading.Event())
                 result = tools.execute_registered('write_file', {'path': d['path'], 'content': d['content']}, ctx)
+                if result.get('kind') == 'denied': raise access.PathDenied(result['error'])
                 if not result['ok']: raise ValueError(result['error'])
                 return self.send_json(json.loads(result['output']))
             if path == '/api/artifact-delete':
@@ -821,6 +829,7 @@ def make_profile_handler(store, engine):
                 if not record: raise ValueError('Artifact not found.')
                 if not d.get('confirm'):
                     return self.send_json({'artifact': _artifact_dict(store, record)})
+                if d.get('delete_file') and record.get('path'): access.check(store, record['path'])
                 trashed = None
                 source = Path(record.get('path') or '').expanduser()
                 managed = False
@@ -842,7 +851,7 @@ def make_profile_handler(store, engine):
             if path == '/api/file-upload':
                 data = base64.b64decode(d['base64'], validate=True)
                 if len(data) > UPLOAD_LIMIT: raise ValueError('Files larger than 100 MB are not supported.')
-                p = Path(d['path']).expanduser().resolve()
+                p = access.check(store, d['path'])
                 p.parent.mkdir(parents=True, exist_ok=True)
                 prior = None
                 if p.exists():
@@ -856,9 +865,10 @@ def make_profile_handler(store, engine):
                 return self.send_json({'written': str(p), 'bytes': p.stat().st_size,
                                        'backup': str(prior) if prior else None, 'artifact_id': artifact['id']})
             if path == '/api/folder':
-                p = Path(d['path']).expanduser().resolve(); p.mkdir(parents=True, exist_ok=True)
+                p = access.check(store, d['path']); p.mkdir(parents=True, exist_ok=True)
                 return self.send_json({'path': str(p)})
             if path == '/api/settings':
+                if d.get('workspace'): access.check(store, d['workspace'])
                 if 'budget' in d: d['budget'] = spending.validate_budget(d['budget'])
                 if 'run_limits' in d:
                     limits = d['run_limits'] or {}
@@ -954,9 +964,10 @@ def make_profile_handler(store, engine):
             if path == '/api/bot-context':
                 bot = store.get('bots', d['id'])
                 if not bot: raise ValueError('Bot not found.')
+                # Skill folders are judged first (bots.save), so a refusal leaves the other edits unapplied.
+                if 'skill_paths' in d: bots.save(store, {'id': bot['id'], 'skill_paths': d['skill_paths']})
                 context.save_layers(store, bot, d.get('layers', {}))
                 if 'shared_layers' in d: context.save_shared(store, d['shared_layers'])
-                if 'skill_paths' in d: bots.save(store, {'id': bot['id'], 'skill_paths': d['skill_paths']})
                 data = context.describe(store, bot)
                 data.update(memories=store.memories(bot['id'], limit=100),
                             knowledge=store.knowledge_docs(bot_id=bot['id'], limit=100),
@@ -967,11 +978,13 @@ def make_profile_handler(store, engine):
             if path == '/api/heartbeat-run':
                 return self.send_json(autonomy.launch(engine, d['bot_id'], manual=True) or {'waiting': True})
             if path == '/api/chats':
+                if d.get('workspace'): access.check(store, d['workspace'])
                 chat = {'id': uid(), 'title': d.get('title') or 'New chat', 'bot_id': d.get('bot_id', 'floyd'),
                         'workspace': d.get('workspace', ''), 'provider_id': d.get('provider_id', ''),
                         'model': d.get('model', ''), 'archived': False, 'created': time.time(), 'updated': time.time()}
                 return self.send_json(store.put('chats', chat))
             if path == '/api/chat-update':
+                if d.get('workspace'): access.check(store, d['workspace'])
                 def change(chat):
                     if 'bot_id' in d and d['bot_id'] != chat.get('bot_id') and store.messages(chat['id']):
                         raise ValueError('Start a new conversation to change the bot; existing history keeps its original model.')
@@ -989,6 +1002,8 @@ def make_profile_handler(store, engine):
             if path == '/api/run':
                 chat = store.get('chats', d['chat_id'])
                 if not chat: raise ValueError('Chat not found.')
+                for item in d.get('attachments') or []:
+                    if isinstance(item, dict) and item.get('path'): access.check(store, item['path'])
                 attachments, moves = adopt_attachments_with_rollback(store, chat, d.get('attachments') or [])
                 try:
                     run = engine.start(d['chat_id'], d['prompt'], d.get('mode', 'chat'), attachments)
@@ -1156,6 +1171,7 @@ def make_profile_handler(store, engine):
             if path == '/api/schedules':
                 if d.get('delete'):
                     return self.send_json({'deleted': engine.delete_schedule(d['id'])})
+                if d.get('workspace'): access.check(store, d['workspace'])
                 job = {k: d.get(k, '') for k in ('name', 'prompt', 'bot_id', 'workspace', 'provider_id', 'mode')}
                 job.update(id=d.get('id') or uid(), enabled=bool(d.get('enabled', True)), next_run=float(d['next_run']),
                            interval_minutes=float(d.get('interval_minutes', 0)))
@@ -1248,9 +1264,9 @@ class Platform:
         with self.lock:
             return [runtime.store for runtime in self.runtimes.values()]
 
-    def create_user(self, name, passcode=None, first_profile='Main'):
+    def create_user(self, name, passcode=None, first_profile='Main', first_only=False):
         with self.lock:
-            user = self.instance.create_user(name, passcode, first_profile)
+            user = self.instance.create_user(name, passcode, first_profile, first_only=first_only)
             for profile in user['profiles']: self.open(user['id'], profile['id'])
             return user
 
@@ -1393,7 +1409,15 @@ class PlatformHandler(Responder):
             info = self.session()
             return self.send_json({'onboarding_needed': not instance.has_users(), 'users': instance.list_users(), 'session': info})
         if method == 'POST' and parts == ['users']:
-            return self.send_json(self.platform.create_user(body.get('name'), body.get('passcode'), body.get('profile') or 'Main'))
+            # Without a session of an existing user, only the very first user may be created (first run).
+            # A lone user's automatic sign-in does not count: the caller must actually hold the session cookie.
+            signed_in = bool(self.session(auto=False))
+            try:
+                user = self.platform.create_user(body.get('name'), body.get('passcode'), body.get('profile') or 'Main',
+                                                 first_only=not signed_in)
+            except SignInRequired:
+                return self.signed_out()
+            return self.send_json(user)
         if method == 'POST' and len(parts) == 3 and parts[0] == 'users' and parts[2] == 'profiles':
             user = instance.get_user(parts[1])
             if user['has_passcode']:

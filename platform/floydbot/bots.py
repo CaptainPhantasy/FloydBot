@@ -2,7 +2,7 @@
 import base64
 import re
 import shutil
-from . import context
+from . import access, context
 from .store import uid
 
 
@@ -76,6 +76,8 @@ def save(store, data):
             bot['report_only_to_orchestrator'] = False
         if isinstance(bot.get('skill_paths'), str):
             bot['skill_paths'] = [p.strip() for p in bot['skill_paths'].splitlines() if p.strip()]
+        if 'skill_paths' in data:
+            for folder in bot.get('skill_paths') or []: access.check(store, folder)
         root = context.ensure(store, bot)
         if old and (root / 'IDENTITY.md').read_text() == old['name'] + '\n' + old.get('role', ''):
             context.atomic_write(root / 'IDENTITY.md', bot['name'] + '\n' + bot.get('role', ''))

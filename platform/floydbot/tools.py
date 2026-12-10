@@ -15,6 +15,8 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import access
+
 MAX_INLINE = 64 * 1024
 DEFAULT_TIMEOUT = 60
 
@@ -24,9 +26,9 @@ def tool(name, description, props, required):
             'parameters': {'type': 'object', 'properties': props, 'required': required}}}
 
 
-def resolve(workspace, path):
-    p = Path(path).expanduser()
-    return (Path(workspace) / p).resolve() if not p.is_absolute() else p.resolve()
+def confined(ctx, path):
+    """The real path a tool may act on, relative to the run's workspace, or PathDenied (see access.py)."""
+    return access.check(ctx.store, path, ctx.workspace)
 
 
 def _truncate(text, limit=MAX_INLINE):
@@ -115,10 +117,12 @@ def tool_content(result):
 
 # ------------------------------------------------------------------ handlers
 def _list_files(ctx, args):
-    p = resolve(ctx.workspace, args['path'])
+    p = confined(ctx, args['path'])
     if not p.is_dir(): raise ValueError('Not a folder: ' + str(p))
     entries = []
-    for child in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower()))[:2000]:
+    for child in sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower())):
+        if not access.allowed(ctx.store, child): continue
+        if len(entries) >= 2000: break
         try: size = child.stat().st_size if child.is_file() else None
         except OSError: size = None
         entries.append(('📁 ' if child.is_dir() else '📄 ') + child.name + (('/' if child.is_dir() else '') +
@@ -127,7 +131,7 @@ def _list_files(ctx, args):
 
 
 def _read_file(ctx, args):
-    p = resolve(ctx.workspace, args['path'])
+    p = confined(ctx, args['path'])
     if not p.is_file(): raise ValueError('File not found: ' + str(p))
     size = p.stat().st_size
     if size > 2 * 1024 * 1024: raise ValueError('File is larger than the 2 MB text limit: ' + str(p))
@@ -137,7 +141,7 @@ def _read_file(ctx, args):
 
 
 def _write_file(ctx, args):
-    p = resolve(ctx.workspace, args['path'])
+    p = confined(ctx, args['path'])
     content = str(args.get('content', ''))
     if len(content.encode()) > 10 * 1024 * 1024: raise ValueError('Refusing to write more than 10 MB in one tool call.')
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -228,10 +232,12 @@ def _fetch_url(ctx, args):
 
 def _search_files(ctx, args):
     pattern = str(args.get('pattern', '') or '')
-    root = resolve(ctx.workspace, args.get('path', '.') or '.')
+    root = confined(ctx, args.get('path', '.') or '.')
     if not pattern: raise ValueError('Enter a file-name pattern.')
     found = []
     for p in root.rglob(pattern):
+        # A search that starts above the data root walks into it: only what the policy allows is reported.
+        if not access.allowed(ctx.store, p): continue
         found.append(str(p.relative_to(root)) if p.is_relative_to(root) else str(p))
         if len(found) >= 500: break
     return '\n'.join(found) or 'No matching files.'
@@ -344,6 +350,8 @@ def execute_registered(name, args, ctx):
         ctx.timeout_event.set()
         return _result(False, error='The tool exceeded its %gs time limit.' % spec.timeout,
                        kind='timeout', outcome_unknown=spec.side_effect, retryable=not spec.side_effect)
+    except access.PathDenied as error:
+        return _result(False, error=str(error), kind='denied')
     except Exception as error:
         return _result(False, error=str(error), kind='tool-error', retryable=not spec.side_effect)
     finally:

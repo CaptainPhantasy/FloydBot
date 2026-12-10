@@ -10,19 +10,21 @@ import threading
 import time
 import urllib.parse
 from pathlib import Path
-from . import providers
+from . import access, providers
 from .store import uid
 
 _active = {}
 _lock = threading.Lock()
 
 
-def find(path=''):
+def find(path='', store=None):
+    """Local services and model files. With a `store`, only places that profile may read are searched or reported."""
     roots = [Path.home()/'.ollama/models', Path.home()/'.cache/lm-studio/models',
              Path.home()/'.lmstudio/models', Path.home()/'.cache/huggingface/hub',
              Path('/Volumes/SanDisk1Tb/Model_Data')]
     result = {'folders': [str(p) for p in roots if p.is_dir()], 'files': [], 'services': [], 'errors': []}
     if path:
+        if store is not None: access.check(store, path)
         selected = Path(path).expanduser().absolute()
         root = selected.resolve(strict=True)
         result['path'] = str(root)
@@ -35,6 +37,9 @@ def find(path=''):
             def error(e): result['errors'].append(str(e))
             for folder, dirs, names in os.walk(root, onerror=error, followlinks=False):
                 p = Path(folder)
+                if store is not None:   # a search that starts above the data root must not walk into it
+                    dirs[:] = [d for d in dirs if access.allowed(store, p / d)]
+                    names = [n for n in names if access.allowed(store, p / n)]
                 for name in names:
                     if name.lower().endswith('.gguf'):
                         try: add(p/name)
@@ -60,6 +65,7 @@ def find(path=''):
 
 
 def start(store, data):
+    if data.get('path'): access.check(store, data['path'])
     profile = store.get('providers', data.get('provider_id'))
     if not profile or profile['kind'] != 'ollama': raise ValueError('Choose an Ollama connection for the import.')
     source = Path(data['path']).expanduser().absolute()

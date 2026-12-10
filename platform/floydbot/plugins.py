@@ -11,7 +11,7 @@ import tempfile
 import urllib.request
 import zipfile
 from pathlib import Path
-from . import mcp_connections
+from . import access, mcp_connections
 
 
 def runtime(name):
@@ -26,6 +26,7 @@ def runtime(name):
 
 def prepare_bundle(store, package):
     source = package['identifier']
+    if not source.startswith(('https://', 'http://')): source = str(access.check(store, source))
     root = store.directory / 'plugins' / hashlib.sha256(source.encode()).hexdigest()[:24]
     root.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=root.parent) as temporary:

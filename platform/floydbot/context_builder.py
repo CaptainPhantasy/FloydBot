@@ -3,7 +3,10 @@ import json
 import re
 import time
 from datetime import datetime
-from . import media, providers
+from . import access, media, providers
+
+NOT_ALLOWED = ('This file is not allowed: it is in another profile’s data or in FloydBot’s own database, '
+               'so it was not read.')
 
 
 STOP = {'the','and','for','that','this','with','from','what','when','where','which','who','how','why','you','your','are','was','were','is','be','to','of','in','on','at','it','as','by','or','an','a','please','about','tell','give','make','can','could','would','should'}
@@ -60,6 +63,9 @@ def _attachment_parts(store, chat, run, attachments, capabilities):
         mime = item.get('mime') or ''
         if item.get('text'):
             parts.append({'type': 'text', 'text': 'Attached file: ' + name + '\n' + _clip(item['text'], 20000)})
+        if path and not item.get('text') and store is not None and not access.allowed(store, path):
+            parts.append({'type': 'text', 'text': 'Attached file: ' + name + '\n' + NOT_ALLOWED})
+            continue
         if path and not item.get('text'):
             extracted = media.extract(path, mime)
             if extracted.get('kind') == 'image' and capabilities.get('vision'):
@@ -100,6 +106,9 @@ def _convert(store, chat, run, message, capabilities):
         for block in message.get('content_parts') or []:
             kind = block.get('type')
             if kind in ('image', 'file', 'citation', 'artifact', 'audio'):
+                if block.get('path') and store is not None and not access.allowed(store, block['path']):
+                    parts.append({'type': 'text', 'text': NOT_ALLOWED})
+                    continue
                 parts.append(block)
             elif kind == 'text' and block.get('text') and block['text'] not in original:
                 parts.append(block)

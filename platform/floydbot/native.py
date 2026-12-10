@@ -1,6 +1,7 @@
 """Native macOS capabilities: audited CLI wrappers plus a compiled Swift helper."""
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -8,7 +9,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from . import tools, media
+from . import access, tools, media
 
 SOURCE = Path(__file__).with_name('native_helper.swift')
 CACHE = Path.home() / 'Library' / 'Application Support' / 'FloydBOT'
@@ -102,6 +103,12 @@ def _as(text):
     return str(text).replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n').replace('\r', '')
 
 
+def _path_arg(ctx, args, key='path'):
+    """A file the caller named, already judged by the access policy (before any program is started)."""
+    value = args.get(key)
+    return access.check(ctx.store, value) if value else Path('')
+
+
 def _audit(ctx, name, target='', detail=None):
     try: ctx.store.audit('native.' + name, str(target)[:1000], detail=detail or {})
     except Exception: pass
@@ -126,9 +133,12 @@ def _search(ctx, args):
     query = str(args.get('query') or '').strip()
     if not query: raise ValueError('Enter a Spotlight query.')
     argv = ['mdfind']
-    if args.get('path'): argv += ['-onlyin', str(Path(args['path']).expanduser())]
+    if args.get('path'): argv += ['-onlyin', str(_path_arg(ctx, args))]
     argv.append(query)
-    return _run(argv, timeout=30)[:200000]
+    # Spotlight searches the whole disk unless told otherwise: report only places the policy allows.
+    lines = [line for line in _run(argv, timeout=30).splitlines()
+             if not line.startswith('/') or access.allowed(ctx.store, line)]
+    return '\n'.join(lines)[:200000]
 
 
 def _clipboard_read(ctx, args):
@@ -160,7 +170,8 @@ def _shortcut(ctx, args):
 
 
 def _screenshot(ctx, args):
-    target = Path(args.get('path') or (ctx.store.directory / 'artifacts' / (ctx.run.get('id') or 'screenshots') / ('screen-%s.png' % time.time_ns()))).expanduser()
+    target = (_path_arg(ctx, args) if args.get('path') else
+              ctx.store.directory / 'artifacts' / (ctx.run.get('id') or 'screenshots') / ('screen-%s.png' % time.time_ns()))
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     argv = ['screencapture', '-x']
     if args.get('window_id'): argv += ['-l', str(args['window_id'])]
@@ -171,7 +182,8 @@ def _screenshot(ctx, args):
 
 
 def _screen_capture(ctx, args):
-    target = Path(args.get('path') or (ctx.store.directory / 'artifacts' / (ctx.run.get('id') or 'screenshots') / ('capture-%s.png' % time.time_ns()))).expanduser()
+    target = (_path_arg(ctx, args) if args.get('path') else
+              ctx.store.directory / 'artifacts' / (ctx.run.get('id') or 'screenshots') / ('capture-%s.png' % time.time_ns()))
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     try:
         _helper_text('capture', str(target), timeout=40)
@@ -185,7 +197,7 @@ def _screen_capture(ctx, args):
 
 
 def _speech_transcribe(ctx, args):
-    path = Path(args.get('path') or '')
+    path = _path_arg(ctx, args)
     if not path.is_file(): raise ValueError('Choose an audio file.')
     try:
         text = _helper_text('speech', str(path), timeout=140).strip()
@@ -208,6 +220,8 @@ def _notify(ctx, args):
 def _open(ctx, args):
     target = str(args.get('target') or '').strip()
     if not target: raise ValueError('Choose a file, app, or address to open.')
+    if not re.match(r'(?i)^[a-z][a-z0-9+.-]*:', target) and ('/' in target or target.startswith('~')):
+        target = str(access.check(ctx.store, target))   # a file or folder; an app name or an address is not a path
     _run(['open', target], timeout=30)
     return 'Opened ' + target
 
@@ -310,7 +324,7 @@ def _speak(ctx, args):
 
 
 def _transcribe(ctx, args):
-    path = Path(args.get('path') or '')
+    path = _path_arg(ctx, args)
     if not path.is_file(): raise ValueError('Choose an audio or video file.')
     text = media.transcribe(path, timeout=int(args.get('timeout') or 300))
     if not text: raise RuntimeError('No local transcription was available. Install whisper or check the audio file.')
@@ -318,7 +332,7 @@ def _transcribe(ctx, args):
 
 
 def _ocr_file(ctx, args):
-    path = Path(args.get('path') or '')
+    path = _path_arg(ctx, args)
     if not path.is_file(): raise ValueError('Choose an image file.')
     text = media.ocr(path)
     if not text: raise RuntimeError('No OCR text was found in this image.')
@@ -479,6 +493,8 @@ def execute(name, args, ctx):
         artifact = None
         if truncated: artifact, _ = ctx.offload(text, kind=name, title=name + ' output')
         return tools._result(True, output=text, artifact=artifact, truncated=truncated)
+    except access.PathDenied as error:
+        return tools._result(False, error=str(error), kind='denied')
     except Exception as error:
         return tools._result(False, error=str(error), kind='native', retryable=False,
                              outcome_unknown=name in ('mac_mail_send', 'mac_messages_send', 'computer_click', 'computer_type', 'computer_key'))

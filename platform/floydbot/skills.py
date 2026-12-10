@@ -9,6 +9,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 import yaml
+from . import access
 from .store import uid
 
 LIBRARIES = [
@@ -53,9 +54,14 @@ def install(store, data):
     with tempfile.TemporaryDirectory(prefix='install-', dir=base) as temporary:
         staging = Path(temporary) / 'skill'
         if source.get('local'):
-            origin = Path(source['local']).expanduser().resolve(strict=True)
-            if origin.is_file(): origin = origin.parent
-            shutil.copytree(origin, staging, symlinks=False)
+            origin = access.check(store, source['local']).resolve(strict=True)
+            if origin.is_file(): origin = access.check(store, origin.parent)
+
+            def refuse_forbidden(folder, names):
+                # copytree follows links: a link to another profile's folder must not be copied into this one.
+                for name in names: access.check(store, Path(folder) / name)
+                return ()
+            shutil.copytree(origin, staging, symlinks=False, ignore=refuse_forbidden)
             revision = ''
         else:
             repo, folder = source.get('repo', ''), source.get('path', '')

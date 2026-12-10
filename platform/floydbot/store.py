@@ -9,7 +9,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from . import redact
+from . import access, redact
 
 SCHEMA_VERSION = 6
 TERMINAL_RUN_STATES = ('complete', 'error', 'cancelled', 'interrupted')
@@ -867,7 +867,7 @@ class Store:
         digest, size = '', None
         try:
             p = Path(path)
-            if p.is_file():
+            if p.is_file() and access.allowed(self, p):   # a record may name any path; it only reads what the policy allows
                 size = p.stat().st_size
                 digest = hashlib.sha256(p.read_bytes()).hexdigest()
         except OSError: pass
@@ -965,9 +965,9 @@ class Store:
         deleted_markers, failed = [], []
         for item in removable:
             try:
-                Path(item['path']).unlink(missing_ok=True)
+                access.check(self, item['path']).unlink(missing_ok=True)
                 deleted_markers.append(item['path'])
-            except OSError:
+            except (OSError, access.PathDenied):
                 failed.append(item['path'])
         referenced_markers = [item['path'] for item in items if item['path'] in referenced]
         with self.lock, self.db:
@@ -1548,7 +1548,7 @@ class Store:
         with self.lock:
             row = self.db.execute('SELECT * FROM file_versions WHERE id=?', (version_id,)).fetchone()
         if not row: raise ValueError('Version not found.')
-        source, target = Path(row['backup_path']), Path(row['path'])
+        source, target = access.check(self, row['backup_path']), access.check(self, row['path'])
         if not source.is_file(): raise ValueError('The saved version is no longer on disk.')
         if target.exists():
             versions = self.directory / 'versions' / 'restore'
