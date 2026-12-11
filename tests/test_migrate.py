@@ -350,6 +350,22 @@ class MigrationTest(PlatformCase):
         self.assertFalse((self.profile / 'floydbot.sqlite3-shm').exists())
         self.assertEqual(stat.S_IMODE((self.profile / 'floydbot.sqlite3').stat().st_mode), 0o600)
 
+    def test_a_script_that_joins_names_onto_the_old_root_still_finds_everything(self):
+        """The owner's delivery scripts hold only the old root and build DB, lead and workspace paths from it."""
+        script = self.old.lead / 'watch.py'
+        script.write_text("import pathlib\nDATA = pathlib.Path('%s')\nDB = DATA / 'instance' / 'floydbot.sqlite3'\n"
+                          "LEAD = DATA / 'lead'\nWS = DATA / 'workspace'\n" % self.old.root)
+        self.assertEqual(self.migrate()[0], 0)
+        moved = self.profile / 'kits' / 'lead' / 'watch.py'
+        names = {}
+        exec(compile(moved.read_text(), str(moved), 'exec'), names)
+        self.assertEqual(names['DB'].resolve(), (self.profile / 'floydbot.sqlite3').resolve())
+        self.assertTrue(names['DB'].is_file())
+        self.assertEqual(names['LEAD'].resolve(), (self.profile / 'kits' / 'lead').resolve())
+        self.assertEqual(names['WS'].resolve(), (self.profile / 'workspace').resolve())
+        self.assertTrue((names['LEAD'] / 'tool.py').is_file())
+        self.assertEqual(os.readlink(self.profile / 'kits' / '_old-root' / 'instance'), os.path.join('..', '..'))
+
     def test_a_second_run_refuses_and_changes_nothing(self):
         self.assertEqual(self.migrate()[0], 0)
         first = snapshot(self.root)

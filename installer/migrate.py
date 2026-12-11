@@ -492,7 +492,25 @@ def stage_everything(job, stage):
         for path in job.loose:
             if path.is_file(): shutil.copy2(path, loose / path.name)
         print('  copied %-14s %7d files' % ('loose files', len(job.loose)))
+    if job.root: old_root_view(job, stage)
     return counts, referenced
+
+
+def old_root_view(job, stage):
+    """Keep paths built from the old root working: kits/_old-root/<name> points at where <name> now lives.
+
+    Scripts often hold only the old root and join names onto it (ROOT / 'instance' / 'floydbot.sqlite3').
+    The root prefix is rewritten to kits/_old-root, so these relative links make those joins land on the
+    profile, its workspace and its kits. Relative links keep working when the staged profile is moved.
+    """
+    view = stage / 'kits' / OLD_ROOT_KIT
+    view.mkdir(parents=True, exist_ok=True)
+    links = {'instance': os.path.join('..', '..')}
+    if job.workspace: links[job.workspace.name] = os.path.join('..', '..', 'workspace')
+    for kit in job.kits: links[kit.name] = os.path.join('..', kit.name)
+    for name, target in links.items():
+        if not (view / name).exists() and not (view / name).is_symlink(): os.symlink(target, view / name)
+    print('  linked %-14s %7d names from the old root to their new places' % ('kits/' + OLD_ROOT_KIT, len(links)))
 
 
 def check_staged(job, stage, old_counts, report):
