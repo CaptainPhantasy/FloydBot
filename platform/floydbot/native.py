@@ -9,7 +9,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from . import access, tools, media
+from . import access, tools, media, outbound
 
 SOURCE = Path(__file__).with_name('native_helper.swift')
 CACHE = Path.home() / 'Library' / 'Application Support' / 'FloydBOT'
@@ -246,6 +246,7 @@ def _mail_send(ctx, args):
     to = str(args.get('to') or '').strip(); subject = str(args.get('subject') or '')
     body = str(args.get('body') or '')
     if not to: raise ValueError('Choose a recipient.')
+    outbound.refuse_unless_owner(ctx.store.directory, to)
     script = '''tell application "Mail"
 set newMessage to make new outgoing message with properties {subject:"%s", content:"%s", visible:false}
 tell newMessage
@@ -279,6 +280,7 @@ def _messages_read(ctx, args):
 def _messages_send(ctx, args):
     to = str(args.get('to') or '').strip(); text = str(args.get('text') or '')
     if not to or not text: raise ValueError('Choose a recipient and text.')
+    outbound.refuse_unless_owner(ctx.store.directory, to)
     script = '''tell application "Messages"
 set targetService to 1st service whose service type = iMessage
 set targetBuddy to buddy "%s" of targetService
