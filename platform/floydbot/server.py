@@ -869,6 +869,14 @@ def make_profile_handler(store, engine):
                 return self.send_json({'path': str(p)})
             if path == '/api/settings':
                 if d.get('workspace'): access.check(store, d['workspace'])
+                if 'contact_policy' in d:
+                    from . import outbound
+                    raw = d.get('contact_policy') or {}
+                    mode = str(raw.get('mode') or outbound.MODE_OWNER).strip().lower()
+                    if mode not in (outbound.MODE_OWNER, outbound.MODE_ANYONE):
+                        raise ValueError('Choose "owner" (only the addresses you list) or "anyone".')
+                    d['contact_policy'] = {'mode': mode,
+                                           'contacts': [str(c).strip() for c in (raw.get('contacts') or []) if str(c).strip()]}
                 if 'budget' in d: d['budget'] = spending.validate_budget(d['budget'])
                 if 'run_limits' in d:
                     limits = d['run_limits'] or {}
@@ -881,7 +889,7 @@ def make_profile_handler(store, engine):
                     if 'provider_id' in d and d['provider_id'] != settings.get('provider_id'): settings['model'] = ''
                     for k in ('provider_id', 'workspace', 'theme', 'coding', 'appearance', 'budget', 'run_limits',
                               'coding_worktree', 'notify_macos', 'notify_imessage', 'notify_imessage_enabled',
-                              'notify_email', 'notify_email_enabled', 'auto_titles'):
+                              'notify_email', 'notify_email_enabled', 'auto_titles', 'contact_policy'):
                         if k in d: settings[k] = d[k]
                     if 'auto_titles' in d: settings['auto_titles'] = d['auto_titles'] is not False
                     return settings

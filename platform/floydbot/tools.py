@@ -171,7 +171,7 @@ def _run_command(ctx, args):
     command = str(args.get('command', ''))
     if not command.strip(): raise ValueError('Enter a command.')
     from . import outbound
-    outbound.refuse_send_command(command)
+    outbound.refuse_send_command(ctx.store.get('settings', 'main') or {}, command)
     timeout = float(args.get('timeout') or 120)
     timeout = max(1.0, min(timeout, 600.0))
     p = subprocess.Popen(command, shell=True, executable=_shell(), cwd=ctx.workspace,
