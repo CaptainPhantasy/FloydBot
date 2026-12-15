@@ -2,6 +2,8 @@
 import json
 import subprocess
 
+from . import outbound
+
 
 def _as(text):
     return str(text or '').replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n')[:4000]
@@ -31,13 +33,19 @@ def run_finished(store, run, chat, bot):
 
 
 def _external(settings, title, body):
+    """The profile's own notification settings, checked against its contact policy.
+
+    The in-app notice and the macOS banner stay on the machine. A notice that leaves it
+    (Messages, Mail) obeys the same rule as every send step, so the address in the field
+    cannot be a way around it.
+    """
     if settings.get('notify_macos'):
         _osascript('display notification "%s" with title "%s"' % (_as(body), _as(title)))
     recipient = str(settings.get('notify_imessage') or '').strip()
-    if recipient and settings.get('notify_imessage_enabled'):
+    if recipient and settings.get('notify_imessage_enabled') and outbound.permits_all(settings, recipient):
         _osascript('tell application "Messages"\nset targetService to 1st service whose service type = iMessage\nset targetBuddy to buddy "%s" of targetService\nsend "%s" to targetBuddy\nend tell' % (_as(recipient), _as(title + '\n' + body)), timeout=30)
     address = str(settings.get('notify_email') or '').strip()
-    if address and settings.get('notify_email_enabled'):
+    if address and settings.get('notify_email_enabled') and outbound.permits_all(settings, address):
         _osascript('tell application "Mail"\nset m to make new outgoing message with properties {subject:"%s", content:"%s", visible:false}\ntell m\nmake new to recipient at end of to recipients with properties {address:"%s"}\nend tell\nsend m\nend tell' % (_as(title), _as(body), _as(address)), timeout=30)
 
 
