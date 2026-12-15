@@ -875,8 +875,7 @@ def make_profile_handler(store, engine):
                     mode = str(raw.get('mode') or outbound.MODE_OWNER).strip().lower()
                     if mode not in (outbound.MODE_OWNER, outbound.MODE_ANYONE):
                         raise ValueError('Choose "owner" (only the addresses you list) or "anyone".')
-                    d['contact_policy'] = {'mode': mode,
-                                           'contacts': [str(c).strip() for c in (raw.get('contacts') or []) if str(c).strip()]}
+                    d['contact_policy'] = {'mode': mode, 'contacts': outbound.contact_list(raw.get('contacts'))}
                 if 'budget' in d: d['budget'] = spending.validate_budget(d['budget'])
                 if 'run_limits' in d:
                     limits = d['run_limits'] or {}
